@@ -1,6 +1,7 @@
 "use strict";
 // Router API quản trị Jewels - kết nối trực tiếp với Supabase
 const express = require("express");
+const { buildQuarterBuckets } = require("./utils/reportBuckets");
 
 function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName, bcrypt, jwt, JWT_SECRET, broadcastRealtime = () => { }, unlockRequests, SERVER_INSTANCE_ID }) {
   const router = express.Router();
@@ -176,7 +177,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   }));
 
   router.get("/analytics", wrap(async (req, res) => {
-    const { period = "month", startDate, endDate, month, year } = req.query || {};
+    const { period = "month", startDate, endDate, month, quarter, year } = req.query || {};
 
     const [
       { data: invoices },
@@ -239,6 +240,17 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
         return Boolean(k && k.startsWith(yStr));
       };
       filterDescription = `Năm ${targetYear}`;
+    } else if (period === "quarter") {
+      // period=quarter: quý "all"/thiếu -> cả năm; quý 1..4 -> 3 tháng của quý
+      const targetYear = Number(year) || currYear;
+      const qNum = Math.round(Number(quarter));
+      const allQuarters = !Number.isFinite(qNum) || qNum < 1 || qNum > 4;
+      isInRange = (dStr) => {
+        const k = toVnDateKey(dStr);
+        if (!k || Number(k.slice(0, 4)) !== targetYear) return false;
+        return allQuarters || Math.ceil(Number(k.slice(5, 7)) / 3) === qNum;
+      };
+      filterDescription = allQuarters ? `Các quý năm ${targetYear}` : `Quý ${qNum} năm ${targetYear}`;
     } else {
       // period === "month"
       const targetMonth = (month && month.includes("-")) ? month : currMonthStr;
@@ -330,6 +342,49 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
           profit: rev - cost,
           successRate: mOrders.length > 0 ? Math.round((delivered / mOrders.length) * 100) : 0,
         });
+      }
+    } else if (period === "quarter") {
+      // quý "all" -> 4 dòng quý; quý cụ thể -> 3 dòng tháng của quý
+      const targetYear = Number(year) || currYear;
+      const qNum = Math.round(Number(quarter));
+      const allQuarters = !Number.isFinite(qNum) || qNum < 1 || qNum > 4;
+
+      const pushQuarterRange = (startMonth, endMonth, label, shortLabel) => {
+        let orderCount = 0;
+        let deliveredCount = 0;
+        let rev = 0;
+        let cost = 0;
+        for (let m = startMonth; m <= endMonth; m++) {
+          const mKey = `${targetYear}-${String(m).padStart(2, "0")}`;
+          const mInvs = validInvoices.filter((i) => toVnMonthKey(i.invoice_date) === mKey);
+          const mOrders = (orders || []).filter((o) => toVnMonthKey(o.order_date) === mKey);
+          const mRcps = receivedReceipts.filter((r) => toVnMonthKey(r.receipt_date) === mKey);
+          orderCount += mOrders.length;
+          deliveredCount += mOrders.filter((o) => o.status === "delivered").length;
+          rev += mInvs.reduce((acc, i) => acc + (Number(i.total_price) || 0), 0);
+          cost += mRcps.reduce((acc, r) => acc + (Number(r.total_amount) || 0), 0);
+        }
+        breakdown.push({
+          periodLabel: `${label}/${targetYear}`,
+          shortLabel,
+          orderCount,
+          deliveredCount,
+          revenue: rev,
+          cost,
+          profit: rev - cost,
+          successRate: orderCount > 0 ? Math.round((deliveredCount / orderCount) * 100) : 0,
+        });
+      };
+
+      if (allQuarters) {
+        for (let q = 1; q <= 4; q++) {
+          pushQuarterRange((q - 1) * 3 + 1, q * 3, `Quý ${q}`, `Q${q}`);
+        }
+      } else {
+        const start = (qNum - 1) * 3 + 1;
+        for (let m = start; m <= start + 2; m++) {
+          pushQuarterRange(m, m, `Tháng ${m}`, `T${m}`);
+        }
       }
     } else if (period === "month") {
       const targetMonth = (month && month.includes("-")) ? month : currMonthStr;
@@ -562,92 +617,46 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     const profitQ = revenueQ.map((r, idx) => r - costQ[idx]);
 
     // Tổng hóa đơn theo sản phẩm × quý (từ chi tiết hóa đơn của hóa đơn hợp lệ)
-    const prodMap = {};
-    (invoiceDetails || []).forEach((d) => {
-      const inv = validById.get(d.invoice_id);
-      if (!inv || yearOf(inv.invoice_date) !== targetYear) return;
-      const q = quarterOf(inv.invoice_date);
-      if (!q) return;
-      const name = String(d.product_name || "Khác").trim() || "Khác";
-      const row = prodMap[name] || (prodMap[name] = { name, q1: 0, q2: 0, q3: 0, q4: 0, total: 0 });
-      row[`q${q}`] += Number(d.subtotal) || 0;
-      row.total += Number(d.subtotal) || 0;
-    });
+    const buildProductQuarterRows = (yr) => {
+      const map = {};
+      (invoiceDetails || []).forEach((d) => {
+        const inv = validById.get(d.invoice_id);
+        if (!inv || yearOf(inv.invoice_date) !== yr) return;
+        const q = quarterOf(inv.invoice_date);
+        if (!q) return;
+        const name = String(d.product_name || "Khác").trim() || "Khác";
+        const row = map[name] || (map[name] = { name, q1: 0, q2: 0, q3: 0, q4: 0, total: 0 });
+        row[`q${q}`] += Number(d.subtotal) || 0;
+        row.total += Number(d.subtotal) || 0;
+      });
+      return Object.values(map).sort((a, b) => b.total - a.total);
+    };
     const productQuarters = {
       year: targetYear,
-      rows: Object.values(prodMap).sort((a, b) => b.total - a.total),
+      rows: buildProductQuarterRows(targetYear),
     };
 
     // ---------- Bộ lọc riêng cho 2 bảng chính (thu-chi-lợi nhuận & sản phẩm × quý) ----------
     // Mỗi chế độ lọc quyết định "trục thời gian" của bảng + biểu đồ:
     //  - Theo tháng: chọn tháng -> 1 cột tháng đó; chọn "Tất cả" -> 12 cột tháng của năm được chọn
-    //  - Theo quý:   chọn năm + quý + tháng trong quý; "Tất cả" -> 3 cột tháng của quý, chọn tháng -> 1 cột tháng đó
+    //  - Theo quý:   quý "Tất cả" -> 4 cột quý của năm; chọn quý -> 3 cột tháng của quý ("Tất cả") hoặc 1 tháng
     //  - Theo năm:   các cột năm từ năm được chọn đến năm hiện tại (chọn năm hiện tại = 1 cột)
-    const buildQuarterBuckets = (mode, { month, quarter, year: yParam } = {}) => {
-      let buckets = [];
-      let label = "";
-      let modeKey = "year";
-      let baseYear = currentYear;
-      let baseMonth = 0;
-      let baseQuarter = 0;
-      if (mode === "month") {
-        baseYear = Math.min(Math.max(2000, Math.round(Number(yParam) || currentYear)), currentYear);
-        const m = Number(month);
-        modeKey = "month";
-        if (m >= 1 && m <= 12) {
-          baseMonth = m;
-          buckets = [`Tháng ${m}`];
-          label = `Tháng ${m} năm ${baseYear}`;
-        } else {
-          buckets = Array.from({ length: 12 }, (_, i) => `Tháng ${i + 1}`);
-          label = `Các tháng năm ${baseYear}`;
-        }
-      } else if (mode === "quarter") {
-        baseYear = Math.min(Math.max(2000, Math.round(Number(yParam) || currentYear)), currentYear);
-        modeKey = "quarter";
-        baseQuarter = Math.min(Math.max(1, Math.round(Number(quarter) || 1)), 4);
-        const m = Number(month);
-        if (m >= 1 && m <= 12) {
-          baseMonth = m;
-          buckets = [`Tháng ${m}`];
-          label = `Tháng ${m} năm ${baseYear}`;
-        } else {
-          const start = (baseQuarter - 1) * 3 + 1;
-          buckets = [start, start + 1, start + 2].map((x) => `Tháng ${x}`);
-          label = `Quý ${baseQuarter} năm ${baseYear}`;
-        }
-      } else {
-        baseYear = Math.min(Math.max(2000, Math.round(Number(yParam) || currentYear)), currentYear);
-        modeKey = "year";
-        const last = Math.max(baseYear, currentYear);
-        for (let y = baseYear; y <= last; y++) buckets.push(`Năm ${y}`);
-        label = baseYear === currentYear ? `Năm ${currentYear}` : `Từ năm ${baseYear} đến năm ${currentYear}`;
-      }
-      const idxOf = (k) => {
-        if (!k) return -1;
-        const y = Number(k.slice(0, 4));
-        if (modeKey === "month") {
-          if (baseMonth) return y === baseYear && Number(k.slice(5, 7)) === baseMonth ? 0 : -1;
-          return y === baseYear ? Number(k.slice(5, 7)) - 1 : -1;
-        }
-        if (modeKey === "quarter") {
-          if (y !== baseYear) return -1;
-          const mo = Number(k.slice(5, 7));
-          if (baseMonth) return mo === baseMonth ? 0 : -1;
-          const start = (baseQuarter - 1) * 3 + 1;
-          return mo >= start && mo <= start + 2 ? mo - start : -1;
-        }
-        return y >= baseYear && y <= Math.max(baseYear, currentYear) ? y - baseYear : -1;
-      };
-      return { mode: modeKey, label, buckets, idxOf };
-    };
-
     const sumBuckets = buildQuarterBuckets(String(req.query.sumMode || "").toLowerCase(), {
       month: req.query.sumMonth, quarter: req.query.sumQuarter, year: req.query.sumYear,
-    });
+    }, currentYear);
     const prodBuckets = buildQuarterBuckets(String(req.query.prodMode || "").toLowerCase(), {
       month: req.query.prodMonth, quarter: req.query.prodQuarter, year: req.query.prodYear,
-    });
+    }, currentYear);
+
+    // Biểu đồ sản phẩm: "Theo quý" luôn có dữ liệu top 5 của từng quý trong năm của bộ lọc,
+    // kể cả khi bảng chỉ đang xem 1 quý hoặc 1 tháng.
+    let prodChartQuarters = null;
+    if (prodBuckets.mode === "quarter") {
+      let chartYear = Number(req.query.prodYear) || currentYear;
+      if (!Number.isFinite(chartYear)) chartYear = currentYear;
+      chartYear = Math.min(Math.max(2000, Math.round(chartYear)), currentYear);
+      prodChartQuarters = { year: chartYear, rows: buildProductQuarterRows(chartYear) };
+    }
 
     const aggBuckets = (win) => {
       const revenue = win.buckets.map(() => 0);
@@ -662,6 +671,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       });
       return {
         mode: win.mode,
+        unit: win.unit,
         label: win.label,
         buckets: win.buckets,
         revenue,
@@ -684,6 +694,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     });
     const filteredProducts = {
       mode: prodBuckets.mode,
+      unit: prodBuckets.unit,
       label: prodBuckets.label,
       buckets: prodBuckets.buckets,
       rows: Object.values(prodMapW).sort((a, b) => b.total - a.total),
@@ -692,7 +703,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     // ---------- Bộ lọc chung cho 2 bảng còn lại (nhân viên × kỳ, khách hàng × kỳ) ----------
     const sharedBuckets = buildQuarterBuckets(String(req.query.sharedMode || "").toLowerCase(), {
       month: req.query.sharedMonth, quarter: req.query.sharedQuarter, year: req.query.sharedYear,
-    });
+    }, currentYear);
     const aggInvoicesByBuckets = (keyOf, nameOf, include = () => true) => {
       const map = {};
       validInvoices.forEach((i) => {
@@ -708,6 +719,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     };
     const filteredEmployeeYears = {
       mode: sharedBuckets.mode,
+      unit: sharedBuckets.unit,
       label: sharedBuckets.label,
       buckets: sharedBuckets.buckets,
       rows: aggInvoicesByBuckets(
@@ -717,6 +729,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     };
     const filteredCustomerQuarters = {
       mode: sharedBuckets.mode,
+      unit: sharedBuckets.unit,
       label: sharedBuckets.label,
       buckets: sharedBuckets.buckets,
       rows: aggInvoicesByBuckets(
@@ -776,6 +789,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       currentYear,
       years,
       productQuarters,
+      prodChartQuarters,
       quarterlySummary: { year: targetYear, revenue: revenueQ, cost: costQ, profit: profitQ },
       employeeYears,
       customerQuarters,
