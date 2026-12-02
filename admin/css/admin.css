@@ -2825,6 +2825,12 @@ html[data-theme="dark"] #breakdownTableTitle {
   position: relative;
   border-radius: 10px;
   margin-bottom: 4px;
+  cursor: pointer;
+}
+
+.admin-row.clickable-row:focus-visible {
+  outline: 2px solid var(--admin-gold);
+  outline-offset: -2px;
 }
 
 .admin-row.clickable-row.selected-row {
@@ -3425,6 +3431,13 @@ html[data-theme="dark"] .report-duo-card .admin-row.clickable-row.selected-row:h
     0 8px 22px -4px rgba(224, 179, 106, 0.36),
     0 2px 10px rgba(185, 138, 62, 0.22),
     inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+}
+
+/* Dòng đang chọn trong 2 bảng báo cáo: giữ nền ấm kể cả ở dark theme (card vốn nền trắng) */
+html[data-theme="dark"] .report-duo-card .admin-row.clickable-row.selected-row,
+html[data-theme="dark"] .report-duo-card .admin-row.clickable-row.selected-row:hover {
+  background: #fdf6ec !important;
+  color: #111827 !important;
 }
 
 html[data-theme="dark"] .report-duo-card .admin-row:not(.header-row):not(.admin-row-header) strong {

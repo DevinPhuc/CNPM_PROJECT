@@ -75,7 +75,7 @@
           </div>` : ""}
           <p class="muted">${esc(p.description || "")}</p>
           ${p.variants.length ? `<div class="opt-group"><span>Phiên bản</span><div class="chips">
-            ${p.variants.map((v) => `<button class="chip ${variant && v.id === variant.id ? "active" : ""}" data-v="${v.id}" ${v.stock <= 0 ? "disabled" : ""}>${esc(variantLabel(v) || "Tiêu chuẩn")}</button>`).join("")}
+            ${p.variants.map((v) => `<button class="chip ${variant && v.id === variant.id ? "active" : ""}" data-v="${v.id}" ${v.stock <= 0 ? "disabled" : ""}>${esc(variantLabel(v) || "Tiêu chuẩn")}${v.hasDiscount && v.discountPercent > 0 ? ` <span style="color:#dc2626;font-weight:700;font-size:0.75rem;">(-${v.discountPercent}%)</span>` : ""}</button>`).join("")}
           </div></div>` : ""}
           ${stockHtml(variant)}
           <div class="buy-row">

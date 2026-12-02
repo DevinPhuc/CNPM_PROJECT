@@ -1,6 +1,7 @@
 "use strict";
 // Router API quản trị Jewels - kết nối trực tiếp với Supabase
 const express = require("express");
+const { buildQuarterBuckets } = require("./utils/reportBuckets");
 
 function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName, bcrypt, jwt, JWT_SECRET, broadcastRealtime = () => { }, unlockRequests, SERVER_INSTANCE_ID }) {
   const router = express.Router();
@@ -334,7 +335,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     // Thống kê tổng quan trong kỳ lọc
     const totalRevenue = filteredInvoices.reduce((acc, i) => acc + (Number(i.total_price) || 0), 0);
     const totalCost = filteredReceipts.reduce((acc, r) => acc + (Number(r.total_amount) || 0), 0);
-    const estimatedProfit = Math.max(0, totalRevenue - totalCost);
+    const estimatedProfit = totalRevenue - totalCost;
     const profitMargin = totalRevenue > 0 ? Math.round((estimatedProfit / totalRevenue) * 100) : 0;
     const completedOrders = filteredOrders.filter((o) => o.status === "delivered").length;
     const cancelledOrders = filteredOrders.filter((o) => o.status === "cancelled").length;
@@ -384,7 +385,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
           deliveredCount: delivered,
           revenue: rev,
           cost: cost,
-          profit: Math.max(0, rev - cost),
+          profit: rev - cost,
           successRate: mOrders.length > 0 ? Math.round((delivered / mOrders.length) * 100) : 0,
         });
       }
@@ -444,7 +445,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
           deliveredCount: delivered,
           revenue: rev,
           cost: cost,
-          profit: Math.max(0, rev - cost),
+          profit: rev - cost,
           successRate: dOrders.length > 0 ? Math.round((delivered / dOrders.length) * 100) : 0,
         });
       }
@@ -484,7 +485,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
           deliveredCount: delivered,
           revenue: rev,
           cost: cost,
-          profit: Math.max(0, rev - cost),
+          profit: rev - cost,
           successRate: dOrders.length > 0 ? Math.round((delivered / dOrders.length) * 100) : 0,
         });
       }
@@ -639,95 +640,49 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       const q = quarterOf(r.receipt_date);
       if (q) costQ[q - 1] += Number(r.total_amount) || 0;
     });
-    const profitQ = revenueQ.map((r, idx) => Math.max(0, r - costQ[idx]));
+    const profitQ = revenueQ.map((r, idx) => r - costQ[idx]);
 
     // Tổng hóa đơn theo sản phẩm × quý (từ chi tiết hóa đơn của hóa đơn hợp lệ)
-    const prodMap = {};
-    (invoiceDetails || []).forEach((d) => {
-      const inv = validById.get(d.invoice_id);
-      if (!inv || yearOf(inv.invoice_date) !== targetYear) return;
-      const q = quarterOf(inv.invoice_date);
-      if (!q) return;
-      const name = String(d.product_name || "Khác").trim() || "Khác";
-      const row = prodMap[name] || (prodMap[name] = { name, q1: 0, q2: 0, q3: 0, q4: 0, total: 0 });
-      row[`q${q}`] += Number(d.subtotal) || 0;
-      row.total += Number(d.subtotal) || 0;
-    });
+    const buildProductQuarterRows = (yr) => {
+      const map = {};
+      (invoiceDetails || []).forEach((d) => {
+        const inv = validById.get(d.invoice_id);
+        if (!inv || yearOf(inv.invoice_date) !== yr) return;
+        const q = quarterOf(inv.invoice_date);
+        if (!q) return;
+        const name = String(d.product_name || "Khác").trim() || "Khác";
+        const row = map[name] || (map[name] = { name, q1: 0, q2: 0, q3: 0, q4: 0, total: 0 });
+        row[`q${q}`] += Number(d.subtotal) || 0;
+        row.total += Number(d.subtotal) || 0;
+      });
+      return Object.values(map).sort((a, b) => b.total - a.total);
+    };
     const productQuarters = {
       year: targetYear,
-      rows: Object.values(prodMap).sort((a, b) => b.total - a.total),
+      rows: buildProductQuarterRows(targetYear),
     };
 
     // ---------- Bộ lọc riêng cho 2 bảng chính (thu-chi-lợi nhuận & sản phẩm × quý) ----------
     // Mỗi chế độ lọc quyết định "trục thời gian" của bảng + biểu đồ:
     //  - Theo tháng: chọn tháng -> 1 cột tháng đó; chọn "Tất cả" -> 12 cột tháng của năm được chọn
-    //  - Theo quý:   chọn năm + quý + tháng trong quý; "Tất cả" -> 3 cột tháng của quý, chọn tháng -> 1 cột tháng đó
+    //  - Theo quý:   quý "Tất cả" -> 4 cột quý của năm; chọn quý -> 3 cột tháng của quý ("Tất cả") hoặc 1 tháng
     //  - Theo năm:   các cột năm từ năm được chọn đến năm hiện tại (chọn năm hiện tại = 1 cột)
-    const buildQuarterBuckets = (mode, { month, quarter, year: yParam } = {}) => {
-      let buckets = [];
-      let label = "";
-      let modeKey = "year";
-      let baseYear = currentYear;
-      let baseMonth = 0;
-      let baseQuarter = 0;
-      if (mode === "month") {
-        baseYear = Math.min(Math.max(2000, Math.round(Number(yParam) || currentYear)), currentYear);
-        const m = Number(month);
-        modeKey = "month";
-        if (m >= 1 && m <= 12) {
-          baseMonth = m;
-          buckets = [`Tháng ${m}`];
-          label = `Tháng ${m} năm ${baseYear}`;
-        } else {
-          buckets = Array.from({ length: 12 }, (_, i) => `Tháng ${i + 1}`);
-          label = `Các tháng năm ${baseYear}`;
-        }
-      } else if (mode === "quarter") {
-        baseYear = Math.min(Math.max(2000, Math.round(Number(yParam) || currentYear)), currentYear);
-        modeKey = "quarter";
-        baseQuarter = Math.min(Math.max(1, Math.round(Number(quarter) || 1)), 4);
-        const m = Number(month);
-        if (m >= 1 && m <= 12) {
-          baseMonth = m;
-          buckets = [`Tháng ${m}`];
-          label = `Tháng ${m} năm ${baseYear}`;
-        } else {
-          const start = (baseQuarter - 1) * 3 + 1;
-          buckets = [start, start + 1, start + 2].map((x) => `Tháng ${x}`);
-          label = `Quý ${baseQuarter} năm ${baseYear}`;
-        }
-      } else {
-        baseYear = Math.min(Math.max(2000, Math.round(Number(yParam) || currentYear)), currentYear);
-        modeKey = "year";
-        const last = Math.max(baseYear, currentYear);
-        for (let y = baseYear; y <= last; y++) buckets.push(`Năm ${y}`);
-        label = baseYear === currentYear ? `Năm ${currentYear}` : `Từ năm ${baseYear} đến năm ${currentYear}`;
-      }
-      const idxOf = (k) => {
-        if (!k) return -1;
-        const y = Number(k.slice(0, 4));
-        if (modeKey === "month") {
-          if (baseMonth) return y === baseYear && Number(k.slice(5, 7)) === baseMonth ? 0 : -1;
-          return y === baseYear ? Number(k.slice(5, 7)) - 1 : -1;
-        }
-        if (modeKey === "quarter") {
-          if (y !== baseYear) return -1;
-          const mo = Number(k.slice(5, 7));
-          if (baseMonth) return mo === baseMonth ? 0 : -1;
-          const start = (baseQuarter - 1) * 3 + 1;
-          return mo >= start && mo <= start + 2 ? mo - start : -1;
-        }
-        return y >= baseYear && y <= Math.max(baseYear, currentYear) ? y - baseYear : -1;
-      };
-      return { mode: modeKey, label, buckets, idxOf };
-    };
-
     const sumBuckets = buildQuarterBuckets(String(req.query.sumMode || "").toLowerCase(), {
       month: req.query.sumMonth, quarter: req.query.sumQuarter, year: req.query.sumYear,
-    });
+    }, currentYear);
     const prodBuckets = buildQuarterBuckets(String(req.query.prodMode || "").toLowerCase(), {
       month: req.query.prodMonth, quarter: req.query.prodQuarter, year: req.query.prodYear,
-    });
+    }, currentYear);
+
+    // Biểu đồ sản phẩm: "Theo quý" luôn có dữ liệu top 5 của từng quý trong năm của bộ lọc,
+    // kể cả khi bảng chỉ đang xem 1 quý hoặc 1 tháng.
+    let prodChartQuarters = null;
+    if (prodBuckets.mode === "quarter") {
+      let chartYear = Number(req.query.prodYear) || currentYear;
+      if (!Number.isFinite(chartYear)) chartYear = currentYear;
+      chartYear = Math.min(Math.max(2000, Math.round(chartYear)), currentYear);
+      prodChartQuarters = { year: chartYear, rows: buildProductQuarterRows(chartYear) };
+    }
 
     const aggBuckets = (win) => {
       const revenue = win.buckets.map(() => 0);
@@ -742,11 +697,12 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       });
       return {
         mode: win.mode,
+        unit: win.unit,
         label: win.label,
         buckets: win.buckets,
         revenue,
         cost,
-        profit: revenue.map((r, idx) => Math.max(0, r - cost[idx])),
+        profit: revenue.map((r, idx) => r - cost[idx]),
       };
     };
     const filteredSummary = aggBuckets(sumBuckets);
@@ -764,6 +720,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     });
     const filteredProducts = {
       mode: prodBuckets.mode,
+      unit: prodBuckets.unit,
       label: prodBuckets.label,
       buckets: prodBuckets.buckets,
       rows: Object.values(prodMapW).sort((a, b) => b.total - a.total),
@@ -772,7 +729,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     // ---------- Bộ lọc chung cho 2 bảng còn lại (nhân viên × kỳ, khách hàng × kỳ) ----------
     const sharedBuckets = buildQuarterBuckets(String(req.query.sharedMode || "").toLowerCase(), {
       month: req.query.sharedMonth, quarter: req.query.sharedQuarter, year: req.query.sharedYear,
-    });
+    }, currentYear);
     const aggInvoicesByBuckets = (keyOf, nameOf, include = () => true) => {
       const map = {};
       validInvoices.forEach((i) => {
@@ -788,6 +745,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     };
     const filteredEmployeeYears = {
       mode: sharedBuckets.mode,
+      unit: sharedBuckets.unit,
       label: sharedBuckets.label,
       buckets: sharedBuckets.buckets,
       rows: aggInvoicesByBuckets(
@@ -797,6 +755,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     };
     const filteredCustomerQuarters = {
       mode: sharedBuckets.mode,
+      unit: sharedBuckets.unit,
       label: sharedBuckets.label,
       buckets: sharedBuckets.buckets,
       rows: aggInvoicesByBuckets(
@@ -856,6 +815,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       currentYear,
       years,
       productQuarters,
+      prodChartQuarters,
       quarterlySummary: { year: targetYear, revenue: revenueQ, cost: costQ, profit: profitQ },
       employeeYears,
       customerQuarters,
@@ -1661,13 +1621,15 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       { data: productDiscounts },
       { data: productsList },
       { data: variantsList },
+      { data: categoriesList },
     ] = await Promise.all([
       db.from("discounts").select("*").order("discount_id", { ascending: false }),
       safeQuery(db.from("discount_by_voucher").select("*")),
       safeQuery(db.from("discount_by_invoice").select("*")),
       safeQuery(db.from("discount_by_product").select("*")),
-      safeQuery(db.from("products").select("pro_id,name,base_price,image_url")),
+      safeQuery(db.from("products").select("pro_id,cat_id,name,base_price")),
       safeQuery(db.from("product_variants").select("variant_id,pro_id,price")),
+      safeQuery(db.from("categories").select("cat_id,name")),
     ]);
     if (dErr) throw new HttpError(500, dErr.message);
 
@@ -1678,7 +1640,10 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     for (const inv of invoices || []) invMap[inv.discount_id] = inv;
 
     const prodDiscMap = {};
-    for (const pd of productDiscounts || []) prodDiscMap[pd.discount_id] = pd;
+    for (const pd of productDiscounts || []) {
+      if (!prodDiscMap[pd.discount_id]) prodDiscMap[pd.discount_id] = [];
+      prodDiscMap[pd.discount_id].push(pd);
+    }
 
     const prodMap = {};
     for (const p of productsList || []) prodMap[p.pro_id] = p;
@@ -1686,25 +1651,58 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     const varMap = {};
     for (const va of variantsList || []) varMap[va.variant_id] = va;
 
+    const catMap = {};
+    for (const c of categoriesList || []) catMap[c.cat_id] = c.name;
+
     const now = new Date();
     const promoList = (discounts || []).map((d) => {
       const v = vMap[d.discount_id];
       const inv = invMap[d.discount_id];
-      const pd = prodDiscMap[d.discount_id];
+      const pds = prodDiscMap[d.discount_id] || [];
+      const pd = pds[0];
+
+      // Tìm sản phẩm và tên sản phẩm áp dụng chính xác
+      let targetProduct = null;
+      let resolvedProductName = null;
+      if (pds.length) {
+        const pNames = [];
+        const catIds = new Set();
+        pds.forEach((item) => {
+          const matchedVar = item.variant_id ? varMap[item.variant_id] : null;
+          const pId = item.pro_id || matchedVar?.pro_id;
+          const p = pId ? prodMap[pId] : null;
+          if (p) {
+            targetProduct = p;
+            if (!pNames.includes(p.name)) pNames.push(p.name);
+            if (p.cat_id) catIds.add(p.cat_id);
+          }
+        });
+        if (pNames.length === 1) {
+          resolvedProductName = pNames[0];
+        } else if (pNames.length > 1 && catIds.size === 1) {
+          const catName = catMap[Array.from(catIds)[0]];
+          resolvedProductName = catName ? `Toàn bộ ${catName}` : pNames.join(", ");
+        } else if (pNames.length > 1) {
+          resolvedProductName = pNames.join(", ");
+        }
+      }
 
       let type = "voucher";
       let typeLabel = "Theo voucher";
       let discountVal = 10;
-      let targetProduct = null;
+      let invoiceDiscountVal = null;
       let minInvoiceAmount = null;
 
-      if (pd) {
+      if (pd && inv) {
+        type = "combo";
+        typeLabel = "Chương trình kết hợp (Sản phẩm + Hóa đơn)";
+        discountVal = Number(pd.discount_percentage || 10);
+        invoiceDiscountVal = Number(inv.discount_percentage || 5);
+        minInvoiceAmount = Number(inv.min_total_price || 20000000);
+      } else if (pd) {
         type = "product";
         typeLabel = "Theo sản phẩm";
         discountVal = Number(pd.discount_percentage || 15);
-        const matchedVar = pd.variant_id ? varMap[pd.variant_id] : null;
-        const pId = pd.pro_id || matchedVar?.pro_id;
-        targetProduct = pId ? prodMap[pId] : null;
       } else if (inv) {
         type = "invoice";
         typeLabel = "Theo hóa đơn";
@@ -1742,8 +1740,9 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
         type,
         typeLabel,
         discount: discountVal,
+        invoiceDiscount: invoiceDiscountVal,
         productId: targetProduct?.pro_id || null,
-        productName: targetProduct?.name || (type === "product" ? "Nhẫn Kim Cương Vàng 18K" : null),
+        productName: resolvedProductName || targetProduct?.name || (type === "product" ? "Sản phẩm áp dụng" : (type === "combo" ? "Sản phẩm chỉ định" : null)),
         minInvoiceAmount: minInvoiceAmount || (type === "invoice" ? 10000000 : null),
         usageLimit: v?.usage_limit || 100,
         timesUsed: v?.times_used || 0,
@@ -1836,46 +1835,134 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       name,
       code,
       discount = 10,
+      invoiceDiscount = 5,
       beginDate,
       endDate,
       usageLimit = 100,
       productId,
+      categoryId,
       minInvoiceAmount,
     } = req.body || {};
 
     if (!name) throw new HttpError(400, "Vui lòng nhập tên chương trình khuyến mãi.");
 
-    let finalCode = String(code || "").trim().toUpperCase();
-    if (!finalCode) {
-      if (type === "product") finalCode = "SP" + (productId || "SALE") + "_" + Math.round(discount);
-      else if (type === "invoice") finalCode = "BILL" + Math.round((Number(minInvoiceAmount || 10000000)) / 1000000) + "M";
-      else finalCode = "VOUCHER" + Math.round(discount);
+    let finalCode = "";
+    if (code && String(code).trim()) {
+      finalCode = String(code).trim().toUpperCase();
+      const { data: dupCheck } = await db.from("discounts")
+        .select("discount_id,name,is_active")
+        .ilike("code", finalCode)
+        .limit(1);
+      if (dupCheck && dupCheck.length > 0) {
+        throw new HttpError(400, `Mã khuyến mãi "${finalCode}" đã tồn tại trên hệ thống (thuộc chương trình: "${dupCheck[0].name}"). Vui lòng chọn một mã khác (ví dụ: ${finalCode}2026)!`);
+      }
+    } else {
+      let baseCode = "";
+      if (type === "product") baseCode = "SP" + (productId || (categoryId ? "CAT" + categoryId : "SALE")) + "_" + Math.round(discount);
+      else if (type === "invoice") baseCode = "BILL" + Math.round((Number(minInvoiceAmount || 10000000)) / 1000000) + "M";
+      else if (type === "combo") baseCode = "COMBO" + Math.round(discount);
+      else baseCode = "VOUCHER" + Math.round(discount);
+
+      let candidate = baseCode;
+      let counter = 1;
+      while (true) {
+        const { data: exist } = await db.from("discounts").select("discount_id").ilike("code", candidate).limit(1);
+        if (!exist || exist.length === 0) {
+          finalCode = candidate;
+          break;
+        }
+        counter++;
+        candidate = `${baseCode}_${counter}`;
+      }
     }
 
-    const disc = one(must(await db.from("discounts").insert({
-      name: String(name).trim(),
-      code: finalCode,
-      begin_date: beginDate || new Date().toISOString().split("T")[0],
-      end_date: endDate || null,
-      is_active: true,
-    }).select("discount_id")));
-
-    if (type === "product") {
-      let varId = null;
-      if (productId) {
-        try {
-          const { data: vList } = await db.from("product_variants").select("variant_id").eq("pro_id", productId).limit(1);
-          if (vList && vList[0]) varId = vList[0].variant_id;
-        } catch {}
+    let disc;
+    try {
+      disc = one(must(await db.from("discounts").insert({
+        name: String(name).trim(),
+        code: finalCode,
+        begin_date: beginDate || new Date().toISOString().split("T")[0],
+        end_date: endDate || null,
+        is_active: true,
+      }).select("discount_id")));
+    } catch (err) {
+      if (err.message && err.message.includes("discounts_code_key")) {
+        throw new HttpError(400, `Mã khuyến mãi "${finalCode}" đã được sử dụng. Vui lòng chọn một mã khác!`);
       }
+      throw err;
+    }
+
+    // Lấy danh sách variantIds áp dụng (theo sản phẩm hoặc theo toàn bộ danh mục)
+    let targetVariantIds = [];
+    if (productId) {
       try {
-        await db.from("discount_by_product").insert({
+        const { data: vList } = await db.from("product_variants").select("variant_id").eq("pro_id", productId);
+        if (vList && vList.length) targetVariantIds = vList.map((v) => v.variant_id);
+      } catch {}
+    } else if (categoryId) {
+      try {
+        const { data: allCats } = await db.from("categories").select("cat_id,parent_cat_id");
+        const targetCatIds = [Number(categoryId)];
+        (allCats || []).forEach((c) => {
+          if (c.parent_cat_id === Number(categoryId)) targetCatIds.push(c.cat_id);
+        });
+        const { data: prods } = await db.from("products").select("pro_id").in("cat_id", targetCatIds);
+        const proIds = (prods || []).map((p) => p.pro_id);
+        if (proIds.length) {
+          const { data: vList } = await db.from("product_variants").select("variant_id").in("pro_id", proIds);
+          if (vList && vList.length) targetVariantIds = vList.map((v) => v.variant_id);
+        }
+      } catch {}
+    }
+
+    if (type === "combo") {
+      // 1. Giảm theo sản phẩm / danh mục
+      if (targetVariantIds.length) {
+        for (const varId of targetVariantIds) {
+          try {
+            await db.from("discount_by_product").insert({
+              discount_id: disc.discount_id,
+              variant_id: varId,
+              discount_percentage: Number(discount || 10),
+            });
+          } catch {}
+        }
+      }
+      // 2. Giảm theo hóa đơn
+      try {
+        await db.from("discount_by_invoice").insert({
           discount_id: disc.discount_id,
-          variant_id: varId,
-          discount_percentage: Number(discount),
+          min_total_price: Number(minInvoiceAmount || 20000000),
+          discount_percentage: Number(invoiceDiscount || discount || 5),
+          condition_type: "at_least",
         });
       } catch (err) {
-        console.warn("Lưu discount_by_product:", err.message);
+        console.warn("Lưu discount_by_invoice cho combo:", err.message);
+      }
+      // 3. Voucher record
+      try {
+        await db.from("discount_by_voucher").insert({
+          discount_id: disc.discount_id,
+          voucher_name: String(name).trim(),
+          discount_percentage: 0,
+          usage_limit: Number(usageLimit || 100),
+          times_used: 0,
+          limit_per_cus: 1,
+        });
+      } catch {}
+    } else if (type === "product") {
+      if (targetVariantIds.length) {
+        for (const varId of targetVariantIds) {
+          try {
+            await db.from("discount_by_product").insert({
+              discount_id: disc.discount_id,
+              variant_id: varId,
+              discount_percentage: Number(discount),
+            });
+          } catch (err) {
+            console.warn("Lưu discount_by_product:", err.message);
+          }
+        }
       }
     } else if (type === "invoice") {
       try {
@@ -1883,7 +1970,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
           discount_id: disc.discount_id,
           min_total_price: Number(minInvoiceAmount || 10000000),
           discount_percentage: Number(discount),
-          condition_type: "greater_or_equal",
+          condition_type: "at_least",
         });
       } catch (err) {
         console.warn("Lưu discount_by_invoice:", err.message);
@@ -1913,12 +2000,30 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
 
     const updates = {};
     if (name) updates.name = String(name).trim();
-    if (code) updates.code = String(code).trim().toUpperCase();
+    if (code) {
+      const cleanCode = String(code).trim().toUpperCase();
+      const { data: dupCheck } = await db.from("discounts")
+        .select("discount_id,name")
+        .ilike("code", cleanCode)
+        .neq("discount_id", id)
+        .limit(1);
+      if (dupCheck && dupCheck.length > 0) {
+        throw new HttpError(400, `Mã khuyến mãi "${cleanCode}" đã trùng với chương trình: "${dupCheck[0].name}". Vui lòng chọn một mã khác!`);
+      }
+      updates.code = cleanCode;
+    }
     if (endDate !== undefined) updates.end_date = endDate || null;
     if (status !== undefined) updates.is_active = status === "Hoạt động";
     updates.updated_at = new Date().toISOString();
 
-    must(await db.from("discounts").update(updates).eq("discount_id", id));
+    try {
+      must(await db.from("discounts").update(updates).eq("discount_id", id));
+    } catch (err) {
+      if (err.message && err.message.includes("discounts_code_key")) {
+        throw new HttpError(400, `Mã khuyến mãi "${updates.code}" đã được sử dụng. Vui lòng chọn mã khác!`);
+      }
+      throw err;
+    }
 
     if (discount !== undefined) {
       try {
