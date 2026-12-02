@@ -44,8 +44,8 @@
   function render() {
     const price = variant ? variant.price : p.basePrice;
     const origPrice = variant ? (variant.originalPrice || variant.price) : (p.originalBasePrice || p.basePrice);
-    const hasDisc = variant ? (variant.hasDiscount || false) : (p.hasDiscount || false);
-    const discPercent = variant ? (variant.discountPercent || 0) : (p.discountPercent || 0);
+    const hasDisc = Boolean(variant ? variant.hasDiscount : p.hasDiscount);
+    const discPercent = Number(variant ? variant.discountPercent : p.discountPercent) || 0;
     const canBuy = variant && variant.stock > 0;
     root.innerHTML = `
       <div class="product">
@@ -64,11 +64,11 @@
         <div class="info">
           <p class="eyebrow">${esc(p.category)}</p>
           <h1>${esc(p.name)}</h1>
+          ${hasDisc ? `
           <div style="display:flex;align-items:baseline;gap:12px;margin:8px 0 12px;flex-wrap:wrap;">
-            <span class="price" style="${hasDisc ? "color:#dc2626;font-size:1.8rem;font-weight:700;" : ""}">${money(price)}</span>
-            ${hasDisc && origPrice > price ? `<span style="font-size:1.1rem;color:#888;text-decoration:line-through;">${money(origPrice)}</span>` : ""}
-            ${hasDisc && discPercent > 0 ? `<span class="tag" style="background:#dc2626;color:#fff;font-weight:700;padding:3px 8px;border-radius:6px;font-size:0.85rem">🔥 -${discPercent}%</span>` : ""}
-          </div>
+            <span class="price" style="color:#dc2626;font-size:1.8rem;font-weight:700;margin:0;">${money(price)}</span>
+            ${origPrice > price ? `<span style="font-size:1.1rem;color:#888;text-decoration:line-through;">${money(origPrice)}</span>` : ""}
+          </div>` : `<span class="price">${money(price)}</span>`}
           ${hasDisc && discPercent > 0 ? `
           <div style="margin-bottom:12px;padding:8px 12px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;font-size:0.85rem;color:#991b1b;display:flex;align-items:center;gap:6px">
             <span>⚡ <b>Khuyến mãi thời gian thực:</b> Sản phẩm đang được áp dụng mức giảm <b>-${discPercent}%</b> trực tiếp hôm nay!</span>

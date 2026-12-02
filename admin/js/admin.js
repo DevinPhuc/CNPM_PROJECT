@@ -276,6 +276,65 @@
 
   window.addEventListener("resize", updateSidebarPill);
 
+  // Horizontal sliding pill (.pill-slider-thumb) cho 'Theo tháng / Theo quý / Theo năm'
+  function syncSegmentedPillSlider(container, immediate = false) {
+    if (!container) return;
+    let thumb = container.querySelector(":scope > .pill-slider-thumb");
+    if (!thumb) {
+      thumb = document.createElement("span");
+      thumb.className = "pill-slider-thumb";
+      thumb.setAttribute("aria-hidden", "true");
+      container.prepend(thumb);
+      container.classList.add("has-pill-slider");
+    }
+    const activeBtn = container.querySelector(".pill-seg-btn.active, .analytics-tab-btn.active");
+    if (!activeBtn || activeBtn.offsetWidth === 0) return;
+
+    const x = activeBtn.offsetLeft;
+    const w = activeBtn.offsetWidth;
+    const firstSnap = immediate || !container.classList.contains("pill-ready");
+
+    if (firstSnap) {
+      thumb.style.transition = "none";
+      thumb.style.width = `${w}px`;
+      thumb.style.transform = `translate3d(${x}px, 0, 0)`;
+      container.classList.add("pill-ready");
+      void thumb.offsetWidth;
+      thumb.style.transition = "";
+    } else {
+      thumb.style.width = `${w}px`;
+      thumb.style.transform = `translate3d(${x}px, 0, 0)`;
+    }
+  }
+
+  function syncAllSegmentedPillSliders(immediate = false) {
+    document.querySelectorAll(".pill-filter, .analytics-filter-tabs").forEach((el) => {
+      syncSegmentedPillSlider(el, immediate);
+    });
+  }
+
+  function triggerFilterGroupAnim(groupEl) {
+    if (!groupEl) return;
+    groupEl.classList.remove("is-switching");
+    void groupEl.offsetWidth;
+    groupEl.classList.add("is-switching");
+  }
+
+  document.querySelectorAll(".pill-filter, .analytics-filter-tabs").forEach((el) => {
+    syncSegmentedPillSlider(el, true);
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(() => {
+        const wasReady = el.classList.contains("pill-ready");
+        syncSegmentedPillSlider(el, !wasReady);
+      });
+      ro.observe(el);
+    }
+  });
+  window.addEventListener("resize", () => syncAllSegmentedPillSliders(true));
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => syncAllSegmentedPillSliders(true)).catch(() => {});
+  }
+
   // Hiệu ứng tách từ (split-word reveal) cho tiêu đề Topbar
   function animateTopbarTitle(text) {
     const tt = document.getElementById("topbarTitle");
@@ -468,13 +527,223 @@
     unlockRequests: [],
   };
 
+  // ---------- PHÂN TRANG DÙNG CHUNG (TỐI ĐA 10 DÒNG/TRANG - TRỪ THỐNG KÊ & BÁO CÁO) ----------
+  const paginationState = {};
+
+  function getPaginationAnchor(tableEl) {
+    const wrap = tableEl.closest(".admin-table-wrap") || tableEl;
+    const parent = wrap.parentElement;
+    if (parent && parent.classList.contains("split-layout")) {
+      let col = wrap.closest(".admin-table-col");
+      if (!col) {
+        col = document.createElement("div");
+        col.className = "admin-table-col";
+        parent.insertBefore(col, wrap);
+        col.appendChild(wrap);
+      }
+    }
+    return wrap;
+  }
+
+  function removePaginationBar(tableId) {
+    const bar = document.getElementById(`${tableId}-pagination`);
+    if (bar) bar.remove();
+  }
+
+  function buildPageNumbers(current, total) {
+    if (total <= 7) {
+      return Array.from({ length: total }, (_, i) => i + 1);
+    }
+    const pages = [1];
+    const start = Math.max(2, current - 1);
+    const end = Math.min(total - 1, current + 1);
+    if (start > 2) pages.push("...");
+    for (let p = start; p <= end; p++) pages.push(p);
+    if (end < total - 1) pages.push("...");
+    pages.push(total);
+    return pages;
+  }
+
+  function paginateList(tableId, rows, unitLabel, rerenderFn, filterKey = "") {
+    const tableEl = document.getElementById(tableId);
+    const total = Array.isArray(rows) ? rows.length : 0;
+    if (!tableEl || total === 0) {
+      removePaginationBar(tableId);
+      return [];
+    }
+
+    if (!paginationState[tableId]) {
+      paginationState[tableId] = { page: 1, pageSize: 10, filterKey: String(filterKey) };
+    }
+    const st = paginationState[tableId];
+    const normFilter = String(filterKey);
+    if (st.filterKey !== normFilter) {
+      st.filterKey = normFilter;
+      st.page = 1;
+    }
+
+    const pageSize = Math.min(10, Math.max(1, Number(st.pageSize) || 10));
+    st.pageSize = pageSize;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    if (st.page > totalPages) st.page = totalPages;
+    if (st.page < 1) st.page = 1;
+
+    const startIdx = (st.page - 1) * pageSize;
+    const endIdx = Math.min(startIdx + pageSize, total);
+    const pageRows = rows.slice(startIdx, endIdx);
+
+    const anchor = getPaginationAnchor(tableEl);
+    let bar = document.getElementById(`${tableId}-pagination`);
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = `${tableId}-pagination`;
+      bar.className = "admin-pagination-bar";
+      anchor.insertAdjacentElement("afterend", bar);
+    } else if (bar.previousElementSibling !== anchor) {
+      anchor.insertAdjacentElement("afterend", bar);
+    }
+
+    const pageItems = buildPageNumbers(st.page, totalPages);
+    bar.innerHTML = `
+      <div class="admin-pagination-info">
+        Hiển thị ${startIdx + 1}–${endIdx} / ${total} ${unitLabel}
+      </div>
+      <div class="admin-pagination-controls">
+        <label class="admin-page-size-label">
+          <span>Số dòng/trang</span>
+          <select class="admin-page-size-select" aria-label="Số dòng mỗi trang">
+            <option value="5" ${pageSize === 5 ? "selected" : ""}>5</option>
+            <option value="10" ${pageSize === 10 ? "selected" : ""}>10</option>
+          </select>
+        </label>
+        <div class="admin-page-btns">
+          <button type="button" class="admin-page-btn is-nav" data-page="prev" ${st.page <= 1 ? "disabled" : ""} aria-label="Trang trước">‹</button>
+          ${pageItems.map((p) =>
+            p === "..."
+              ? `<span class="admin-page-ellipsis">…</span>`
+              : `<button type="button" class="admin-page-btn ${p === st.page ? "is-active" : ""}" data-page="${p}">${p}</button>`
+          ).join("")}
+          <button type="button" class="admin-page-btn is-nav" data-page="next" ${st.page >= totalPages ? "disabled" : ""} aria-label="Trang sau">›</button>
+        </div>
+      </div>
+    `;
+
+    bar.querySelector(".admin-page-size-select")?.addEventListener("change", (e) => {
+      st.pageSize = Math.min(10, Math.max(1, Number(e.target.value) || 10));
+      st.page = 1;
+      rerenderFn();
+    });
+
+    bar.querySelectorAll(".admin-page-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.disabled) return;
+        const target = btn.getAttribute("data-page");
+        if (target === "prev") {
+          if (st.page > 1) st.page -= 1;
+          else return;
+        } else if (target === "next") {
+          if (st.page < totalPages) st.page += 1;
+          else return;
+        } else {
+          const num = Number(target);
+          if (num >= 1 && num <= totalPages && num !== st.page) st.page = num;
+          else return;
+        }
+        rerenderFn();
+      });
+    });
+
+    return pageRows;
+  }
+
   // ---------- 0. TỔNG QUAN (OVERVIEW) ----------
+  function renderOverviewTables() {
+    const data = state.overview || {};
+
+    // Đơn hàng gần đây
+    const ordersBox = document.getElementById("overviewOrders");
+    if (ordersBox) {
+      if (!data.recentOrders || data.recentOrders.length === 0) {
+        removePaginationBar("overviewOrders");
+        ordersBox.innerHTML = '<div class="admin-empty">Chưa có đơn hàng nào</div>';
+      } else {
+        const grid = "minmax(85px, 0.9fr) minmax(130px, 1.4fr) minmax(110px, 1.1fr) minmax(110px, 1.1fr) minmax(95px, 0.9fr)";
+        const sortedRecent = (data.recentOrders || []).slice().sort((a, b) => {
+          const getPrio = (s) => {
+            const str = String(s || "").toLowerCase();
+            if (str.includes("chờ") || str === "pending") return 1;
+            if (str.includes("xác nhận") || str === "processing") return 2;
+            if (str.includes("giao") || str === "shipped") return 3;
+            if (str.includes("thành công") || str === "delivered") return 4;
+            return 5;
+          };
+          const diff = getPrio(a.status) - getPrio(b.status);
+          if (diff !== 0) return diff;
+          return new Date(b.date || 0) - new Date(a.date || 0);
+        });
+        const pageOrders = paginateList("overviewOrders", sortedRecent, "đơn hàng", renderOverviewTables);
+        ordersBox.innerHTML = buildRowHeader(["Mã đơn", "Khách hàng", "Tổng tiền", "Trạng thái", "Ngày tạo"], grid) +
+          pageOrders.map((o) => `
+            <div class="admin-row" style="grid-template-columns: ${grid};">
+              <strong>${o.code}</strong>
+              <span>${o.customer}</span>
+              <span style="color:var(--admin-green); font-weight:600;">${formatMoney(o.total)}</span>
+              <span>${renderStatusBadge(o.status)}</span>
+              <div style="line-height:1.3;">${formatTableDateTime(o.date)}</div>
+            </div>
+          `).join("");
+      }
+    }
+
+    // Hóa đơn gần đây
+    const invBox = document.getElementById("overviewInvoices");
+    if (invBox) {
+      const invList = data.recentInvoices || [];
+      if (invList.length === 0) {
+        removePaginationBar("overviewInvoices");
+        invBox.innerHTML = '<div class="admin-empty">Chưa có hóa đơn</div>';
+      } else {
+        const pageInvs = paginateList("overviewInvoices", invList, "hóa đơn", renderOverviewTables);
+        invBox.innerHTML = pageInvs.map((i) => `
+          <div class="mini-row">
+            <div>
+              <strong>${i.code}</strong> - ${i.customer}
+              <div style="font-size:10px; color:#888;">${formatDate(i.date)}</div>
+            </div>
+            <strong style="color:var(--admin-green);">${formatMoney(i.total)}</strong>
+          </div>
+        `).join("");
+      }
+    }
+
+    // Phiếu nhập gần đây
+    const stockBox = document.getElementById("overviewStock");
+    if (stockBox) {
+      const rcpList = data.recentReceipts || [];
+      if (rcpList.length === 0) {
+        removePaginationBar("overviewStock");
+        stockBox.innerHTML = '<div class="admin-empty">Chưa có phiếu nhập</div>';
+      } else {
+        const grid = "minmax(90px, 1fr) minmax(140px, 1.5fr) minmax(100px, 1fr)";
+        const pageRcps = paginateList("overviewStock", rcpList, "phiếu nhập", renderOverviewTables);
+        stockBox.innerHTML = buildRowHeader(["Mã phiếu", "Nhà cung cấp", "Tổng tiền"], grid) +
+          pageRcps.map((r) => `
+            <div class="admin-row" style="grid-template-columns: ${grid};">
+              <strong>${r.code}</strong>
+              <span>${r.supplier}</span>
+              <span style="font-weight:600; color:var(--admin-gold);">${formatMoney(r.total)}</span>
+            </div>
+          `).join("");
+      }
+    }
+  }
+
   async function loadOverview() {
     try {
       const data = await api("/overview");
       state.overview = data;
 
-       // Cập nhật KPIs (banner chỉ có ở Tổng quan)
+      // Cập nhật KPIs (banner chỉ có ở Tổng quan)
       const kpis = data.kpis || {};
       const elRev = document.getElementById("kpiRevenue");
       const elOrders = document.getElementById("kpiOrders");
@@ -485,70 +754,9 @@
       if (elCustomers) elCustomers.textContent = (kpis.customersCount || 0).toLocaleString("vi-VN");
       if (elStock) elStock.textContent = (kpis.totalStock || 0).toLocaleString("vi-VN") + " sp";
 
-      // Đơn hàng gần đây
-      const ordersBox = document.getElementById("overviewOrders");
-      if (ordersBox) {
-        if (!data.recentOrders || data.recentOrders.length === 0) {
-          ordersBox.innerHTML = '<div class="admin-empty">Chưa có đơn hàng nào</div>';
-        } else {
-          const grid = "minmax(85px, 0.9fr) minmax(130px, 1.4fr) minmax(110px, 1.1fr) minmax(110px, 1.1fr) minmax(95px, 0.9fr)";
-          const sortedRecent = (data.recentOrders || []).slice().sort((a, b) => {
-            const getPrio = (s) => {
-              const str = String(s || "").toLowerCase();
-              if (str.includes("chờ") || str === "pending") return 1;
-              if (str.includes("xác nhận") || str === "processing") return 2;
-              if (str.includes("giao") || str === "shipped") return 3;
-              if (str.includes("thành công") || str === "delivered") return 4;
-              return 5;
-            };
-            const diff = getPrio(a.status) - getPrio(b.status);
-            if (diff !== 0) return diff;
-            return new Date(b.date || 0) - new Date(a.date || 0);
-          });
-          ordersBox.innerHTML = buildRowHeader(["Mã đơn", "Khách hàng", "Tổng tiền", "Trạng thái", "Ngày tạo"], grid) +
-            sortedRecent.map((o) => `
-              <div class="admin-row" style="grid-template-columns: ${grid};">
-                <strong>${o.code}</strong>
-                <span>${o.customer}</span>
-                <span style="color:var(--admin-green); font-weight:600;">${formatMoney(o.total)}</span>
-                <span>${renderStatusBadge(o.status)}</span>
-                <div style="line-height:1.3;">${formatTableDateTime(o.date)}</div>
-              </div>
-            `).join("");
-        }
-      }
+      renderOverviewTables();
 
-      // Hóa đơn gần đây
-      const invBox = document.getElementById("overviewInvoices");
-      if (invBox) {
-        invBox.innerHTML = (data.recentInvoices || []).map((i) => `
-          <div class="mini-row">
-            <div>
-              <strong>${i.code}</strong> - ${i.customer}
-              <div style="font-size:10px; color:#888;">${formatDate(i.date)}</div>
-            </div>
-            <strong style="color:var(--admin-green);">${formatMoney(i.total)}</strong>
-          </div>
-        `).join("") || '<div class="admin-empty">Chưa có hóa đơn</div>';
-      }
-
-      // Phiếu nhập gần đây
-      const stockBox = document.getElementById("overviewStock");
-      if (stockBox) {
-        const grid = "minmax(90px, 1fr) minmax(140px, 1.5fr) minmax(100px, 1fr)";
-        stockBox.innerHTML = (data.recentReceipts && data.recentReceipts.length > 0)
-          ? buildRowHeader(["Mã phiếu", "Nhà cung cấp", "Tổng tiền"], grid) +
-          data.recentReceipts.map((r) => `
-              <div class="admin-row" style="grid-template-columns: ${grid};">
-                <strong>${r.code}</strong>
-                <span>${r.supplier}</span>
-                <span style="font-weight:600; color:var(--admin-gold);">${formatMoney(r.total)}</span>
-              </div>
-            `).join("")
-          : '<div class="admin-empty">Chưa có phiếu nhập</div>';
-      }
-
-      // Tải một số sản phẩm lên overview
+      // Tải danh sách sản phẩm lên overview
       loadProducts(true);
     } catch (err) {
       console.error("Lỗi tải tổng quan:", err);
@@ -588,13 +796,22 @@
     });
 
     if (rows.length === 0) {
+      removePaginationBar("accountsTable");
       table.innerHTML = '<div class="admin-empty">Không tìm thấy tài khoản nào</div>';
       return;
     }
 
+    const pageRows = paginateList(
+      "accountsTable",
+      rows,
+      "tài khoản",
+      () => renderAccountsTable(document.getElementById("accountSearch")?.value || ""),
+      filter
+    );
+
     const grid = "minmax(150px, 1.5fr) minmax(100px, 1fr) minmax(110px, 1.1fr) minmax(100px, 1fr) minmax(120px, 1.2fr)";
     table.innerHTML = buildRowHeader(["Họ tên & Email", "Số điện thoại", "Vai trò", "Trạng thái", "Thao tác"], grid) +
-      rows.map((item) => `
+      pageRows.map((item) => `
         <div class="admin-row" style="grid-template-columns: ${grid};">
           <div>
             <strong>${item.name}</strong>
@@ -721,13 +938,16 @@
       return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
     });
     if (list.length === 0) {
+      removePaginationBar("unlockRequestsTable");
       table.innerHTML = '<div class="admin-empty" style="padding:16px;">Hiện chưa có yêu cầu xin mở lại tài khoản nào.</div>';
       return;
     }
 
+    const pageRows = paginateList("unlockRequestsTable", list, "yêu cầu", renderUnlockRequestsTable);
+
     const grid = "minmax(140px, 1.3fr) minmax(130px, 1.2fr) minmax(160px, 1.8fr) minmax(110px, 1fr) minmax(105px, 1fr) minmax(130px, 1.2fr)";
     table.innerHTML = buildRowHeader(["Khách hàng", "Liên hệ", "Lý do / Lời nhắn", "Thời gian", "Trạng thái", "Thao tác"], grid) +
-      list.map((item) => {
+      pageRows.map((item) => {
         const isPending = item.status === "pending";
         const isApproved = item.status === "approved";
         const statusBadge = isPending
@@ -893,13 +1113,22 @@
     });
 
     if (rows.length === 0) {
+      removePaginationBar("staffTable");
       table.innerHTML = '<div class="admin-empty">Không tìm thấy nhân viên nào</div>';
       return;
     }
 
+    const pageRows = paginateList(
+      "staffTable",
+      rows,
+      "nhân viên",
+      () => renderStaffTable(document.getElementById("staffSearch")?.value || ""),
+      filter
+    );
+
     const grid = "minmax(140px, 1.4fr) minmax(100px, 1fr) minmax(110px, 1.2fr) minmax(130px, 1.4fr) minmax(95px, 0.9fr) minmax(100px, 1fr)";
     table.innerHTML = buildRowHeader(["Nhân viên", "Số điện thoại", "Chức vụ", "Địa chỉ", "Trạng thái", "Thao tác"], grid) +
-      rows.map((item) => `
+      pageRows.map((item) => `
         <div class="admin-row" style="grid-template-columns: ${grid};">
           <div>
             <strong>${item.name}</strong>
@@ -974,13 +1203,22 @@
     });
 
     if (rows.length === 0) {
+      removePaginationBar("customersTable");
       table.innerHTML = '<div class="admin-empty">Không tìm thấy khách hàng nào</div>';
       return;
     }
 
+    const pageRows = paginateList(
+      "customersTable",
+      rows,
+      "khách hàng",
+      () => renderCustomersTable(document.getElementById("customerSearch")?.value || ""),
+      filter
+    );
+
     const grid = "minmax(140px, 1.5fr) minmax(100px, 1fr) minmax(90px, 0.9fr) minmax(105px, 1.1fr) minmax(80px, 0.8fr) minmax(95px, 0.9fr) minmax(80px, 0.8fr)";
     table.innerHTML = buildRowHeader(["Khách hàng", "Số điện thoại", "Phân hạng", "Chi tiêu", "Đơn hàng", "Trạng thái", "Thao tác"], grid) +
-      rows.map((item) => `
+      pageRows.map((item) => `
         <div class="admin-row" style="grid-template-columns: ${grid};">
           <div>
             <strong>${item.name}</strong>
@@ -1045,6 +1283,59 @@
   };
 
   // ---------- 4. QUẢN LÝ SẢN PHẨM ----------
+  function renderOverviewProducts() {
+    const overviewBox = document.getElementById("overviewProducts");
+    if (!overviewBox) return;
+    const products = state.products || [];
+    if (products.length === 0) {
+      removePaginationBar("overviewProducts");
+      overviewBox.innerHTML = '<div class="admin-empty">Chưa có sản phẩm nào trong kho</div>';
+      return;
+    }
+    const grid = "60px minmax(160px, 2fr) minmax(110px, 1.2fr) minmax(110px, 1.1fr) minmax(95px, 1fr) minmax(120px, 1.2fr) minmax(90px, 0.9fr)";
+    const sortedOverviewProducts = products.slice().sort((a, b) => {
+      const getPrio = (p) => {
+        const s = String(p.status || "").toLowerCase();
+        if (s.includes("mở bán") || (p.isActive && p.stock > 0)) return 1;
+        if (s.includes("hết hàng") || (p.isActive && p.stock <= 0)) return 2;
+        return 3;
+      };
+      const diff = getPrio(a) - getPrio(b);
+      if (diff !== 0) return diff;
+      return (b.id || 0) - (a.id || 0);
+    });
+    const pageProducts = paginateList("overviewProducts", sortedOverviewProducts, "sản phẩm", renderOverviewProducts);
+    overviewBox.innerHTML = buildRowHeader(["Ảnh", "Tên sản phẩm", "Danh mục", "Đơn giá", "Số lượng tồn", "Tình trạng kho", "Thao tác"], grid) +
+      pageProducts.map((p) => {
+        let stockBadge = "";
+        if (p.stock <= 0) {
+          stockBadge = '<span class="status-badge badge-danger">Hết hàng</span>';
+        } else if (p.stock <= 5) {
+          stockBadge = `<span class="status-badge badge-warning">Sắp hết (${p.stock})</span>`;
+        } else if (p.stock <= 15) {
+          stockBadge = `<span class="status-badge badge-processing">Cần nhập (${p.stock})</span>`;
+        } else {
+          stockBadge = `<span class="status-badge badge-success">Đủ hàng (${p.stock})</span>`;
+        }
+        return `
+          <div class="admin-row" style="grid-template-columns: ${grid};">
+            <img src="${p.image}" alt="" class="table-thumb">
+            <div>
+              <strong>${p.name}</strong>
+              <small style="display:block; color:#888;">Mã: #PRO-${p.id}</small>
+            </div>
+            <span>${p.category}</span>
+            <strong style="color:var(--admin-gold);">${formatMoney(p.price)}</strong>
+            <span style="font-weight:600;">${p.stock} cái</span>
+            <span>${stockBadge}</span>
+            <div class="table-actions">
+              <button type="button" class="mini-btn" onclick="switchTab('stock')">Nhập kho</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+  }
+
   async function loadProducts(forOverview = false) {
     try {
       const [products, cats] = await Promise.all([
@@ -1061,56 +1352,10 @@
       }
 
       if (forOverview) {
-        const overviewBox = document.getElementById("overviewProducts");
-        if (overviewBox) {
-          if (!products || products.length === 0) {
-            overviewBox.innerHTML = '<div class="admin-empty">Chưa có sản phẩm nào trong kho</div>';
-          } else {
-            const grid = "60px minmax(160px, 2fr) minmax(110px, 1.2fr) minmax(110px, 1.1fr) minmax(95px, 1fr) minmax(120px, 1.2fr) minmax(90px, 0.9fr)";
-            const sortedOverviewProducts = products.slice().sort((a, b) => {
-              const getPrio = (p) => {
-                const s = String(p.status || "").toLowerCase();
-                if (s.includes("mở bán") || (p.isActive && p.stock > 0)) return 1;
-                if (s.includes("hết hàng") || (p.isActive && p.stock <= 0)) return 2;
-                return 3;
-              };
-              const diff = getPrio(a) - getPrio(b);
-              if (diff !== 0) return diff;
-              return (b.id || 0) - (a.id || 0);
-            });
-            overviewBox.innerHTML = buildRowHeader(["Ảnh", "Tên sản phẩm", "Danh mục", "Đơn giá", "Số lượng tồn", "Tình trạng kho", "Thao tác"], grid) +
-              sortedOverviewProducts.slice(0, 6).map((p) => {
-                let stockBadge = "";
-                if (p.stock <= 0) {
-                  stockBadge = '<span class="status-badge badge-danger">Hết hàng</span>';
-                } else if (p.stock <= 5) {
-                  stockBadge = `<span class="status-badge badge-warning">Sắp hết (${p.stock})</span>`;
-                } else if (p.stock <= 15) {
-                  stockBadge = `<span class="status-badge badge-processing">Cần nhập (${p.stock})</span>`;
-                } else {
-                  stockBadge = `<span class="status-badge badge-success">Đủ hàng (${p.stock})</span>`;
-                }
-                return `
-                  <div class="admin-row" style="grid-template-columns: ${grid};">
-                    <img src="${p.image}" alt="" class="table-thumb">
-                    <div>
-                      <strong>${p.name}</strong>
-                      <small style="display:block; color:#888;">Mã: #PRO-${p.id}</small>
-                    </div>
-                    <span>${p.category}</span>
-                    <strong style="color:var(--admin-gold);">${formatMoney(p.price)}</strong>
-                    <span style="font-weight:600;">${p.stock} cái</span>
-                    <span>${stockBadge}</span>
-                    <div class="table-actions">
-                      <button type="button" class="mini-btn" onclick="switchTab('stock')">Nhập kho</button>
-                    </div>
-                  </div>
-                `;
-              }).join("");
-          }
-        }
+        renderOverviewProducts();
       } else {
-        renderProductsTable();
+        renderProductsTable(document.getElementById("productSearch")?.value || "");
+        renderOverviewProducts();
       }
     } catch (err) {
       toast("Lỗi tải sản phẩm: " + err.message, "error");
@@ -1140,13 +1385,22 @@
     });
 
     if (rows.length === 0) {
+      removePaginationBar("productsTable");
       table.innerHTML = '<div class="admin-empty">Không tìm thấy sản phẩm nào</div>';
       return;
     }
 
+    const pageRows = paginateList(
+      "productsTable",
+      rows,
+      "sản phẩm",
+      () => renderProductsTable(document.getElementById("productSearch")?.value || ""),
+      filter
+    );
+
     const grid = "60px minmax(160px, 1.6fr) minmax(110px, 1.1fr) minmax(110px, 1fr) minmax(85px, 0.8fr) minmax(110px, 1.1fr) minmax(100px, 1fr)";
     table.innerHTML = buildRowHeader(["Hình ảnh", "Tên sản phẩm", "Danh mục", "Giá niêm yết", "Tồn kho", "Trạng thái", "Thao tác"], grid) +
-      rows.map((item) => `
+      pageRows.map((item) => `
         <div class="admin-row" style="grid-template-columns: ${grid};">
           <img src="${item.image}" alt="" class="table-thumb">
           <div>
@@ -1214,6 +1468,7 @@
     );
 
     if (rows.length === 0) {
+      removePaginationBar("invoicesTable");
       table.innerHTML = '<div class="admin-empty">Không tìm thấy hóa đơn nào</div>';
       const panel = document.getElementById("invoiceDetailPanel");
       if (panel) {
@@ -1228,14 +1483,22 @@
       return;
     }
 
-    // Tự động chọn hóa đơn đầu tiên nếu chưa chọn hoặc id không tồn tại trong danh sách
-    if (!state.selectedInvoiceId || !rows.some((r) => r.id === state.selectedInvoiceId)) {
-      state.selectedInvoiceId = rows[0].id;
+    const pageRows = paginateList(
+      "invoicesTable",
+      rows,
+      "hóa đơn",
+      () => renderInvoicesTable(document.getElementById("invoiceSearch")?.value || ""),
+      filter
+    );
+
+    // Tự động chọn hóa đơn đầu tiên trên trang nếu chưa chọn hoặc không thuộc trang hiện tại
+    if (!state.selectedInvoiceId || !pageRows.some((r) => r.id === state.selectedInvoiceId)) {
+      state.selectedInvoiceId = pageRows[0].id;
     }
 
-    const grid = "minmax(110px, 1.1fr) minmax(140px, 1.3fr) minmax(110px, 1fr) minmax(130px, 1.2fr)";
-    table.innerHTML = buildRowHeader(["Mã hóa đơn", "Ngày xuất", "Thuế VAT", "Tổng tiền"], grid) +
-      rows.map((item) => `
+    const grid = "minmax(90px, 1fr) minmax(130px, 1.3fr) minmax(105px, 1fr) minmax(120px, 1.2fr) minmax(90px, 0.9fr) minmax(110px, 1.1fr)";
+    table.innerHTML = buildRowHeader(["Mã HĐ", "Khách hàng", "Số điện thoại", "Ngày xuất", "Thuế VAT", "Tổng tiền"], grid) +
+      pageRows.map((item) => `
         <div class="admin-row clickable-row ${state.selectedInvoiceId === item.id ? 'selected-row' : ''}"
              id="invoice-row-${item.id}"
              onclick="selectInvoiceRow(${item.id})"
@@ -1627,6 +1890,7 @@
     });
 
     if (rows.length === 0) {
+      removePaginationBar("promotionsTable");
       table.innerHTML = '<div class="admin-empty">Không tìm thấy chương trình khuyến mãi nào phù hợp</div>';
       const panel = document.getElementById("promotionDetailPanel");
       if (panel) {
@@ -1641,13 +1905,21 @@
       return;
     }
 
-    if (!state.selectedPromotionId || !rows.some((r) => r.id === state.selectedPromotionId)) {
-      state.selectedPromotionId = rows[0].id;
+    const pageRows = paginateList(
+      "promotionsTable",
+      rows,
+      "khuyến mãi",
+      () => renderPromotionsTable(document.getElementById("promotionSearch")?.value || ""),
+      `${typeFilter}::${filter}`
+    );
+
+    if (!state.selectedPromotionId || !pageRows.some((r) => r.id === state.selectedPromotionId)) {
+      state.selectedPromotionId = pageRows[0].id;
     }
 
     const grid = "minmax(140px, 1.4fr) minmax(110px, 1.1fr) minmax(130px, 1.3fr) minmax(85px, 0.8fr) minmax(130px, 1.2fr) minmax(90px, 0.9fr) minmax(80px, 0.8fr)";
     table.innerHTML = buildRowHeader(["Chương trình", "Phân loại KM", "Áp dụng cho", "Mức giảm", "Thời gian", "Trạng thái", "Thao tác"], grid) +
-      rows.map((item) => {
+      pageRows.map((item) => {
         let typeBadge = "";
         let applyTarget = "";
 
@@ -1956,13 +2228,22 @@
     });
 
     if (rows.length === 0) {
+      removePaginationBar("ordersTable");
       table.innerHTML = '<div class="admin-empty">Không tìm thấy đơn hàng nào</div>';
       return;
     }
 
+    const pageRows = paginateList(
+      "ordersTable",
+      rows,
+      "đơn hàng",
+      () => renderOrdersTable(document.getElementById("orderSearch")?.value || ""),
+      filter
+    );
+
     const grid = "minmax(85px, 0.9fr) minmax(130px, 1.3fr) minmax(100px, 1fr) minmax(120px, 1.2fr) minmax(110px, 1.1fr) minmax(120px, 1.1fr) minmax(120px, 1.3fr)";
     table.innerHTML = buildRowHeader(["Mã đơn", "Khách hàng", "Số điện thoại", "Ngày đặt", "Tổng tiền", "Trạng thái", "Thao tác"], grid) +
-      rows.map((item) => `
+      pageRows.map((item) => `
         <div class="admin-row" style="grid-template-columns: ${grid};">
           <strong>${item.code}</strong>
           <span>${item.customer}</span>
@@ -2298,6 +2579,7 @@
     });
 
     if (rows.length === 0) {
+      removePaginationBar("stockTable");
       table.innerHTML = '<div class="admin-empty">Không tìm thấy phiếu nhập nào</div>';
       state.selectedReceiptId = null;
       renderReceiptDetailPanel(null, true);
@@ -2319,13 +2601,21 @@
       sortButton.setAttribute("aria-pressed", String(state.receiptSortDescending));
     }
 
-    if (!rows.some((receipt) => Number(receipt.id) === Number(state.selectedReceiptId))) {
-      state.selectedReceiptId = rows[0].id;
+    const pageRows = paginateList(
+      "stockTable",
+      rows,
+      "phiếu nhập",
+      () => renderStockTable(document.getElementById("stockSearch")?.value || ""),
+      `${state.receiptSortDescending ? "desc" : "asc"}::${filter}`
+    );
+
+    if (!pageRows.some((receipt) => Number(receipt.id) === Number(state.selectedReceiptId))) {
+      state.selectedReceiptId = pageRows[0].id;
     }
 
     const receiptGrid = "90px 130px 110px 76px 98px 109px 110px";
     table.innerHTML = buildRowHeader(["Mã phiếu", "Nhà cung cấp", "Mặt hàng", "Số lượng", "Ngày nhập", "Tổng tiền", "Trạng thái"], receiptGrid) +
-      rows.map((item) => {
+      pageRows.map((item) => {
         const items = item.items || [];
         const totalQuantity = items.reduce((sum, receiptItem) => sum + (Number(receiptItem.quantity) || 0), 0);
         return `
@@ -2413,26 +2703,9 @@
           </div>
         </div>
 
-        <div class="inv-customer-box" style="margin-bottom: 14px; padding: 12px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
-          <h4 class="inv-customer-title" style="margin: 0 0 8px 0; font-size: 12px; font-weight: 700; text-transform: uppercase; color: #0f172a; letter-spacing: 0.5px;">Thông tin nhập kho</h4>
-          <div style="display: grid; gap: 5px; font-size: 13px;">
-            <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Nhà cung cấp:</span> <strong style="color:#0f172a;">${escapeReceiptHtml(receipt.supplier || "Nhà cung cấp")}</strong></div>
-            <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Ngày nhập:</span> <strong style="color:#0f172a;">${escapeReceiptHtml(formatDate(receipt.date))}</strong></div>
-            <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Ghi chú:</span> <span style="color:#1e293b; text-align:right;">${escapeReceiptHtml(receipt.note || "Không có")}</span></div>
-          </div>
-        </div>
-
-        <div style="margin-bottom: 14px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <strong style="margin:0; font-size:12.5px; font-weight:800; text-transform:uppercase; color:#334155; letter-spacing:0.5px;">
-              Danh sách mặt hàng (${items.length} món)
-            </strong>
-            <span style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; font-weight:700; font-size:11.5px; padding:3px 9px; border-radius:12px;">
-              Tổng: ${totalQuantity} SP
-            </span>
-          </div>
-
-          <div style="display:grid; gap:8px;">
+        <div style="margin-top:8px;">
+          <strong class="inv-items-heading" style="display:block;margin-bottom:9px;">Danh sách mặt hàng (${items.length})</strong>
+          <div style="display:grid;gap:8px;">
             ${items.length ? items.map((item) => `
               <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px; gap:10px;">
@@ -2442,9 +2715,9 @@
                     <strong style="font-size:14.5px; font-weight:800; color:#b45309;">${formatMoney(item.subtotal)}</strong>
                   </div>
                 </div>
-                <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; padding:5px 8px; border-radius:6px; font-size:12px;">
-                  <span>Số lượng: <strong style="color:#0f172a;">${Number(item.quantity) || 0}</strong></span>
-                  <span>Đơn giá nhập: <strong style="color:#0f172a;">${formatMoney(item.unitCost)}</strong></span>
+                <div style="display:flex;justify-content:space-between;gap:8px;">
+                  <span style="color:var(--admin-muted);">Thành tiền</span>
+                  <strong style="color:var(--admin-gold);">${formatMoney(item.subtotal)}</strong>
                 </div>
               </div>
             `).join("") : '<div class="admin-empty">Phiếu chưa có chi tiết mặt hàng.</div>'}
@@ -2517,19 +2790,28 @@
     });
 
     if (rows.length === 0) {
+      removePaginationBar("suppliersTable");
       table.innerHTML = '<div class="admin-empty">Không tìm thấy nhà cung cấp nào</div>';
       state.selectedSupplierId = null;
       renderSupplierDetailPanel(null, true);
       return;
     }
 
-    if (!rows.some((s) => s.id === state.selectedSupplierId)) {
-      state.selectedSupplierId = rows[0].id;
+    const pageRows = paginateList(
+      "suppliersTable",
+      rows,
+      "nhà cung cấp",
+      () => renderSuppliersTable(document.getElementById("supplierSearch")?.value || ""),
+      filter
+    );
+
+    if (!pageRows.some((s) => s.id === state.selectedSupplierId)) {
+      state.selectedSupplierId = pageRows[0].id;
     }
 
     const grid = "minmax(140px, 1.5fr) minmax(100px, 1fr) minmax(120px, 1.2fr) minmax(130px, 1.4fr) minmax(95px, 1fr) minmax(100px, 1fr)";
     table.innerHTML = buildRowHeader(["Tên đối tác", "Số điện thoại", "Email liên hệ", "Địa chỉ", "Trạng thái", "Thao tác"], grid) +
-      rows.map((item) => `
+      pageRows.map((item) => `
         <div class="admin-row clickable-row ${state.selectedSupplierId === item.id ? "selected-row" : ""}"
              id="supplier-row-${item.id}"
              onclick="selectSupplierRow(${item.id})"
@@ -2737,8 +3019,8 @@
         pQuarterSel.value = "all";
       }
       const pQuarterMonth = document.getElementById(`${pre}QuarterMonthSelect`);
-      if (pQuarterMonth && pQuarterMonth.options.length === 0) {
-        buildQuarterMonthOptions(pQuarterMonth, pQuarterSel?.value, true);
+      if (pQuarterMonth && (pQuarterMonth.options.length === 0 || pQuarterMonth.dataset.quarter !== String(pQuarterSel?.value || 1))) {
+        buildQuarterMonthOptions(pQuarterMonth, pQuarterSel?.value, true, true);
       }
       syncQuarterMonthControl(pQuarterSel, pQuarterMonth);
       const pYear = document.getElementById(`${pre}YearSelect`);
@@ -2756,9 +3038,11 @@
     initQuarterSelects();
   }
 
-  // Tháng trong quý: chỉ cho chọn 1 trong 3 tháng của quý đang chọn
-  function buildQuarterMonthOptions(sel, quarter, includeAll = false) {
+  // Tháng trong quý: chỉ cho chọn "Tất cả" hoặc 1 trong 3 tháng của quý đang chọn
+  function buildQuarterMonthOptions(sel, quarter, includeAll = true, preserveCurrent = false) {
     if (!sel) return;
+    const qNum = Math.min(Math.max(1, Number(quarter) || 1), 4);
+    const prevVal = sel.value;
     sel.innerHTML = "";
     if (includeAll) {
       const allOpt = document.createElement("option");
@@ -2766,12 +3050,18 @@
       allOpt.textContent = "Tất cả";
       sel.appendChild(allOpt);
     }
-    const start = ((Number(quarter) || 1) - 1) * 3 + 1;
+    const start = (qNum - 1) * 3 + 1;
     for (let m = start; m < start + 3; m++) {
       const opt = document.createElement("option");
       opt.value = String(m).padStart(2, "0");
       opt.textContent = `Tháng ${m}`;
       sel.appendChild(opt);
+    }
+    sel.dataset.quarter = String(qNum);
+    if (preserveCurrent && prevVal && Array.from(sel.options).some((o) => o.value === prevVal)) {
+      sel.value = prevVal;
+    } else {
+      sel.value = includeAll ? "all" : String(start).padStart(2, "0");
     }
   }
 
@@ -2792,10 +3082,12 @@
           opt.textContent = `Quý ${q}`;
           qSel.appendChild(opt);
         }
-        qSel.value = "all";
+        qSel.value = String(qNow);
       }
-      if (mSel && mSel.options.length === 0) {
-        buildQuarterMonthOptions(mSel, qSel?.value, true);
+      if (qSel && !qSel.value) qSel.value = String(qNow);
+      const targetQ = String(qSel?.value || qNow);
+      if (mSel && (mSel.options.length === 0 || mSel.dataset.quarter !== targetQ)) {
+        buildQuarterMonthOptions(mSel, targetQ, true, true);
       }
       syncQuarterMonthControl(qSel, mSel, document.getElementById(labelId));
     });
@@ -2902,6 +3194,7 @@
 
     if (titleEl) {
       if (period === "day") titleEl.textContent = "Bảng số liệu chi tiết doanh thu & chi phí theo từng ngày";
+      else if (period === "quarter") titleEl.textContent = "Bảng số liệu chi tiết doanh thu & chi phí theo 3 tháng trong quý";
       else if (period === "year") titleEl.textContent = "Bảng số liệu chi tiết doanh thu & chi phí theo 12 tháng";
       else if (period === "quarter") titleEl.textContent = "Bảng số liệu chi tiết doanh thu & chi phí theo quý";
       else titleEl.textContent = "Bảng số liệu chi tiết doanh thu & chi phí theo từng ngày trong tháng";
@@ -2916,7 +3209,9 @@
     // Còn lại (theo ngày) mới lọc bớt ngày không phát sinh.
     const fixedRows = period === "year" || period === "quarter";
     const activeRows = breakdown.filter(r => r.orderCount > 0 || r.revenue > 0 || r.cost > 0);
-    const displayRows = fixedRows ? breakdown : (activeRows.length > 0 ? activeRows : breakdown.slice(0, 10));
+    const displayRows = period === "quarter"
+      ? breakdown
+      : (activeRows.length > 0 ? activeRows : breakdown.slice(0, 10));
 
     const maxRowRev = Math.max(...breakdown.map(r => r.revenue || 0), 0);
 
@@ -2976,6 +3271,7 @@
 
     if (barTitle) {
       if (period === "day") barTitle.textContent = "Biểu đồ doanh thu theo từng ngày";
+      else if (period === "quarter") barTitle.textContent = "Biểu đồ doanh thu 3 tháng trong quý";
       else if (period === "year") barTitle.textContent = "Biểu đồ doanh thu 12 tháng trong năm";
       else if (period === "quarter") barTitle.textContent = "Biểu đồ doanh thu theo quý";
       else barTitle.textContent = "Biểu đồ doanh thu các ngày trong tháng";
@@ -2983,6 +3279,7 @@
 
     if (captionEl) {
       if (period === "day") captionEl.textContent = "Trục dọc: Doanh thu (VNĐ) • Trục ngang: Từng ngày";
+      else if (period === "quarter") captionEl.textContent = "Trục dọc: Doanh thu (VNĐ) • Trục ngang: 3 tháng trong quý";
       else if (period === "year") captionEl.textContent = "Trục dọc: Doanh thu (VNĐ) • Trục ngang: 12 tháng";
       else if (period === "quarter") captionEl.textContent = "Trục dọc: Doanh thu (VNĐ) • Trục ngang: Quý / tháng trong quý";
       else captionEl.textContent = "Trục dọc: Doanh thu (VNĐ) • Trục ngang: Ngày trong tháng (mùng 1 đến 31)";
@@ -3045,11 +3342,12 @@
     const totalBars = items.length;
 
     // 3. Render các cột kèm Tooltip tương tác chi tiết
-    barsBox.innerHTML = items.map((it) => {
+    barsBox.innerHTML = items.map((it, idx) => {
       const num = Number(it.revenue || 0);
       const isPeak = peakItem && peakItem === it && num > 0;
       const hasRevenue = num > 0;
       const pct = hasRevenue ? Math.max(10, Math.round((num / scaleMax) * 100)) : 0;
+      const delayMs = Math.min(idx * 22, 360);
 
       return `
         <div class="bar-col ${hasRevenue ? 'has-revenue' : 'is-zero'} ${isPeak ? 'is-peak' : ''}">
@@ -3059,7 +3357,7 @@
             <div class="chart-tooltip-row"><span>Số đơn hàng:</span> <span>${it.orderCount || 0} đơn</span></div>
             ${it.deliveredCount ? `<div class="chart-tooltip-row"><span>Hoàn thành:</span> <span style="color:#10b981;">${it.deliveredCount} đơn</span></div>` : ''}
           </div>
-          <div class="bar-fill" style="height: ${pct}%;">
+          <div class="bar-fill" style="height: ${pct}%; --bar-h: ${pct}%; --bar-delay: ${delayMs}ms;">
             ${isPeak ? `<span class="bar-value-tag">🏆 ${formatCompactMoney(num)}</span>` : (hasRevenue && totalBars <= 14 ? `<span class="bar-value-tag">${formatCompactMoney(num)}</span>` : "")}
           </div>
         </div>
@@ -3117,7 +3415,10 @@
       `).join("");
   }
 
+  let analyticsReqSeq = 0;
+
   async function loadAnalytics(filterParams = {}) {
+    const reqSeq = ++analyticsReqSeq;
     try {
       initAnalyticsInputs();
 
@@ -3131,20 +3432,27 @@
         const y = filterParams.year || document.getElementById("analyticsYearSelect")?.value || "2026";
         q += `&year=${encodeURIComponent(y)}`;
       } else if (period === "quarter") {
-        // Quý = Tất cả -> cả năm (4 dòng quý); quý cụ thể -> 3 tháng của quý hoặc 1 tháng
         const yy = document.getElementById("analyticsQuarterYearSelect")?.value || String(new Date().getFullYear());
-        const qq = document.getElementById("analyticsQuarterSelect")?.value || "all";
-        if (qq === "all") {
-          q = `?period=quarter&year=${encodeURIComponent(yy)}&quarter=all`;
-        } else {
-          const mm = document.getElementById("analyticsQuarterMonthSelect")?.value || "all";
-          if (mm === "all") {
-            q = `?period=quarter&year=${encodeURIComponent(yy)}&quarter=${encodeURIComponent(qq)}`;
-          } else {
-            // Chọn 1 tháng trong quý -> /analytics trả bảng theo ngày, tiêu đề/nhãn phải theo chế độ tháng
-            q = `?period=month&month=${encodeURIComponent(`${yy}-${String(mm).padStart(2, "0")}`)}`;
-            renderPeriod = "month";
+        const qSel = document.getElementById("analyticsQuarterSelect");
+        const mSel = document.getElementById("analyticsQuarterMonthSelect");
+        const qq = Math.min(Math.max(1, Number(qSel?.value) || 1), 4);
+        if (mSel && mSel.dataset.quarter !== String(qq)) {
+          buildQuarterMonthOptions(mSel, qq, true, false);
+        }
+        let mm = mSel?.value || "all";
+        if (mm !== "all") {
+          const mNum = Number(mm);
+          if (!mNum || Math.floor((mNum - 1) / 3) + 1 !== qq) {
+            buildQuarterMonthOptions(mSel, qq, true, false);
+            mm = mSel?.value || "all";
           }
+        }
+        if (mm === "all") {
+          q = `?period=quarter&year=${encodeURIComponent(yy)}&quarter=${encodeURIComponent(qq)}`;
+          renderPeriod = "quarter";
+        } else {
+          q = `?period=month&month=${encodeURIComponent(`${yy}-${String(mm).padStart(2, "0")}`)}`;
+          renderPeriod = "month";
         }
       } else {
         const yy = document.getElementById("analyticsMonthYearSelect")?.value || String(new Date().getFullYear());
@@ -3160,7 +3468,43 @@
       const noticeEl = document.getElementById("analyticsFilterNotice");
       if (noticeEl) noticeEl.textContent = "Đang tải dữ liệu...";
 
-      const data = await api(`/analytics${q}`);
+      let data = await api(`/analytics${q}`);
+      if (reqSeq !== analyticsReqSeq) return;
+
+      // Tương thích ngược nếu server chưa khởi động lại sau khi cập nhật route period=quarter
+      if (renderPeriod === "quarter" && (!data.breakdown || !String(data.filterDescription || "").startsWith("Quý"))) {
+        const yy = Number(document.getElementById("analyticsQuarterYearSelect")?.value) || new Date().getFullYear();
+        const qq = Math.min(Math.max(1, Number(document.getElementById("analyticsQuarterSelect")?.value) || 1), 4);
+        const startM = (qq - 1) * 3 + 1;
+        const endM = startM + 2;
+        const yearData = await api(`/analytics?period=year&year=${encodeURIComponent(yy)}`);
+        if (reqSeq !== analyticsReqSeq) return;
+        const qRows = (yearData.breakdown || []).filter((r) => r.monthNumber >= startM && r.monthNumber <= endM).map((r) => ({
+          ...r,
+          shortLabel: `Tháng ${r.monthNumber}`,
+        }));
+        const totRev = qRows.reduce((s, r) => s + (Number(r.revenue) || 0), 0);
+        const totCost = qRows.reduce((s, r) => s + (Number(r.cost) || 0), 0);
+        const totProfit = Math.max(0, totRev - totCost);
+        const totOrders = qRows.reduce((s, r) => s + (Number(r.orderCount) || 0), 0);
+        const compOrders = qRows.reduce((s, r) => s + (Number(r.deliveredCount) || 0), 0);
+        data = {
+          ...yearData,
+          period: "quarter",
+          filterDescription: `Quý ${qq}/${yy} (Tháng ${startM}–${endM})`,
+          breakdown: qRows,
+          summary: {
+            totalRevenue: totRev,
+            totalCost: totCost,
+            estimatedProfit: totProfit,
+            profitMargin: totRev > 0 ? Math.round((totProfit / totRev) * 100) : 0,
+            completedOrders: compOrders,
+            totalOrders: totOrders,
+            successRate: totOrders > 0 ? Math.round((compOrders / totOrders) * 100) : 0,
+          },
+        };
+      }
+
       state.analytics = data;
 
       const sum = data.summary || {};
@@ -3651,7 +3995,12 @@
           ${series.map((s) => `<div class="chart-tooltip-row"><span>${s.name}:</span> <strong>${formatMoney(s.vals[i])}</strong></div>`).join("")}
         </div>
         <div class="grp-bars">
-          ${series.map((s) => `<div class="grp-bar ${s.key}" style="height:${barPct(s.vals[i])}%;" title="${s.name} ${ql}: ${formatMoney(s.vals[i])}"></div>`).join("")}
+          ${series.map((s, sIdx) => {
+            const rawVal = Number(s.vals[i]) || 0;
+            const pct = rawVal > 0 ? Math.max(2, Math.round((rawVal / scaleMax) * 100)) : 0;
+            const delayMs = Math.min(i * 36 + sIdx * 18, 420);
+            return `<div class="grp-bar ${s.key}" style="height:${pct}%; --bar-h:${pct}%; --bar-delay:${delayMs}ms;" title="${s.name} ${ql}: ${formatMoney(s.vals[i])}"></div>`;
+          }).join("")}
         </div>
       </div>
     `).join("");
@@ -3742,13 +4091,15 @@
 
     barsBox.innerHTML = bucketValues.map((num, i) => {
       const hasRevenue = num > 0;
+      const pct = hasRevenue ? Math.max(10, Math.round((num / scaleMax) * 100)) : 0;
+      const delayMs = Math.min(i * 30, 380);
       return `
         <div class="bar-col ${hasRevenue ? "has-revenue" : "is-zero"}">
           <div class="chart-tooltip">
             <div class="chart-tooltip-title">${selectedRow ? `${esc(selectedRow.name)} - ` : "Top sản phẩm - "}${buckets[i]}</div>
             ${tooltipRows.map((r) => `<div class="chart-tooltip-row"><span>${esc(r.name)}:</span> <strong>${formatMoney(rowVals(r)[i] || 0)}</strong></div>`).join("")}
           </div>
-          <div class="bar-fill" style="height:${hasRevenue ? Math.max(10, Math.round((num / scaleMax) * 100)) : 0}%;"></div>
+          <div class="bar-fill" style="height:${pct}%; --bar-h:${pct}%; --bar-delay:${delayMs}ms;"></div>
         </div>
       `;
     }).join("");
@@ -3815,17 +4166,22 @@
     return p.join("&");
   }
 
+  let reportsReqSeq = 0;
+
   async function loadReports() {
+    const reqSeq = ++reportsReqSeq;
     try {
       initAnalyticsInputs();
       const params = [buildReportQParams("sum"), buildReportQParams("prod"), buildSharedQParams()];
       const year = sharedFilterYear();
       if (year) params.push(`year=${encodeURIComponent(year)}`);
       const data = await api(`/reports?${params.filter(Boolean).join("&")}`);
+      if (reqSeq !== reportsReqSeq) return;
       state.reports = data;
 
       renderReports();
     } catch (err) {
+      if (reqSeq !== reportsReqSeq) return;
       console.error("Lỗi tải báo cáo tổng hợp:", err);
       toast("Lỗi tải báo cáo tổng hợp: " + err.message, "error");
     }
@@ -3846,9 +4202,14 @@
     box?.querySelectorAll(".pill-seg-btn").forEach((b) =>
       b.classList.toggle("active", b.getAttribute("data-qmode") === mode)
     );
+    syncSegmentedPillSlider(box, false);
     ["Month", "Quarter", "Year"].forEach((suf) => {
       const g = document.getElementById(`${key}Group${suf}`);
-      if (g) g.style.display = mode === suf.toLowerCase() ? "flex" : "none";
+      if (g) {
+        const show = mode === suf.toLowerCase();
+        g.style.display = show ? "flex" : "none";
+        if (show) triggerFilterGroupAnim(g);
+      }
     });
     loadReports();
   }
@@ -3861,58 +4222,55 @@
     });
   });
 
-  // Bấm dòng dữ liệu -> lọc biểu đồ theo dòng đó; bấm lại (hoặc Enter/Space) để bỏ lọc
-  [["reportQuarterlySummary", "sum"], ["reportProductQuarters", "prod"]].forEach(([id, key]) => {
-    const box = document.getElementById(id);
-    if (!box) return;
-    const toggle = (row) => {
-      if (!state.reports) return;
-      const value = row.getAttribute("data-report-key");
-      reportSelection[key] = reportSelection[key] === value ? null : value;
-      // Chỉ đổi trạng thái chọn trên các dòng đã có + vẽ lại riêng biểu đồ (không dựng lại bảng)
-      box.querySelectorAll(".clickable-row").forEach((r) => {
-        const on = r.getAttribute("data-report-key") === reportSelection[key];
-        r.classList.toggle("selected-row", on);
-        r.setAttribute("aria-pressed", String(on));
-      });
-      updateReportChartTitles();
-      if (key === "sum") renderQuarterSummaryChart(reportSummaryData(), reportSelection.sum);
-      else renderQuarterProductsChart(reportProductData(), reportSelection.prod);
-    };
-    box.addEventListener("click", (e) => {
-      const row = e.target.closest(".clickable-row");
-      if (row) toggle(row);
-    });
-    box.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      const row = e.target.closest(".clickable-row");
-      if (!row) return;
-      e.preventDefault();
-      toggle(row);
-    });
-  });
-
-  // Đổi quý -> cập nhật danh sách tháng của quý + ẩn/hiện dropdown tháng (dữ liệu tải khi bấm "Lọc dữ liệu")
+  // Đổi quý -> cập nhật ngay tức thì (0ms) danh sách "Tất cả" + 3 tháng của quý và tải ngay dữ liệu
   ["sum", "prod"].forEach((key) => {
-    document.getElementById(`${key}QuarterSelect`)?.addEventListener("change", (e) => {
-      const mSel = document.getElementById(`${key}QuarterMonthSelect`);
-      buildQuarterMonthOptions(mSel, e.target.value, true);
-      syncQuarterMonthControl(e.target, mSel);
+    const qSel = document.getElementById(`${key}QuarterSelect`);
+    const mSel = document.getElementById(`${key}QuarterMonthSelect`);
+    const syncMonths = () => {
+      if (!qSel || !mSel) return;
+      if (mSel.dataset.quarter !== String(qSel.value)) {
+        buildQuarterMonthOptions(mSel, qSel.value, true, false);
+      }
+    };
+    qSel?.addEventListener("input", syncMonths);
+    qSel?.addEventListener("change", () => {
+      buildQuarterMonthOptions(mSel, qSel.value, true, false);
+      loadReports();
     });
+    mSel?.addEventListener("change", () => loadReports());
+    document.getElementById(`${key}QuarterYearSelect`)?.addEventListener("change", () => loadReports());
+    document.getElementById(`${key}MonthSelect`)?.addEventListener("change", () => loadReports());
+    document.getElementById(`${key}MonthYearSelect`)?.addEventListener("change", () => loadReports());
+    document.getElementById(`${key}YearSelect`)?.addEventListener("change", () => loadReports());
   });
 
-  document.getElementById("analyticsQuarterSelect")?.addEventListener("change", (e) => {
-    const mSel = document.getElementById("analyticsQuarterMonthSelect");
-    buildQuarterMonthOptions(mSel, e.target.value, true);
-    syncQuarterMonthControl(e.target, mSel, document.getElementById("analyticsQuarterMonthLabel"));
-  });
+  // Bộ lọc chung (analytics): đổi Quý cập nhật ngay 3 tháng của quý đó + tự động lọc dữ liệu ngay lập tức
+  const sharedQuarterSel = document.getElementById("analyticsQuarterSelect");
+  const sharedQuarterMonthSel = document.getElementById("analyticsQuarterMonthSelect");
+  if (sharedQuarterSel && sharedQuarterMonthSel) {
+    sharedQuarterSel.addEventListener("input", () => {
+      if (sharedQuarterMonthSel.dataset.quarter !== String(sharedQuarterSel.value)) {
+        buildQuarterMonthOptions(sharedQuarterMonthSel, sharedQuarterSel.value, true, false);
+      }
+    });
+    sharedQuarterSel.addEventListener("change", () => {
+      buildQuarterMonthOptions(sharedQuarterMonthSel, sharedQuarterSel.value, true, false);
+      loadAnalytics({ period: currentAnalyticsPeriod });
+      loadReports();
+    });
+  }
 
-  // Bộ lọc pill chỉ áp dụng khi bấm nút "Lọc dữ liệu" (không tự tải lại theo select)
-
-  // Năm trong bộ lọc Thống kê cũng điều khiển Báo cáo tổng hợp
-  document.getElementById("analyticsYearSelect")?.addEventListener("change", () => {
-    loadAnalytics({ period: currentAnalyticsPeriod });
-    loadReports();
+  [
+    "analyticsQuarterMonthSelect",
+    "analyticsQuarterYearSelect",
+    "analyticsMonthSelect",
+    "analyticsMonthYearSelect",
+    "analyticsYearSelect",
+  ].forEach((id) => {
+    document.getElementById(id)?.addEventListener("change", () => {
+      loadAnalytics({ period: currentAnalyticsPeriod });
+      loadReports();
+    });
   });
 
   // Nút "Lọc dữ liệu" riêng của 2 bảng chính -> tải lại báo cáo
@@ -4121,7 +4479,10 @@
     const tt = document.getElementById("topbarTitle");
     if (eb) eb.textContent = t.eyebrow;
     if (tt) animateTopbarTitle(t.title);
-    requestAnimationFrame(updateSidebarPill);
+    requestAnimationFrame(() => {
+      updateSidebarPill();
+      if (moduleName === "analytics") syncAllSegmentedPillSliders(true);
+    });
 
     // Kích hoạt load dữ liệu
     switch (moduleName) {
@@ -4502,6 +4863,7 @@
     btn.addEventListener("click", () => {
       periodTabBtns.forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
+      syncSegmentedPillSlider(btn.closest(".analytics-filter-tabs"), false);
       const period = btn.getAttribute("data-period");
       currentAnalyticsPeriod = period;
 
@@ -4509,12 +4871,23 @@
       const groupQuarter = document.getElementById("filterGroupQuarter");
       const groupYear = document.getElementById("filterGroupYear");
 
-      if (groupMonth) groupMonth.style.display = period === "month" ? "flex" : "none";
-      if (groupQuarter) groupQuarter.style.display = period === "quarter" ? "flex" : "none";
-      if (groupYear) groupYear.style.display = period === "year" ? "flex" : "none";
+      if (groupMonth) {
+        groupMonth.style.display = period === "month" ? "flex" : "none";
+        if (period === "month") triggerFilterGroupAnim(groupMonth);
+      }
+      if (groupQuarter) {
+        groupQuarter.style.display = period === "quarter" ? "flex" : "none";
+        if (period === "quarter") {
+          initAnalyticsInputs();
+          triggerFilterGroupAnim(groupQuarter);
+        }
+      }
+      if (groupYear) {
+        groupYear.style.display = period === "year" ? "flex" : "none";
+        if (period === "year") triggerFilterGroupAnim(groupYear);
+      }
 
       loadAnalytics({ period });
-      // 2 bảng nhân viên/khách hàng dùng chung bộ lọc này -> tải lại ngay khi đổi tab
       loadReports();
     });
   });

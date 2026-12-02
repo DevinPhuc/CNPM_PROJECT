@@ -36,6 +36,57 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
 
   router.use(adminAuth);
 
+  // Bộ đệm ngắn hạn (3.5s) + gộp truy vấn đồng thời cho /analytics và /reports giúp đổi Quý/Tháng phản hồi tức thì
+  let analyticsRawCache = null;
+  let analyticsRawCacheAt = 0;
+  let analyticsRawInFlight = null;
+  const ANALYTICS_CACHE_TTL_MS = 3500;
+
+  function invalidateAnalyticsRawCache() {
+    analyticsRawCache = null;
+    analyticsRawCacheAt = 0;
+  }
+
+  router.use((req, _res, next) => {
+    if (req.method !== "GET") invalidateAnalyticsRawCache();
+    next();
+  });
+
+  async function getSharedAnalyticsDataset(forceRefresh = false) {
+    const nowMs = Date.now();
+    if (!forceRefresh && analyticsRawCache && nowMs - analyticsRawCacheAt < ANALYTICS_CACHE_TTL_MS) {
+      return analyticsRawCache;
+    }
+    if (!forceRefresh && analyticsRawInFlight) {
+      return analyticsRawInFlight;
+    }
+    analyticsRawInFlight = Promise.all([
+      safeQuery(db.from("invoices").select("invoice_id,order_id,total_price,invoice_date,employee_id,customer_id")),
+      safeQuery(db.from("orders").select("order_id,status,total_amount,order_date,customer_id")),
+      safeQuery(db.from("goods_receipt").select("gr_id,total_amount,receipt_date")),
+      safeQuery(db.from("goods_receipt_workflow").select("gr_id,status")),
+      safeQuery(db.from("order_items").select("order_item_id,order_id,product_name,quantity,subtotal")),
+      safeQuery(db.from("invoice_detail").select("invoice_detail_id,invoice_id,product_name,quantity,subtotal")),
+      safeQuery(db.from("users").select("id,first_name,last_name")),
+    ]).then(([invRes, ordRes, rcpRes, wfRes, ordItemRes, invDtlRes, usrRes]) => {
+      const payload = {
+        invoices: invRes.data || [],
+        orders: ordRes.data || [],
+        receipts: rcpRes.data || [],
+        receiptWorkflows: wfRes.data || [],
+        orderItems: ordItemRes.data || [],
+        invoiceDetails: invDtlRes.data || [],
+        users: usrRes.data || [],
+      };
+      analyticsRawCache = payload;
+      analyticsRawCacheAt = Date.now();
+      return payload;
+    }).finally(() => {
+      analyticsRawInFlight = null;
+    });
+    return analyticsRawInFlight;
+  }
+
   // ---------- Đăng nhập Admin ----------
   router.post("/auth/login", wrap(async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
@@ -106,9 +157,9 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       db.from("goods_receipt").select("*", { count: "exact", head: true }),
       db.from("suppliers").select("*", { count: "exact", head: true }),
       db.from("discounts").select("*", { count: "exact", head: true }),
-      db.from("orders").select("order_id,cus_name,total_amount,status,order_date").order("order_date", { ascending: false }).limit(5),
-      db.from("invoices").select("invoice_id,buyer_name,total_price,invoice_date").order("invoice_date", { ascending: false }).limit(5),
-      db.from("goods_receipt").select("gr_id,total_amount,receipt_date,suppliers(name)").order("receipt_date", { ascending: false }).limit(5),
+      db.from("orders").select("order_id,cus_name,total_amount,status,order_date").order("order_date", { ascending: false }).limit(50),
+      db.from("invoices").select("invoice_id,buyer_name,total_price,invoice_date").order("invoice_date", { ascending: false }).limit(50),
+      db.from("goods_receipt").select("gr_id,total_amount,receipt_date,suppliers(name)").order("receipt_date", { ascending: false }).limit(50),
       db.from("product_variants").select("stock_quantity"),
       db.from("invoices").select("total_price,order_id"),
       db.from("orders").select("order_id,status"),
@@ -177,21 +228,16 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   }));
 
   router.get("/analytics", wrap(async (req, res) => {
-    const { period = "month", startDate, endDate, month, quarter, year } = req.query || {};
+    const { period = "month", startDate, endDate, month, quarter, year, refresh } = req.query || {};
 
-    const [
-      { data: invoices },
-      { data: orders },
-      { data: receipts },
-      { data: orderItems },
-      { data: invoiceDetails },
-    ] = await Promise.all([
-      safeQuery(db.from("invoices").select("invoice_id,order_id,total_price,invoice_date")),
-      safeQuery(db.from("orders").select("order_id,status,total_amount,order_date")),
-      safeQuery(db.from("goods_receipt").select("gr_id,total_amount,receipt_date")),
-      safeQuery(db.from("order_items").select("order_item_id,order_id,product_name,quantity,subtotal")),
-      safeQuery(db.from("invoice_detail").select("invoice_detail_id,invoice_id,product_name,quantity,subtotal")),
-    ]);
+    const {
+      invoices,
+      orders,
+      receipts,
+      receiptWorkflows,
+      orderItems,
+      invoiceDetails,
+    } = await getSharedAnalyticsDataset(Boolean(refresh));
 
     // Chuyển đổi timestamp ISO sang ngày/tháng theo múi giờ Việt Nam (UTC+7)
     const toVnDateKey = (dStr) => {
@@ -241,16 +287,17 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       };
       filterDescription = `Năm ${targetYear}`;
     } else if (period === "quarter") {
-      // period=quarter: quý "all"/thiếu -> cả năm; quý 1..4 -> 3 tháng của quý
       const targetYear = Number(year) || currYear;
-      const qNum = Math.round(Number(quarter));
-      const allQuarters = !Number.isFinite(qNum) || qNum < 1 || qNum > 4;
+      const targetQuarter = Math.min(Math.max(1, Math.round(Number(quarter) || 1)), 4);
+      const qStartMonth = (targetQuarter - 1) * 3 + 1;
+      const qEndMonth = qStartMonth + 2;
       isInRange = (dStr) => {
-        const k = toVnDateKey(dStr);
-        if (!k || Number(k.slice(0, 4)) !== targetYear) return false;
-        return allQuarters || Math.ceil(Number(k.slice(5, 7)) / 3) === qNum;
+        const mk = toVnMonthKey(dStr);
+        if (!mk) return false;
+        const [yNum, mNum] = mk.split("-").map(Number);
+        return yNum === targetYear && mNum >= qStartMonth && mNum <= qEndMonth;
       };
-      filterDescription = allQuarters ? `Các quý năm ${targetYear}` : `Quý ${qNum} năm ${targetYear}`;
+      filterDescription = `Quý ${targetQuarter}/${targetYear} (Tháng ${qStartMonth}–${qEndMonth})`;
     } else {
       // period === "month"
       const targetMonth = (month && month.includes("-")) ? month : currMonthStr;
@@ -279,7 +326,6 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     const validInvoices = (invoices || []).filter(isValidInvoice);
     const filteredInvoices = validInvoices.filter((i) => isInRange(i.invoice_date));
     const filteredOrders = (orders || []).filter((o) => isInRange(o.order_date));
-    const receiptWorkflows = must(await db.from("goods_receipt_workflow").select("gr_id,status"));
     const receiptStatusById = new Map((receiptWorkflows || []).map((row) => [row.gr_id, row.status]));
     const receivedReceipts = (receipts || []).filter((r) =>
       (receiptStatusById.get(r.gr_id) || "received") === "received"
@@ -344,47 +390,33 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
         });
       }
     } else if (period === "quarter") {
-      // quý "all" -> 4 dòng quý; quý cụ thể -> 3 dòng tháng của quý
       const targetYear = Number(year) || currYear;
-      const qNum = Math.round(Number(quarter));
-      const allQuarters = !Number.isFinite(qNum) || qNum < 1 || qNum > 4;
+      const targetQuarter = Math.min(Math.max(1, Math.round(Number(quarter) || 1)), 4);
+      const qStartMonth = (targetQuarter - 1) * 3 + 1;
+      for (let m = qStartMonth; m < qStartMonth + 3; m++) {
+        const mKey = `${targetYear}-${String(m).padStart(2, "0")}`;
+        const label = `Tháng ${String(m).padStart(2, "0")}`;
 
-      const pushQuarterRange = (startMonth, endMonth, label, shortLabel) => {
-        let orderCount = 0;
-        let deliveredCount = 0;
-        let rev = 0;
-        let cost = 0;
-        for (let m = startMonth; m <= endMonth; m++) {
-          const mKey = `${targetYear}-${String(m).padStart(2, "0")}`;
-          const mInvs = validInvoices.filter((i) => toVnMonthKey(i.invoice_date) === mKey);
-          const mOrders = (orders || []).filter((o) => toVnMonthKey(o.order_date) === mKey);
-          const mRcps = receivedReceipts.filter((r) => toVnMonthKey(r.receipt_date) === mKey);
-          orderCount += mOrders.length;
-          deliveredCount += mOrders.filter((o) => o.status === "delivered").length;
-          rev += mInvs.reduce((acc, i) => acc + (Number(i.total_price) || 0), 0);
-          cost += mRcps.reduce((acc, r) => acc + (Number(r.total_amount) || 0), 0);
-        }
+        const mInvs = validInvoices.filter((i) => toVnMonthKey(i.invoice_date) === mKey);
+        const mOrders = (orders || []).filter((o) => toVnMonthKey(o.order_date) === mKey);
+        const mRcps = receivedReceipts.filter((r) => toVnMonthKey(r.receipt_date) === mKey);
+
+        const rev = mInvs.reduce((acc, i) => acc + (Number(i.total_price) || 0), 0);
+        const cost = mRcps.reduce((acc, r) => acc + (Number(r.total_amount) || 0), 0);
+        const delivered = mOrders.filter((o) => o.status === "delivered").length;
+
+        revenueByPeriod[label] = rev;
         breakdown.push({
           periodLabel: `${label}/${targetYear}`,
-          shortLabel,
-          orderCount,
-          deliveredCount,
+          shortLabel: `Tháng ${m}`,
+          monthNumber: m,
+          orderCount: mOrders.length,
+          deliveredCount: delivered,
           revenue: rev,
-          cost,
-          profit: rev - cost,
-          successRate: orderCount > 0 ? Math.round((deliveredCount / orderCount) * 100) : 0,
+          cost: cost,
+          profit: Math.max(0, rev - cost),
+          successRate: mOrders.length > 0 ? Math.round((delivered / mOrders.length) * 100) : 0,
         });
-      };
-
-      if (allQuarters) {
-        for (let q = 1; q <= 4; q++) {
-          pushQuarterRange((q - 1) * 3 + 1, q * 3, `Quý ${q}`, `Q${q}`);
-        }
-      } else {
-        const start = (qNum - 1) * 3 + 1;
-        for (let m = start; m <= start + 2; m++) {
-          pushQuarterRange(m, m, `Tháng ${m}`, `T${m}`);
-        }
       }
     } else if (period === "month") {
       const targetMonth = (month && month.includes("-")) ? month : currMonthStr;
@@ -529,21 +561,15 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
 
   // ---------- BÁO CÁO THỐNG KÊ (sản phẩm/quý, thu-chi-lợi nhuận/quý, nhân viên/năm, khách hàng/quý) ----------
   router.get("/reports", wrap(async (req, res) => {
-    const { year } = req.query || {};
+    const { year, refresh } = req.query || {};
 
-    const [
-      { data: invoices },
-      { data: orders },
-      { data: receipts },
-      { data: invoiceDetails },
-      { data: users },
-    ] = await Promise.all([
-      safeQuery(db.from("invoices").select("invoice_id,order_id,total_price,invoice_date,employee_id,customer_id")),
-      safeQuery(db.from("orders").select("order_id,status,customer_id")),
-      safeQuery(db.from("goods_receipt").select("total_amount,receipt_date")),
-      safeQuery(db.from("invoice_detail").select("invoice_id,product_name,quantity,subtotal")),
-      safeQuery(db.from("users").select("id,first_name,last_name")),
-    ]);
+    const {
+      invoices,
+      orders,
+      receipts,
+      invoiceDetails,
+      users,
+    } = await getSharedAnalyticsDataset(Boolean(refresh));
 
     // Chuyển đổi timestamp sang ngày theo múi giờ Việt Nam (UTC+7) - dùng lại kỹ thuật của /analytics
     const toVnDateKey = (dStr) => {
