@@ -1496,16 +1496,14 @@
       state.selectedInvoiceId = pageRows[0].id;
     }
 
-    const grid = "minmax(90px, 1fr) minmax(130px, 1.3fr) minmax(105px, 1fr) minmax(120px, 1.2fr) minmax(90px, 0.9fr) minmax(110px, 1.1fr)";
-    table.innerHTML = buildRowHeader(["Mã HĐ", "Khách hàng", "Số điện thoại", "Ngày xuất", "Thuế VAT", "Tổng tiền"], grid) +
+    const grid = "minmax(110px, 1.1fr) minmax(140px, 1.3fr) minmax(110px, 1fr) minmax(130px, 1.2fr)";
+    table.innerHTML = buildRowHeader(["Mã hóa đơn", "Ngày xuất", "Thuế VAT", "Tổng tiền"], grid) +
       pageRows.map((item) => `
         <div class="admin-row clickable-row ${state.selectedInvoiceId === item.id ? 'selected-row' : ''}"
              id="invoice-row-${item.id}"
              onclick="selectInvoiceRow(${item.id})"
              style="grid-template-columns: ${grid};">
           <strong>${item.code}</strong>
-          <span>${item.customer}</span>
-          <span>${item.phone || "--"}</span>
           <div style="line-height:1.3;">${formatTableDateTime(item.date)}</div>
           <small style="color:#666;">${formatMoney(item.vatAmount)}</small>
           <strong style="color:var(--admin-green);">${formatMoney(item.amount)}</strong>
@@ -1550,12 +1548,18 @@
             Đơn hàng này đã được khách hàng trả lại sản phẩm. Hóa đơn không còn giá trị lưu hành và đã hoàn tiền cho khách.
           </div>
         ` : ''}
-        <div class="side-detail-header" style="align-items: flex-start; margin-bottom: 14px;">
+        <div class="side-detail-header" style="align-items: flex-start; margin-bottom: 12px;">
           <div>
-            <span class="detail-badge" style="background:${inv.isVoided ? '#fee2e2' : '#fef3c7'}; color:${inv.isVoided ? '#991b1b' : '#92400e'}; font-weight:700;">
-              ${inv.isVoided ? 'HÓA ĐƠN ĐÃ THU HỒI' : 'HÓA ĐƠN BÁN HÀNG'}
-            </span>
-            <h3 style="margin: 6px 0 2px 0; font-size: 22px; font-weight: 800; color:${inv.isVoided ? '#991b1b' : '#14532d'}; letter-spacing:0.5px;">${inv.code}</h3>
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
+              <span class="detail-badge" style="background:${inv.isVoided ? '#fee2e2' : '#fef3c7'}; color:${inv.isVoided ? '#991b1b' : '#92400e'}; font-weight:700;">
+                ${inv.isVoided ? 'HÓA ĐƠN ĐÃ THU HỒI' : 'HÓA ĐƠN BÁN HÀNG'}
+              </span>
+              <span style="font-weight: 700; color: #64748b; font-size: 13px;">${inv.code}</span>
+            </div>
+            <!-- Số tiền đầu tiên to rõ nhất ngay tại đầu hóa đơn -->
+            <div style="font-size: 28px; font-weight: 900; color:${inv.isVoided ? '#991b1b' : '#047857'}; letter-spacing:-0.5px; line-height: 1.15; margin: 4px 0 2px 0;">
+              ${formatMoney(inv.amount)}
+            </div>
             <small style="color: #64748b; font-size: 12px; display:block; margin-top:2px;">Ngày tạo: <strong>${formatDateTime(inv.date)}</strong></small>
           </div>
           ${inv.isVoided || String(inv.status).includes("thu hồi") ? `
@@ -1567,15 +1571,6 @@
               ✓ Đã thanh toán
             </span>
           `}
-        </div>
-
-        <div class="inv-customer-box" style="margin-bottom: 16px; padding: 12px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
-          <h4 class="inv-customer-title" style="margin: 0 0 8px 0; font-size: 12px; font-weight: 700; text-transform: uppercase; color: #0f172a; letter-spacing: 0.5px;">Thông tin khách hàng</h4>
-          <div style="display: grid; gap: 5px; font-size: 13px;">
-            <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Khách hàng:</span> <strong style="color:#0f172a;">${inv.customer}</strong></div>
-            <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Điện thoại:</span> <strong style="color:#0f172a;">${inv.phone || "Không có SĐT"}</strong></div>
-            <div style="display:flex; justify-content:space-between; gap:12px;"><span style="color:#475569; flex-shrink:0;">Địa chỉ:</span> <span style="color:#1e293b; text-align:right; word-break:break-word;">${inv.address || "Mua trực tiếp tại showroom"}</span></div>
-          </div>
         </div>
 
         <div style="margin-bottom: 16px;">
@@ -1620,6 +1615,15 @@
                 Hóa đơn dịch vụ / Mua sắm lẻ tại quầy
               </div>
             `}
+          </div>
+        </div>
+
+        <div class="inv-customer-box" style="margin-bottom: 16px; padding: 12px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
+          <h4 class="inv-customer-title" style="margin: 0 0 8px 0; font-size: 12px; font-weight: 700; text-transform: uppercase; color: #0f172a; letter-spacing: 0.5px;">Thông tin khách hàng</h4>
+          <div style="display: grid; gap: 5px; font-size: 13px;">
+            <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Khách hàng:</span> <strong style="color:#0f172a;">${inv.customer}</strong></div>
+            <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Điện thoại:</span> <strong style="color:#0f172a;">${inv.phone || "Không có SĐT"}</strong></div>
+            <div style="display:flex; justify-content:space-between; gap:12px;"><span style="color:#475569; flex-shrink:0;">Địa chỉ:</span> <span style="color:#1e293b; text-align:right; word-break:break-word;">${inv.address || "Mua trực tiếp tại showroom"}</span></div>
           </div>
         </div>
 
@@ -1776,6 +1780,13 @@
     renderPromotionsTable(searchVal);
   };
 
+  window.handlePromoScopeChange = (scope) => {
+    const catWrap = document.getElementById("promoCategoryWrap");
+    const prodWrap = document.getElementById("promoProductWrap");
+    if (catWrap) catWrap.style.display = scope === "category" ? "block" : "none";
+    if (prodWrap) prodWrap.style.display = scope === "product" ? "block" : "none";
+  };
+
   window.handlePromoTypeChange = (type) => {
     const fieldProd = document.getElementById("promoFieldProduct");
     const fieldVouch = document.getElementById("promoFieldVoucher");
@@ -1783,24 +1794,37 @@
     const codeInput = document.getElementById("promoCodeInput");
     const minInvInput = document.getElementById("promoMinInvoiceInput");
     const prodSelect = document.getElementById("promoProductSelect");
+    const invDiscWrap = document.getElementById("promoInvoiceDiscountWrap");
+    const generalLabel = document.getElementById("promoDiscountGeneralLabel");
+    const prodDesc = document.getElementById("promoProductDesc");
 
-    if (fieldProd) fieldProd.style.display = type === "product" ? "block" : "none";
-    if (fieldVouch) fieldVouch.style.display = (type === "voucher" || type === "invoice") ? "block" : "none";
-    if (fieldInv) fieldInv.style.display = type === "invoice" ? "block" : "none";
+    if (fieldProd) fieldProd.style.display = (type === "product" || type === "combo") ? "block" : "none";
+    if (fieldVouch) fieldVouch.style.display = (type === "voucher" || type === "combo") ? "block" : "none";
+    if (fieldInv) fieldInv.style.display = (type === "invoice" || type === "combo") ? "block" : "none";
+    if (invDiscWrap) invDiscWrap.style.display = type === "combo" ? "block" : "none";
+
+    if (prodDesc) {
+      if (type === "combo") {
+        prodDesc.textContent = "Khách hàng nhập mã khuyến mãi sẽ được giảm % cho sản phẩm này trong giỏ hàng.";
+      } else {
+        prodDesc.textContent = "Sản phẩm trong phạm vi này sẽ được giảm % trực tiếp theo thời gian thực trên Cửa hàng (khách không cần nhập mã).";
+      }
+    }
+
+    if (generalLabel) {
+      if (type === "combo") generalLabel.textContent = "Mức giảm cho sản phẩm (%)";
+      else if (type === "product") generalLabel.textContent = "Mức giảm giá sản phẩm trực tiếp (%)";
+      else if (type === "invoice") generalLabel.textContent = "Mức giảm hóa đơn (%)";
+      else generalLabel.textContent = "Mức giảm voucher (%)";
+    }
 
     if (codeInput) {
-      if (type === "product") codeInput.removeAttribute("required");
-      else if (type === "voucher") codeInput.setAttribute("required", "required");
+      if (type === "voucher" || type === "combo") codeInput.setAttribute("required", "required");
       else codeInput.removeAttribute("required");
     }
 
-    if (prodSelect) {
-      if (type === "product") prodSelect.setAttribute("required", "required");
-      else prodSelect.removeAttribute("required");
-    }
-
     if (minInvInput) {
-      if (type === "invoice") minInvInput.setAttribute("required", "required");
+      if (type === "invoice" || type === "combo") minInvInput.setAttribute("required", "required");
       else minInvInput.removeAttribute("required");
     }
   };
@@ -1899,9 +1923,12 @@
         let typeBadge = "";
         let applyTarget = "";
 
-        if (item.type === "product") {
-          typeBadge = '<span class="table-tag" style="background:#f3e8ff; color:#7e22ce; font-weight:700; border:1px solid #d8b4fe;">🏷️ Theo sản phẩm</span>';
-          applyTarget = `<strong style="color:#6b21a8; font-size:12px;">💍 ${item.productName || 'Sản phẩm chỉ định'}</strong>`;
+        if (item.type === "combo") {
+          typeBadge = '<span class="table-tag" style="background:#fffbeb; color:#b45309; font-weight:700; border:1px solid #fde68a;">🎁 Combo (SP + HĐ)</span>';
+          applyTarget = `<span>Mã: <code style="background:#fdf6ec; border:1px solid #e7d6b8; padding:2px 6px; font-weight:700; color:var(--admin-gold);">${item.code}</code> (SP: -${item.discount}%, Đơn: -${item.invoiceDiscount || 5}%)</span>`;
+        } else if (item.type === "product") {
+          typeBadge = '<span class="table-tag" style="background:#f3e8ff; color:#7e22ce; font-weight:700; border:1px solid #d8b4fe;">🏷️ Giảm sốc SP</span>';
+          applyTarget = `<strong style="color:#6b21a8; font-size:12px;">💍 ${item.productName || 'Toàn bộ danh mục'}</strong>`;
         } else if (item.type === "invoice") {
           typeBadge = '<span class="table-tag" style="background:#ecfdf5; color:#047857; font-weight:700; border:1px solid #a7f3d0;">🧾 Theo hóa đơn</span>';
           applyTarget = `<span>Đơn từ <strong>${formatMoney(item.minInvoiceAmount || 10000000)}</strong></span>`;
@@ -1965,15 +1992,28 @@
     let typeColor = "#b45309";
     let ruleHtml = "";
 
-    if (promo.type === "product") {
+    if (promo.type === "combo") {
+      typeTitle = "🎁 Chương trình kết hợp (Combo)";
+      typeColor = "#b45309";
+      ruleHtml = `
+        <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:12px; margin-bottom:12px;">
+          <strong style="color:#92400e; display:block; font-size:12px; margin-bottom:6px; text-transform:uppercase;">Ưu đãi kết hợp khi áp dụng mã ${promo.code}:</strong>
+          <ul style="margin:0; padding-left:18px; font-size:13px; color:#78350f; line-height:1.6;">
+            <li>Giảm <strong>${promo.discount}%</strong> cho sản phẩm: <strong>${promo.productName || 'Sản phẩm chỉ định'}</strong>.</li>
+            <li>Giảm thêm <strong>${promo.invoiceDiscount || 5}%</strong> cho tổng hóa đơn từ <strong>${formatMoney(promo.minInvoiceAmount || 20000000)}</strong>.</li>
+            <li>Giới hạn: <strong>${promo.timesUsed} / ${promo.usageLimit} lượt dùng</strong>.</li>
+          </ul>
+        </div>
+      `;
+    } else if (promo.type === "product") {
       typeTitle = "🏷️ Khuyến mãi theo Sản phẩm";
       typeColor = "#7e22ce";
       ruleHtml = `
         <div style="background:#faf5ff; border:1px solid #e9d5ff; border-radius:8px; padding:12px; margin-bottom:12px;">
-          <strong style="color:#6b21a8; display:block; font-size:12px; margin-bottom:4px; text-transform:uppercase;">Quy tắc giảm theo sản phẩm:</strong>
+          <strong style="color:#6b21a8; display:block; font-size:12px; margin-bottom:4px; text-transform:uppercase;">Quy tắc giảm trực tiếp thời gian thực:</strong>
           <p style="margin:0; font-size:13px; color:#4c1d95;">
-            Áp dụng giảm trực tiếp <strong>${promo.discount}%</strong> vào giá bán của sản phẩm:
-            <br>💎 <strong>${promo.productName || 'Sản phẩm chỉ định'}</strong>
+            Áp dụng giảm trực tiếp <strong>${promo.discount}%</strong> vào giá bán của sản phẩm trên Cửa hàng (khách không cần nhập mã):
+            <br>💎 <strong>${promo.productName || 'Toàn bộ danh mục'}</strong>
           </p>
         </div>
       `;
@@ -2117,15 +2157,18 @@
       e.preventDefault();
       const fd = new FormData(promotionForm);
       const id = fd.get("id");
+      const scope = fd.get("scope");
       const body = {
         type: fd.get("type") || "voucher",
         name: fd.get("name"),
         code: fd.get("code") || "",
         discount: Number(fd.get("discount")),
+        invoiceDiscount: fd.get("invoiceDiscount") ? Number(fd.get("invoiceDiscount")) : null,
         beginDate: fd.get("beginDate") || null,
         endDate: fd.get("endDate") || null,
         usageLimit: Number(fd.get("usageLimit") || 100),
-        productId: fd.get("productId") ? Number(fd.get("productId")) : null,
+        productId: scope === "product" && fd.get("productId") ? Number(fd.get("productId")) : (fd.get("productId") ? Number(fd.get("productId")) : null),
+        categoryId: scope === "category" && fd.get("categoryId") ? Number(fd.get("categoryId")) : null,
         minInvoiceAmount: fd.get("minInvoiceAmount") ? Number(fd.get("minInvoiceAmount")) : null,
         status: fd.get("status"),
       };
@@ -2639,45 +2682,72 @@
 
     panel.innerHTML = `
       <div class="side-detail-content">
-        <div class="side-detail-header" style="margin-bottom:14px;">
+        <div class="side-detail-header" style="align-items: flex-start; margin-bottom: 12px;">
           <div>
-            <p class="account-eyebrow" style="margin-bottom:5px;">CHI TIẾT PHIẾU NHẬP</p>
-            <h3 style="font-size:19px;">${escapeReceiptHtml(receipt.code)}</h3>
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
+              <span class="detail-badge" style="background: #fef3c7; color: #92400e; font-weight: 700;">
+                CHI TIẾT PHIẾU NHẬP
+              </span>
+              <strong style="color: #64748b; font-size: 13px;">${escapeReceiptHtml(receipt.code)}</strong>
+            </div>
+            <!-- Số tiền đầu tiên to rõ nhất ngay tại đầu phiếu nhập -->
+            <div style="font-size: 28px; font-weight: 900; color: #b45309; letter-spacing: -0.5px; line-height: 1.15; margin: 4px 0 2px 0;">
+              ${formatMoney(receipt.totalAmount)}
+            </div>
+            <small style="color: #64748b; font-size: 12px; display: block; margin-top: 2px;">
+              Ngày nhập: <strong>${escapeReceiptHtml(formatDate(receipt.date))}</strong>
+            </small>
           </div>
-          ${renderStatusBadge(RECEIPT_STATUS_LABELS[statusKey])}
+          <div>
+            ${renderStatusBadge(RECEIPT_STATUS_LABELS[statusKey])}
+          </div>
         </div>
 
-        <div style="margin-top:8px;">
-          <strong class="inv-items-heading" style="display:block;margin-bottom:9px;">Danh sách mặt hàng (${items.length})</strong>
-          <div style="display:grid;gap:8px;">
+        <div class="inv-customer-box" style="margin-bottom: 14px; padding: 12px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
+          <h4 class="inv-customer-title" style="margin: 0 0 8px 0; font-size: 12px; font-weight: 700; text-transform: uppercase; color: #0f172a; letter-spacing: 0.5px;">Thông tin nhập kho</h4>
+          <div style="display: grid; gap: 5px; font-size: 13px;">
+            <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Nhà cung cấp:</span> <strong style="color:#0f172a;">${escapeReceiptHtml(receipt.supplier || "Nhà cung cấp")}</strong></div>
+            <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Ngày nhập:</span> <strong style="color:#0f172a;">${escapeReceiptHtml(formatDate(receipt.date))}</strong></div>
+            <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Ghi chú:</span> <span style="color:#1e293b; text-align:right;">${escapeReceiptHtml(receipt.note || "Không có")}</span></div>
+          </div>
+        </div>
+
+        <div style="margin-bottom: 14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <strong class="inv-items-heading" style="margin:0; font-size:12.5px; font-weight:800; text-transform:uppercase; color:#334155; letter-spacing:0.5px;">
+              Danh sách mặt hàng (${items.length} món)
+            </strong>
+            <span style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; font-weight:700; font-size:11.5px; padding:3px 9px; border-radius:12px;">
+              Tổng: ${totalQuantity} SP
+            </span>
+          </div>
+
+          <div style="display:grid; gap:8px;">
             ${items.length ? items.map((item) => `
-              <div style="display:grid;gap:5px;padding:10px 12px;border:1px solid var(--admin-line);border-radius:8px;font-size:12px;">
-                <strong>${escapeReceiptHtml(item.productName || "Sản phẩm")}</strong>
-                <div style="display:flex;justify-content:space-between;gap:8px;color:var(--admin-muted);">
-                  <span>SL: <strong>${Number(item.quantity) || 0}</strong></span>
-                  <span>Đơn giá: <strong>${formatMoney(item.unitCost)}</strong></span>
+              <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px; gap:10px;">
+                  <strong style="font-size:13.5px; color:#0f172a; line-height:1.4; flex:1;">${escapeReceiptHtml(item.productName || "Sản phẩm")}</strong>
+                  <div style="text-align:right; flex-shrink:0;">
+                    <span style="font-size:11px; color:#64748b; margin-right:4px;">Thành tiền:</span>
+                    <strong style="font-size:14.5px; font-weight:800; color:#b45309;">${formatMoney(item.subtotal)}</strong>
+                  </div>
                 </div>
-                <div style="display:flex;justify-content:space-between;gap:8px;">
-                  <span style="color:var(--admin-muted);">Thành tiền</span>
-                  <strong style="color:var(--admin-gold);">${formatMoney(item.subtotal)}</strong>
+                <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; padding:5px 8px; border-radius:6px; font-size:12px;">
+                  <span>Số lượng: <strong style="color:#0f172a;">${Number(item.quantity) || 0}</strong></span>
+                  <span>Đơn giá nhập: <strong style="color:#0f172a;">${formatMoney(item.unitCost)}</strong></span>
                 </div>
               </div>
             `).join("") : '<div class="admin-empty">Phiếu chưa có chi tiết mặt hàng.</div>'}
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;background:var(--admin-paper);border-radius:8px;margin-top:14px;">
-          <div><small style="display:block;color:var(--admin-muted);margin-bottom:3px;">Tổng số lượng</small><strong>${totalQuantity} sản phẩm</strong></div>
-          <div><small style="display:block;color:var(--admin-muted);margin-bottom:3px;">Tổng tiền</small><strong style="color:var(--admin-gold);">${formatMoney(receipt.totalAmount)}</strong></div>
-        </div>
-
-        <div style="display:grid;gap:12px;margin-top:14px;">
-          <div><small style="display:block;color:var(--admin-muted);margin-bottom:3px;">Nhà cung cấp</small><strong>${escapeReceiptHtml(receipt.supplier || "Nhà cung cấp")}</strong></div>
-          <div><small style="display:block;color:var(--admin-muted);margin-bottom:3px;">Ngày nhập</small><strong>${escapeReceiptHtml(formatDate(receipt.date))}</strong></div>
-        </div>
-
-        <div style="margin-top:14px;padding:10px 12px;background:var(--admin-paper);border-radius:8px;font-size:12px;">
-          <strong>Ghi chú:</strong> ${escapeReceiptHtml(receipt.note || "--")}
+        <div style="display:flex; justify-content:space-between; align-items:center; background:linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%); border:1.5px solid #f59e0b; border-radius:8px; padding:11px 14px; margin-top:8px; box-shadow:0 1px 3px rgba(245,158,11,0.1);">
+          <span style="font-size:13px; font-weight:800; color:#78350f; text-transform:uppercase; letter-spacing:0.5px;">
+            Tổng tiền phiếu nhập:
+          </span>
+          <strong style="font-size:19px; font-weight:900; color:#b45309;">
+            ${formatMoney(receipt.totalAmount)}
+          </strong>
         </div>
 
         ${actions ? `<div style="margin-top:16px;">${actions}</div>` : ""}
@@ -2953,18 +3023,23 @@
       }
       const pQuarterSel = document.getElementById(`${pre}QuarterSelect`);
       if (pQuarterSel && pQuarterSel.options.length === 0) {
+        const allOpt = document.createElement("option");
+        allOpt.value = "all";
+        allOpt.textContent = "Tất cả";
+        pQuarterSel.appendChild(allOpt);
         for (let q = 1; q <= 4; q++) {
           const opt = document.createElement("option");
           opt.value = String(q);
           opt.textContent = `Quý ${q}`;
           pQuarterSel.appendChild(opt);
         }
-        pQuarterSel.value = String(Math.floor(new Date().getMonth() / 3) + 1);
+        pQuarterSel.value = "all";
       }
       const pQuarterMonth = document.getElementById(`${pre}QuarterMonthSelect`);
       if (pQuarterMonth && (pQuarterMonth.options.length === 0 || pQuarterMonth.dataset.quarter !== String(pQuarterSel?.value || 1))) {
         buildQuarterMonthOptions(pQuarterMonth, pQuarterSel?.value, true, true);
       }
+      syncQuarterMonthControl(pQuarterSel, pQuarterMonth);
       const pYear = document.getElementById(`${pre}YearSelect`);
       if (pYear && pYear.options.length === 0) {
         for (let y = curYear; y >= curYear - 3; y--) {
@@ -3008,27 +3083,39 @@
   }
 
   function initQuarterSelects() {
-    const qNow = Math.floor(new Date().getMonth() / 3) + 1;
     [
-      ["analyticsQuarterSelect", "analyticsQuarterMonthSelect"],
-    ].forEach(([qId, mId]) => {
+      ["analyticsQuarterSelect", "analyticsQuarterMonthSelect", "analyticsQuarterMonthLabel"],
+    ].forEach(([qId, mId, labelId]) => {
       const qSel = document.getElementById(qId);
       const mSel = document.getElementById(mId);
       if (qSel && qSel.options.length === 0) {
+        const allOpt = document.createElement("option");
+        allOpt.value = "all";
+        allOpt.textContent = "Tất cả";
+        qSel.appendChild(allOpt);
         for (let q = 1; q <= 4; q++) {
           const opt = document.createElement("option");
           opt.value = String(q);
           opt.textContent = `Quý ${q}`;
           qSel.appendChild(opt);
         }
-        qSel.value = String(qNow);
+        qSel.value = "all";
       }
-      if (qSel && !qSel.value) qSel.value = String(qNow);
-      const targetQ = String(qSel?.value || qNow);
-      if (mSel && (mSel.options.length === 0 || mSel.dataset.quarter !== targetQ)) {
+      const targetQ = String(qSel?.value || "all");
+      if (mSel && targetQ !== "all" && (mSel.options.length === 0 || mSel.dataset.quarter !== targetQ)) {
         buildQuarterMonthOptions(mSel, targetQ, true, true);
       }
+      syncQuarterMonthControl(qSel, mSel, document.getElementById(labelId));
     });
+  }
+
+  // Ẩn dropdown "tháng trong quý" khi chọn quý = Tất cả (lúc đó cột là 4 quý)
+  function syncQuarterMonthControl(qSel, mSel, labelEl) {
+    if (!mSel) return;
+    const isAll = !qSel || qSel.value === "all";
+    mSel.style.display = isAll ? "none" : "";
+    if (labelEl) labelEl.style.display = isAll ? "none" : "";
+    if (isAll) mSel.value = "all";
   }
 
   function renderDonutChart(statusCounts = {}) {
@@ -3125,6 +3212,7 @@
       if (period === "day") titleEl.textContent = "Bảng số liệu chi tiết doanh thu & chi phí theo từng ngày";
       else if (period === "quarter") titleEl.textContent = "Bảng số liệu chi tiết doanh thu & chi phí theo 3 tháng trong quý";
       else if (period === "year") titleEl.textContent = "Bảng số liệu chi tiết doanh thu & chi phí theo 12 tháng";
+      else if (period === "quarter") titleEl.textContent = "Bảng số liệu chi tiết doanh thu & chi phí theo quý";
       else titleEl.textContent = "Bảng số liệu chi tiết doanh thu & chi phí theo từng ngày trong tháng";
     }
 
@@ -3133,10 +3221,11 @@
       return;
     }
 
+    // Theo năm (12 tháng) / theo quý: số dòng cố định -> hiện đủ, không giấu tháng/quý trống.
+    // Còn lại (theo ngày) mới lọc bớt ngày không phát sinh.
+    const fixedRows = period === "year" || period === "quarter";
     const activeRows = breakdown.filter(r => r.orderCount > 0 || r.revenue > 0 || r.cost > 0);
-    const displayRows = period === "quarter"
-      ? breakdown
-      : (activeRows.length > 0 ? activeRows : breakdown.slice(0, 10));
+    const displayRows = fixedRows ? breakdown : (activeRows.length > 0 ? activeRows : breakdown.slice(0, 10));
 
     const maxRowRev = Math.max(...breakdown.map(r => r.revenue || 0), 0);
 
@@ -3158,7 +3247,7 @@
             <span><span class="${r.successRate >= 50 ? 'status-online' : 'status-away'}">${r.successRate}%</span></span>
             <strong style="color:var(--admin-green);">${formatMoney(r.revenue)}</strong>
             <span style="color:#666;">${formatMoney(r.cost)}</span>
-            <strong style="color:${r.profit > 0 ? '#10b981' : '#666'}; ">${formatMoney(r.profit)}</strong>
+            <strong style="color:${r.profit > 0 ? '#10b981' : r.profit < 0 ? 'var(--admin-red)' : '#666'};">${formatMoney(r.profit)}</strong>
           </div>
         `;
       }).join("") +
@@ -3170,7 +3259,7 @@
           <strong><span class="status-online">${totRate}%</span></strong>
           <strong style="color:var(--admin-green); font-size:13px;">${formatMoney(totRev)}</strong>
           <strong style="color:#666;">${formatMoney(totCost)}</strong>
-          <strong style="color:#10b981; font-size:13px;">${formatMoney(totProfit)}</strong>
+          <strong style="color:${totProfit < 0 ? 'var(--admin-red)' : '#10b981'}; font-size:13px;">${formatMoney(totProfit)}</strong>
         </div>
       `;
   }
@@ -3198,6 +3287,7 @@
       if (period === "day") barTitle.textContent = "Biểu đồ doanh thu theo từng ngày";
       else if (period === "quarter") barTitle.textContent = "Biểu đồ doanh thu 3 tháng trong quý";
       else if (period === "year") barTitle.textContent = "Biểu đồ doanh thu 12 tháng trong năm";
+      else if (period === "quarter") barTitle.textContent = "Biểu đồ doanh thu theo quý";
       else barTitle.textContent = "Biểu đồ doanh thu các ngày trong tháng";
     }
 
@@ -3205,6 +3295,7 @@
       if (period === "day") captionEl.textContent = "Trục dọc: Doanh thu (VNĐ) • Trục ngang: Từng ngày";
       else if (period === "quarter") captionEl.textContent = "Trục dọc: Doanh thu (VNĐ) • Trục ngang: 3 tháng trong quý";
       else if (period === "year") captionEl.textContent = "Trục dọc: Doanh thu (VNĐ) • Trục ngang: 12 tháng";
+      else if (period === "quarter") captionEl.textContent = "Trục dọc: Doanh thu (VNĐ) • Trục ngang: Quý / tháng trong quý";
       else captionEl.textContent = "Trục dọc: Doanh thu (VNĐ) • Trục ngang: Ngày trong tháng (mùng 1 đến 31)";
     }
 
@@ -3355,27 +3446,35 @@
         const y = filterParams.year || document.getElementById("analyticsYearSelect")?.value || "2026";
         q += `&year=${encodeURIComponent(y)}`;
       } else if (period === "quarter") {
+        // Quý = Tất cả -> cả năm (4 dòng quý); quý cụ thể -> 3 tháng của quý hoặc 1 tháng
         const yy = document.getElementById("analyticsQuarterYearSelect")?.value || String(new Date().getFullYear());
         const qSel = document.getElementById("analyticsQuarterSelect");
         const mSel = document.getElementById("analyticsQuarterMonthSelect");
-        const qq = Math.min(Math.max(1, Number(qSel?.value) || 1), 4);
-        if (mSel && mSel.dataset.quarter !== String(qq)) {
-          buildQuarterMonthOptions(mSel, qq, true, false);
-        }
-        let mm = mSel?.value || "all";
-        if (mm !== "all") {
-          const mNum = Number(mm);
-          if (!mNum || Math.floor((mNum - 1) / 3) + 1 !== qq) {
-            buildQuarterMonthOptions(mSel, qq, true, false);
-            mm = mSel?.value || "all";
-          }
-        }
-        if (mm === "all") {
-          q = `?period=quarter&year=${encodeURIComponent(yy)}&quarter=${encodeURIComponent(qq)}`;
+        const qq = qSel?.value || "all";
+        if (qq === "all") {
+          q = `?period=quarter&year=${encodeURIComponent(yy)}&quarter=all`;
           renderPeriod = "quarter";
         } else {
-          q = `?period=month&month=${encodeURIComponent(`${yy}-${String(mm).padStart(2, "0")}`)}`;
-          renderPeriod = "month";
+          const qNum = Math.min(Math.max(1, Number(qq) || 1), 4);
+          if (mSel && mSel.dataset.quarter !== String(qNum)) {
+            buildQuarterMonthOptions(mSel, qNum, true, false);
+          }
+          let mm = mSel?.value || "all";
+          if (mm !== "all") {
+            const mNum = Number(mm);
+            if (!mNum || Math.floor((mNum - 1) / 3) + 1 !== qNum) {
+              buildQuarterMonthOptions(mSel, qNum, true, false);
+              mm = mSel?.value || "all";
+            }
+          }
+          if (mm === "all") {
+            q = `?period=quarter&year=${encodeURIComponent(yy)}&quarter=${encodeURIComponent(qNum)}`;
+            renderPeriod = "quarter";
+          } else {
+            // Chọn 1 tháng trong quý -> /analytics trả bảng theo ngày, tiêu đề/nhãn phải theo chế độ tháng
+            q = `?period=month&month=${encodeURIComponent(`${yy}-${String(mm).padStart(2, "0")}`)}`;
+            renderPeriod = "month";
+          }
         }
       } else {
         const yy = document.getElementById("analyticsMonthYearSelect")?.value || String(new Date().getFullYear());
@@ -3707,7 +3806,9 @@
     return arr.reduce((a, v) => a + (Number(v) || 0), 0);
   }
 
-  function renderReportTable(containerId, columns, rows, totalRow = null) {
+  // opts.clickable: bấm dòng để lọc biểu đồ; opts.selectedKey: dòng đang được chọn
+  function renderReportTable(containerId, columns, rows, totalRow = null, opts = {}) {
+  const { clickable = false, selectedKey = null } = opts;
   const box = document.getElementById(containerId);
   if (!box) return;
   if (!rows || rows.length === 0) {
@@ -3730,14 +3831,24 @@
       ${columns.map((c, i) => `<strong style="${i === 0 ? firstStyle : numStyle}">${esc(c)}</strong>`).join("")}
     </div>`;
 
-  const rowHtml = (cells, isTotal) =>
-    `<div class="admin-row${isTotal ? " admin-row-header" : ""}" style="${rowStyle}">` +
-    cells.map((cell, idx) =>
-      idx === 0
-        ? `<strong style="${firstStyle}" title="${esc(cell)}">${esc(cell)}</strong>`
-        : `<strong style="${numStyle}${isTotal ? " color: var(--admin-green);" : ""}">${esc(cell)}</strong>`
-    ).join("") +
+  const rowHtml = (cells, isTotal) => {
+    const key = String(cells[0] ?? "");
+    const selectable = clickable && !isTotal;
+    const isSelected = selectable && key === selectedKey;
+    const cls = `admin-row${isTotal ? " admin-row-header" : ""}${selectable ? " clickable-row" : ""}${isSelected ? " selected-row" : ""}`;
+    const attrs = selectable
+      ? ` data-report-key="${esc(key)}" role="button" tabindex="0" aria-pressed="${isSelected}" title="Bấm để lọc biểu đồ theo dòng này"`
+      : "";
+    return `<div class="${cls}" style="${rowStyle}"${attrs}>` +
+    cells.map((cell, idx) => {
+      if (idx === 0) return `<strong style="${firstStyle}" title="${esc(cell)}">${esc(cell)}</strong>`;
+      // Số âm (lỗ) tô đỏ; dòng tổng giữ màu xanh thương hiệu khi dương
+      const negative = String(cell).trim().startsWith("-");
+      const color = negative ? "var(--admin-red)" : isTotal ? "var(--admin-green)" : "";
+      return `<strong style="${numStyle}${color ? ` color: ${color};` : ""}">${esc(cell)}</strong>`;
+    }).join("") +
     `</div>`;
+  };
 
   box.innerHTML =
     headerHtml +
@@ -3745,12 +3856,37 @@
     (totalRow ? rowHtml(totalRow, true) : "");
 }
 
+  // Dòng đang chọn ở 2 bảng Thống kê & Báo cáo (null = hiển thị tất cả)
+  const reportSelection = { sum: null, prod: null };
+
+  // Dữ liệu nguồn cho 2 biểu đồ (dùng chung cho vẽ cả bảng và vẽ lại riêng biểu đồ)
+  const reportSummaryData = () =>
+    state.reports?.filteredSummary || state.reports?.quarterlySummary ||
+    { revenue: [0, 0, 0, 0], cost: [0, 0, 0, 0], profit: [0, 0, 0, 0] };
+  const reportProductData = () =>
+    state.reports?.filteredProducts || state.reports?.productQuarters || { rows: [] };
+
+  function updateReportChartTitles() {
+    const sumChartTitle = document.getElementById("sumChartTitle");
+    if (sumChartTitle) {
+      sumChartTitle.textContent = reportSelection.sum
+        ? `Biểu đồ ${reportSelection.sum.toLowerCase()} theo kỳ`
+        : "Biểu đồ thu – chi – lợi nhuận theo quý";
+    }
+    const prodChartTitle = document.getElementById("prodChartTitle");
+    if (prodChartTitle) {
+      prodChartTitle.textContent = reportSelection.prod
+        ? `Biểu đồ hóa đơn: ${reportSelection.prod}`
+        : "Biểu đồ hóa đơn theo sản phẩm × quý";
+    }
+  }
+
   function renderReports() {
     const r = state.reports;
     if (!r) return;
 
     // A. Tổng thu / tổng chi / lợi nhuận (bộ lọc pill riêng) - trục thời gian theo bộ lọc
-    const qs = r.filteredSummary || r.quarterlySummary || { revenue: [0, 0, 0, 0], cost: [0, 0, 0, 0], profit: [0, 0, 0, 0] };
+    const qs = reportSummaryData();
     const qsBuckets = qs.buckets || ["Quý 1", "Quý 2", "Quý 3", "Quý 4"];
     const sumLabel = document.getElementById("sumFilterLabel");
     if (sumLabel) sumLabel.textContent = qs.label ? `Kỳ lọc: ${qs.label}` : "";
@@ -3759,10 +3895,16 @@
       ["Tổng chi", ...qs.cost.map((v) => formatMoney(v)), formatMoney(sumCol(qs.cost))],
       ["Lợi nhuận", ...qs.profit.map((v) => formatMoney(v)), formatMoney(sumCol(qs.profit))],
     ];
-    renderReportTable("reportQuarterlySummary", ["", ...qsBuckets, "Tổng cộng"], qsRows, null);
+    // Dòng đang chọn ở bảng thu-chi (null = vẽ cả 3 cột như cũ)
+    const sumSel = qsRows.some((row) => row[0] === reportSelection.sum) ? reportSelection.sum : null;
+    reportSelection.sum = sumSel;
+    renderReportTable("reportQuarterlySummary", ["", ...qsBuckets, "Tổng cộng"], qsRows, null, {
+      clickable: true,
+      selectedKey: sumSel,
+    });
 
     // B. Tổng hóa đơn theo sản phẩm (bộ lọc pill riêng) - tối đa 5 dòng
-    const fp = r.filteredProducts || r.productQuarters || { rows: [] };
+    const fp = reportProductData();
     const fpBuckets = fp.buckets || ["Quý 1", "Quý 2", "Quý 3", "Quý 4"];
     const fpRowVals = (row) => (fp.buckets ? (row.values || []) : [1, 2, 3, 4].map((i) => row[`q${i}`] || 0));
     const prodLabel = document.getElementById("prodFilterLabel");
@@ -3777,12 +3919,18 @@
       ...fpBuckets.map((_, i) => formatMoney(sumCol((fp.rows || []).map((row) => fpRowVals(row)[i] || 0)))),
       formatMoney(sumCol((fp.rows || []).map((row) => row.total || 0))),
     ];
-    renderReportTable("reportProductQuarters", ["", ...fpBuckets, "Tổng cộng"], pRows, pTotal);
+    // Dòng sản phẩm đang chọn (bỏ chọn nếu sản phẩm không còn trong kỳ lọc hiện tại)
+    const prodSel = (fp.rows || []).some((row) => row.name === reportSelection.prod) ? reportSelection.prod : null;
+    reportSelection.prod = prodSel;
+    renderReportTable("reportProductQuarters", ["", ...fpBuckets, "Tổng cộng"], pRows, pTotal, {
+      clickable: true,
+      selectedKey: prodSel,
+    });
 
     // C. Tổng hóa đơn theo nhân viên (bộ lọc chung) - tối đa 5 dòng
     const fe = r.filteredEmployeeYears || { buckets: QUARTER_LABELS, rows: [] };
     const feBuckets = fe.buckets || QUARTER_LABELS;
-    const bucketUnit = fe.mode === "year" ? "× năm" : "× tháng";
+    const bucketUnit = fe.unit === "year" ? "× năm" : fe.unit === "quarter" ? "× quý" : "× tháng";
     const empTitle = document.getElementById("reportEmployeeTitle");
     if (empTitle) empTitle.textContent = `Tổng hóa đơn theo nhân viên ${bucketUnit}`;
     const feRows = (fe.rows || []).slice(0, 5).map((row) => [
@@ -3801,7 +3949,7 @@
     const fc = r.filteredCustomerQuarters || { buckets: QUARTER_LABELS, rows: [] };
     const fcBuckets = fc.buckets || QUARTER_LABELS;
     const custTitle = document.getElementById("reportCustomerTitle");
-    if (custTitle) custTitle.textContent = `Tổng hóa đơn theo khách hàng ${fc.mode === "year" ? "× năm" : "× tháng"}`;
+    if (custTitle) custTitle.textContent = `Tổng hóa đơn theo khách hàng ${fc.unit === "year" ? "× năm" : fc.unit === "quarter" ? "× quý" : "× tháng"}`;
     const fcRows = (fc.rows || []).slice(0, 5).map((row) => [
       row.name,
       ...(row.values || []).map((v) => formatMoney(v)),
@@ -3815,8 +3963,9 @@
     renderReportTable("reportCustomerQuarters", ["", ...fcBuckets, "Tổng cộng"], fcRows, fcTotal);
 
     // Hai biểu đồ cột cho 2 bảng trên (theo đúng dữ liệu bảng + bộ lọc đang chọn)
-    renderQuarterSummaryChart(qs);
-    renderQuarterProductsChart(fp);
+    updateReportChartTitles();
+    renderQuarterSummaryChart(qs, sumSel);
+    renderQuarterProductsChart(fp, prodSel);
   }
 
   const QUARTER_LABELS = ["Quý 1", "Quý 2", "Quý 3", "Quý 4"];
@@ -3839,21 +3988,27 @@
   }
 
   // Biểu đồ 1: mỗi mốc thời gian một nhóm 3 cột (tổng thu / tổng chi / lợi nhuận)
-  function renderQuarterSummaryChart(qs) {
+  // selected: tên dòng đang chọn trong bảng -> chỉ vẽ cột của dòng đó
+  function renderQuarterSummaryChart(qs, selected = null) {
     const barsBox = document.getElementById("sumChartBars");
     if (!barsBox) return;
     const buckets = qs?.buckets || QUARTER_LABELS;
     const revenue = qs?.revenue || buckets.map(() => 0);
     const cost = qs?.cost || buckets.map(() => 0);
     const profit = qs?.profit || buckets.map(() => 0);
-    const maxVal = Math.max(...revenue, ...cost, ...profit, 0);
-    const scaleMax = renderChartYAxis("sumChartYAxis", maxVal);
-
-    const series = [
+    const allSeries = [
       { key: "g-rev", name: "Tổng thu", vals: revenue },
       { key: "g-cost", name: "Tổng chi", vals: cost },
       { key: "g-profit", name: "Lợi nhuận", vals: profit },
     ];
+    const series = selected ? allSeries.filter((s) => s.name === selected) : allSeries;
+    const maxVal = Math.max(...series.flatMap((s) => s.vals), 0);
+    const scaleMax = renderChartYAxis("sumChartYAxis", maxVal);
+    // Cột âm (lỗ) không vẽ; số thực vẫn hiện trong tooltip
+    const barPct = (v) => {
+      const n = Number(v) || 0;
+      return n > 0 ? Math.max(2, Math.round((n / scaleMax) * 100)) : 0;
+    };
 
     barsBox.innerHTML = buckets.map((ql, i) => `
       <div class="bar-col has-revenue">
@@ -3863,8 +4018,7 @@
         </div>
         <div class="grp-bars">
           ${series.map((s, sIdx) => {
-            const rawVal = Number(s.vals[i]) || 0;
-            const pct = rawVal > 0 ? Math.max(2, Math.round((rawVal / scaleMax) * 100)) : 0;
+            const pct = barPct(s.vals[i]);
             const delayMs = Math.min(i * 36 + sIdx * 18, 420);
             return `<div class="grp-bar ${s.key}" style="height:${pct}%; --bar-h:${pct}%; --bar-delay:${delayMs}ms;" title="${s.name} ${ql}: ${formatMoney(s.vals[i])}"></div>`;
           }).join("")}
@@ -3878,26 +4032,93 @@
     }
   }
 
-  // Biểu đồ 2: mỗi mốc thời gian một cột = tổng doanh thu top sản phẩm tại mốc đó
-  function renderQuarterProductsChart(fp) {
+  // Màu cột theo hạng top 1..5 trong biểu đồ sản phẩm × quý
+  const PROD_TOP_COLORS = ["#224c30", "#528c64", "#8fb59b", "#b18a4b", "#d8b46a"];
+
+  // Biểu đồ 2: "Theo quý" luôn vẽ top 5 sản phẩm của (từng) quý đang xem,
+  // kể cả khi bảng chỉ lọc 1 quý hoặc 1 tháng trong quý.
+  // Các chế độ khác: mỗi mốc thời gian một cột doanh thu.
+  // selected: tên sản phẩm đang chọn trong bảng -> chỉ vẽ doanh thu của sản phẩm đó
+  function renderQuarterProductsChart(fp, selected = null) {
     const barsBox = document.getElementById("prodChartBars");
     if (!barsBox) return;
-    const buckets = fp?.buckets || QUARTER_LABELS;
-    const rows = (fp?.rows || []).slice(0, 5);
-    const fpRowVals = (r) => (fp?.buckets ? (r.values || []) : [1, 2, 3, 4].map((i) => r[`q${i}`] || 0));
-    const quarterTotals = buckets.map((_, i) => rows.reduce((a, r) => a + (Number(fpRowVals(r)[i]) || 0), 0));
-    const maxVal = Math.max(...quarterTotals, 0);
-    const scaleMax = renderChartYAxis("prodChartYAxis", maxVal);
+    const yearRows = state.reports?.prodChartQuarters?.rows;
+    const quarterMode = fp?.mode === "quarter" && Array.isArray(yearRows);
 
-    barsBox.innerHTML = quarterTotals.map((num, i) => {
+    let buckets;
+    let rows;
+    let rowVals;
+    if (quarterMode) {
+      const monthNum = Math.round(Number(document.getElementById("prodQuarterMonthSelect")?.value));
+      if (monthNum >= 1 && monthNum <= 12) {
+        // Chọn 1 tháng trong quý -> top 5 của tháng đó
+        buckets = fp?.buckets || [`Tháng ${monthNum}`];
+        rows = fp?.rows || [];
+        rowVals = (r) => [Number((r.values || [])[0]) || 0];
+      } else {
+        // "Tất cả" -> 4 quý; chọn quý -> chỉ quý đó
+        const qNum = Math.round(Number(document.getElementById("prodQuarterSelect")?.value));
+        const qIdx = qNum >= 1 && qNum <= 4 ? [qNum - 1] : [0, 1, 2, 3];
+        buckets = qIdx.map((i) => QUARTER_LABELS[i]);
+        rows = yearRows;
+        rowVals = (r) => qIdx.map((i) => Number(r[`q${i + 1}`]) || 0);
+      }
+    } else {
+      buckets = fp?.buckets || QUARTER_LABELS;
+      rows = fp?.rows || [];
+      rowVals = (r) => (fp?.buckets ? (r.values || []) : [1, 2, 3, 4].map((i) => r[`q${i}`] || 0));
+    }
+    const selectedRow = selected ? rows.find((r) => r.name === selected) : null;
+
+    // "Theo quý": mỗi quý vẽ 5 cột = top 5 sản phẩm của quý đó
+    if (quarterMode && !selectedRow) {
+      const groups = buckets.map((_, i) =>
+        rows
+          .map((r) => ({ name: r.name, val: rowVals(r)[i] }))
+          .sort((a, b) => b.val - a.val)
+          .slice(0, 5)
+      );
+      const maxVal = Math.max(0, ...groups.flat().map((g) => g.val));
+      const scaleMax = renderChartYAxis("prodChartYAxis", maxVal);
+      const barPct = (v) => (v > 0 ? Math.max(4, Math.round((v / scaleMax) * 100)) : 0);
+
+      barsBox.innerHTML = groups.map((group, i) => `
+        <div class="bar-col ${group.some((g) => g.val > 0) ? "has-revenue" : "is-zero"}">
+          <div class="chart-tooltip">
+            <div class="chart-tooltip-title">Top ${group.length} sản phẩm - ${buckets[i]}</div>
+            ${group.map((g, rank) => `<div class="chart-tooltip-row"><span style="color:${PROD_TOP_COLORS[rank]}">#${rank + 1} ${esc(g.name)}:</span> <strong>${formatMoney(g.val)}</strong></div>`).join("")}
+          </div>
+          <div class="grp-bars">
+            ${group.map((g, rank) => `<div class="grp-bar" style="height:${barPct(g.val)}%;background:${PROD_TOP_COLORS[rank]}" title="#${rank + 1} ${esc(g.name)} ${buckets[i]}: ${formatMoney(g.val)}"></div>`).join("")}
+          </div>
+        </div>
+      `).join("");
+
+      const xAxisEl = document.getElementById("prodChartXAxis");
+      if (xAxisEl) {
+        xAxisEl.innerHTML = buckets.map((ql, i) => `<div class="x-axis-item ${groups[i].some((g) => g.val > 0) ? "has-revenue" : ""}">${ql}</div>`).join("");
+      }
+      return;
+    }
+
+    const bucketValues = buckets.map((_, i) =>
+      selectedRow
+        ? rowVals(selectedRow)[i] || 0
+        : rows.reduce((a, r) => a + (rowVals(r)[i] || 0), 0)
+    );
+    const maxVal = Math.max(...bucketValues, 0);
+    const scaleMax = renderChartYAxis("prodChartYAxis", maxVal);
+    const tooltipRows = selectedRow ? [selectedRow] : rows.slice(0, 3);
+
+    barsBox.innerHTML = bucketValues.map((num, i) => {
       const hasRevenue = num > 0;
       const pct = hasRevenue ? Math.max(10, Math.round((num / scaleMax) * 100)) : 0;
       const delayMs = Math.min(i * 30, 380);
       return `
         <div class="bar-col ${hasRevenue ? "has-revenue" : "is-zero"}">
           <div class="chart-tooltip">
-            <div class="chart-tooltip-title">Top sản phẩm - ${buckets[i]}</div>
-            ${rows.slice(0, 3).map((r) => `<div class="chart-tooltip-row"><span>${esc(r.name)}:</span> <strong>${formatMoney(fpRowVals(r)[i] || 0)}</strong></div>`).join("")}
+            <div class="chart-tooltip-title">${selectedRow ? `${esc(selectedRow.name)} - ` : "Top sản phẩm - "}${buckets[i]}</div>
+            ${tooltipRows.map((r) => `<div class="chart-tooltip-row"><span>${esc(r.name)}:</span> <strong>${formatMoney(rowVals(r)[i] || 0)}</strong></div>`).join("")}
           </div>
           <div class="bar-fill" style="height:${pct}%; --bar-h:${pct}%; --bar-delay:${delayMs}ms;"></div>
         </div>
@@ -3906,7 +4127,7 @@
 
     const xAxisEl = document.getElementById("prodChartXAxis");
     if (xAxisEl) {
-      xAxisEl.innerHTML = buckets.map((ql, i) => `<div class="x-axis-item ${quarterTotals[i] > 0 ? "has-revenue" : ""}">${ql}</div>`).join("");
+      xAxisEl.innerHTML = buckets.map((ql, i) => `<div class="x-axis-item ${bucketValues[i] > 0 ? "has-revenue" : ""}">${ql}</div>`).join("");
     }
   }
 
@@ -3932,10 +4153,13 @@
       add(`${key}Month`, document.getElementById(`${key}MonthSelect`)?.value || "all");
       add(`${key}Year`, document.getElementById(`${key}MonthYearSelect`)?.value);
     } else if (st.mode === "quarter") {
-      // Chọn năm + quý + tháng trong quý -> 3 tháng của quý ("Tất cả") hoặc 1 tháng
+      // Quý = "all" -> 4 cột quý của năm; quý cụ thể -> 3 tháng của quý (hoặc 1 tháng nếu chọn)
+      const qVal = document.getElementById(`${key}QuarterSelect`)?.value || "all";
       add(`${key}Year`, document.getElementById(`${key}QuarterYearSelect`)?.value);
-      add(`${key}Quarter`, document.getElementById(`${key}QuarterSelect`)?.value);
-      add(`${key}Month`, document.getElementById(`${key}QuarterMonthSelect`)?.value || "all");
+      add(`${key}Quarter`, qVal);
+      if (qVal !== "all") {
+        add(`${key}Month`, document.getElementById(`${key}QuarterMonthSelect`)?.value || "all");
+      }
     } else {
       add(`${key}Year`, document.getElementById(`${key}YearSelect`)?.value);
     }
@@ -3948,9 +4172,12 @@
     const add = (k, v) => { if (v) p.push(`${k}=${encodeURIComponent(v)}`); };
     add("sharedMode", currentAnalyticsPeriod);
     if (currentAnalyticsPeriod === "quarter") {
+      const qVal = document.getElementById("analyticsQuarterSelect")?.value || "all";
       add("sharedYear", document.getElementById("analyticsQuarterYearSelect")?.value);
-      add("sharedQuarter", document.getElementById("analyticsQuarterSelect")?.value);
-      add("sharedMonth", document.getElementById("analyticsQuarterMonthSelect")?.value);
+      add("sharedQuarter", qVal);
+      if (qVal !== "all") {
+        add("sharedMonth", document.getElementById("analyticsQuarterMonthSelect")?.value || "all");
+      }
     } else if (currentAnalyticsPeriod === "month") {
       add("sharedYear", document.getElementById("analyticsMonthYearSelect")?.value);
       add("sharedMonth", document.getElementById("analyticsMonthSelect")?.value || "all");
@@ -4016,19 +4243,54 @@
     });
   });
 
-  // Đổi quý -> cập nhật ngay tức thì (0ms) danh sách "Tất cả" + 3 tháng của quý và tải ngay dữ liệu
+  // Bấm dòng dữ liệu -> lọc biểu đồ theo dòng đó; bấm lại (hoặc Enter/Space) để bỏ lọc
+  [["reportQuarterlySummary", "sum"], ["reportProductQuarters", "prod"]].forEach(([id, key]) => {
+    const box = document.getElementById(id);
+    if (!box) return;
+    const toggle = (row) => {
+      if (!state.reports) return;
+      const value = row.getAttribute("data-report-key");
+      reportSelection[key] = reportSelection[key] === value ? null : value;
+      // Chỉ đổi trạng thái chọn trên các dòng đã có + vẽ lại riêng biểu đồ (không dựng lại bảng)
+      box.querySelectorAll(".clickable-row").forEach((r) => {
+        const on = r.getAttribute("data-report-key") === reportSelection[key];
+        r.classList.toggle("selected-row", on);
+        r.setAttribute("aria-pressed", String(on));
+      });
+      updateReportChartTitles();
+      if (key === "sum") renderQuarterSummaryChart(reportSummaryData(), reportSelection.sum);
+      else renderQuarterProductsChart(reportProductData(), reportSelection.prod);
+    };
+    box.addEventListener("click", (e) => {
+      const row = e.target.closest(".clickable-row");
+      if (row) toggle(row);
+    });
+    box.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const row = e.target.closest(".clickable-row");
+      if (!row) return;
+      e.preventDefault();
+      toggle(row);
+    });
+  });
+
+  // Đổi quý -> cập nhật ngay tức thì (0ms) danh sách "Tất cả" + 3 tháng của quý + ẩn/hiện dropdown tháng và tải ngay dữ liệu
   ["sum", "prod"].forEach((key) => {
     const qSel = document.getElementById(`${key}QuarterSelect`);
     const mSel = document.getElementById(`${key}QuarterMonthSelect`);
     const syncMonths = () => {
       if (!qSel || !mSel) return;
-      if (mSel.dataset.quarter !== String(qSel.value)) {
+      if (qSel.value !== "all" && mSel.dataset.quarter !== String(qSel.value)) {
         buildQuarterMonthOptions(mSel, qSel.value, true, false);
       }
+      syncQuarterMonthControl(qSel, mSel);
     };
     qSel?.addEventListener("input", syncMonths);
     qSel?.addEventListener("change", () => {
-      buildQuarterMonthOptions(mSel, qSel.value, true, false);
+      if (qSel.value !== "all") {
+        buildQuarterMonthOptions(mSel, qSel.value, true, false);
+      }
+      syncQuarterMonthControl(qSel, mSel);
       loadReports();
     });
     mSel?.addEventListener("change", () => loadReports());
@@ -4042,13 +4304,18 @@
   const sharedQuarterSel = document.getElementById("analyticsQuarterSelect");
   const sharedQuarterMonthSel = document.getElementById("analyticsQuarterMonthSelect");
   if (sharedQuarterSel && sharedQuarterMonthSel) {
+    const sharedLabelEl = document.getElementById("analyticsQuarterMonthLabel");
     sharedQuarterSel.addEventListener("input", () => {
-      if (sharedQuarterMonthSel.dataset.quarter !== String(sharedQuarterSel.value)) {
+      if (sharedQuarterSel.value !== "all" && sharedQuarterMonthSel.dataset.quarter !== String(sharedQuarterSel.value)) {
         buildQuarterMonthOptions(sharedQuarterMonthSel, sharedQuarterSel.value, true, false);
       }
+      syncQuarterMonthControl(sharedQuarterSel, sharedQuarterMonthSel, sharedLabelEl);
     });
     sharedQuarterSel.addEventListener("change", () => {
-      buildQuarterMonthOptions(sharedQuarterMonthSel, sharedQuarterSel.value, true, false);
+      if (sharedQuarterSel.value !== "all") {
+        buildQuarterMonthOptions(sharedQuarterMonthSel, sharedQuarterSel.value, true, false);
+      }
+      syncQuarterMonthControl(sharedQuarterSel, sharedQuarterMonthSel, sharedLabelEl);
       loadAnalytics({ period: currentAnalyticsPeriod });
       loadReports();
     });
@@ -4682,6 +4949,7 @@
       }
 
       loadAnalytics({ period });
+      // 2 bảng nhân viên/khách hàng dùng chung bộ lọc này -> tải lại ngay khi đổi tab
       loadReports();
     });
   });

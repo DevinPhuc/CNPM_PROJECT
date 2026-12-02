@@ -1,12 +1,12 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="vi">
 
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description"
-    content="Hệ thống quản trị cửa hàng trang sức cao cấp Jewels kết nối cơ sở dữ liệu Supabase." />
-  <title>Bảng Quản Trị - Jewels</title>
+    content="Há»‡ thá»‘ng quáº£n trá»‹ cá»­a hÃ ng trang sá»©c cao cáº¥p Jewels káº¿t ná»‘i cÆ¡ sá»Ÿ dá»¯ liá»‡u Supabase." />
+  <title>Báº£ng Quáº£n Trá»‹ - Jewels</title>
   <link rel="stylesheet" href="../shared/css/vendor/bootstrap.min.css" />
   <link rel="stylesheet" href="../shared/css/style.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -14,7 +14,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="css/admin.css?v=20261202_5" />
+  <link rel="stylesheet" href="css/admin.css?v=20261202_6" />
   <script>
     (function () {
       try {
@@ -41,19 +41,19 @@
         <div class="admin-brand-mark">J</div>
         <div>
           <span class="admin-brand-label">Jewels</span>
-          <strong>Bảng Quản Trị</strong>
+          <strong>Báº£ng Quáº£n Trá»‹</strong>
         </div>
       </div>
 
 
-      <nav class="admin-nav" aria-label="Menu quản lý">
+      <nav class="admin-nav" aria-label="Menu quáº£n lÃ½">
         <a class="admin-nav-item is-active" href="#overview">
           <img src="../shared/images/Icons/summary.png" alt="" style="
                 width: 18px;
                 height: 18px;
                 margin-right: 10px;
                 filter: brightness(0) invert(1) opacity(0.7);
-              " />Tổng quan</a>
+              " />Tá»•ng quan</a>
         <a class="admin-nav-item" href="#accounts" style="
               display: flex;
               align-items: center;
@@ -66,7 +66,7 @@
                   margin-right: 10px;
                   filter: brightness(0) invert(1) opacity(0.7);
                 " />
-            <span>Quản lý tài khoản & vai trò</span>
+            <span>Quáº£n lÃ½ tÃ i khoáº£n & vai trÃ²</span>
           </div>
           <span class="admin-nav-badge" id="navUnlockBadge" style="
                 display: none;
@@ -86,7 +86,7 @@
                 margin-right: 10px;
                 filter: brightness(0) invert(1) opacity(0.7);
               " />
-          <span>Hồ sơ nhân viên</span>
+          <span>Há»“ sÆ¡ nhÃ¢n viÃªn</span>
         </a>
         <a class="admin-nav-item" href="#customers">
           <img src="../shared/images/Icons/clients.png" alt="" style="
@@ -94,7 +94,7 @@
                 height: 18px;
                 margin-right: 10px;
                 filter: brightness(0) invert(1) opacity(0.7);
-              " />Hồ sơ khách hàng</a>
+              " />Há»“ sÆ¡ khÃ¡ch hÃ ng</a>
         <a class="admin-nav-item" href="#products">
           <img src="../shared/images/Icons/products.png" alt="" style="
                 width: 18px;
@@ -102,7 +102,7 @@
                 margin-right: 10px;
                 filter: brightness(0) invert(1) opacity(0.7);
               " />
-          Danh sách sản phẩm</a>
+          Danh sÃ¡ch sáº£n pháº©m</a>
         <a class="admin-nav-item" href="#invoices">
           <img src="../shared/images/Icons/invoice.png" alt="" style="
                 width: 18px;
@@ -110,7 +110,7 @@
                 margin-right: 10px;
                 filter: brightness(0) invert(1) opacity(0.7);
               " />
-          Danh sách hóa đơn
+          Danh sÃ¡ch hÃ³a Ä‘Æ¡n
         </a>
         <a class="admin-nav-item" href="#promotions">
           <img src="../shared/images/Icons/discounts.png" alt="" style="
@@ -118,40 +118,40 @@
                 height: 18px;
                 margin-right: 10px;
                 filter: brightness(0) invert(1) opacity(0.7);
-              " />Khuyến mãi</a>
+              " />Khuyáº¿n mÃ£i</a>
         <a class="admin-nav-item" href="#orders">
           <img src="../shared/images/Icons/order.png" alt="" style="
                 width: 18px;
                 height: 18px;
                 margin-right: 10px;
                 filter: brightness(0) invert(1) opacity(0.7);
-              " />Đơn đặt hàng</a>
+              " />ÄÆ¡n Ä‘áº·t hÃ ng</a>
         <a class="admin-nav-item" href="#stock">
           <img src="../shared/images/Icons/package.png" alt="" style="
                 width: 18px;
                 height: 18px;
                 margin-right: 10px;
                 filter: brightness(0) invert(1) opacity(0.7);
-              " />Nhập hàng</a>
+              " />Nháº­p hÃ ng</a>
         <a class="admin-nav-item" href="#suppliers">
           <img src="../shared/images/Icons/contacts_product.png" alt="" style="
                 width: 18px;
                 height: 18px;
                 margin-right: 10px;
                 filter: brightness(0) invert(1) opacity(0.7);
-              " />Nhà cung cấp</a>
+              " />NhÃ  cung cáº¥p</a>
         <a class="admin-nav-item" href="#analytics">
           <img src="../shared/images/Icons/chart.png" alt="" style="
                 width: 18px;
                 height: 18px;
                 margin-right: 10px;
                 filter: brightness(0) invert(1) opacity(0.7);
-              " />Thống kê & Báo cáo</a>
+              " />Thá»‘ng kÃª & BÃ¡o cÃ¡o</a>
       </nav>
 
       <div class="admin-system-status">
-        <span>Cơ sở dữ liệu</span>
-        <strong>Đã kết nối Supabase</strong>
+        <span>CÆ¡ sá»Ÿ dá»¯ liá»‡u</span>
+        <strong>ÄÃ£ káº¿t ná»‘i Supabase</strong>
       </div>
     </aside>
 
@@ -159,19 +159,19 @@
     <section class="admin-main">
       <header class="admin-topbar">
         <div>
-          <p class="account-eyebrow" id="topbarEyebrow">HỆ THỐNG QUẢN TRỊ</p>
-          <h1 id="topbarTitle">Bảng điều khiển</h1>
+          <p class="account-eyebrow" id="topbarEyebrow">Há»† THá»NG QUáº¢N TRá»Š</p>
+          <h1 id="topbarTitle">Báº£ng Ä‘iá»u khiá»ƒn</h1>
         </div>
         <div class="admin-topbar-actions">
           <a href="../client/home.html" target="_blank" class="admin-secondary-btn" style="
                 text-decoration: none;
                 display: inline-flex;
                 align-items: center;
-              ">Xem Cửa Hàng</a>
+              ">Xem Cá»­a HÃ ng</a>
           <button type="button" class="admin-secondary-btn" id="openUnlockRequestsBtn"
-            title="Xem danh sách yêu cầu mở khóa tài khoản" style="display: inline-flex; align-items: center; gap: 6px">
-            <span style="font-size: 14px">🔔</span>
-            <span>Yêu cầu mở khóa</span>
+            title="Xem danh sÃ¡ch yÃªu cáº§u má»Ÿ khÃ³a tÃ i khoáº£n" style="display: inline-flex; align-items: center; gap: 6px">
+            <span style="font-size: 14px">ðŸ””</span>
+            <span>YÃªu cáº§u má»Ÿ khÃ³a</span>
             <span class="unlock-counter-badge" id="unlockBadge" style="
                   display: none;
                   background: #e11d48;
@@ -183,12 +183,12 @@
                 ">0</span>
           </button>
           <button type="button" class="admin-secondary-btn" id="refreshDataBtn">
-            Làm mới dữ liệu
+            LÃ m má»›i dá»¯ liá»‡u
           </button>
 
-          <!-- NÚT ĐỔI CHẾ ĐỘ SÁNG / TỐI (IGNARA STYLE) -->
+          <!-- NÃšT Äá»”I CHáº¾ Äá»˜ SÃNG / Tá»I (IGNARA STYLE) -->
           <button type="button" class="admin-theme-btn" id="themeToggleBtn" data-tip="Dark  T"
-            aria-label="Chuyển chế độ Sáng / Tối">
+            aria-label="Chuyá»ƒn cháº¿ Ä‘á»™ SÃ¡ng / Tá»‘i">
             <svg class="theme-icon theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="4"></circle>
@@ -207,21 +207,21 @@
             </svg>
           </button>
 
-          <!-- TOPBAR AVATAR CÓ MENU ĐỔI GIAO DIỆN & ĐĂNG XUẤT -->
+          <!-- TOPBAR AVATAR CÃ“ MENU Äá»”I GIAO DIá»†N & ÄÄ‚NG XUáº¤T -->
           <div class="topbar-avatar-wrap" id="topbarAvatarTrigger" role="button" tabindex="0"
-            title="Tài khoản & Giao diện">
+            title="TÃ i khoáº£n & Giao diá»‡n">
             <div class="admin-avatar mini-avatar">QT</div>
-            <span class="topbar-user-name" id="topbarUserName">Quản trị viên</span>
+            <span class="topbar-user-name" id="topbarUserName">Quáº£n trá»‹ viÃªn</span>
             <svg class="topbar-avatar-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="m6 9 6 6 6-6" />
             </svg>
 
             <div class="admin-profile-dropdown topbar-dropdown" id="topbarProfileDropdown" hidden>
               <div class="dropdown-header">
-                <strong id="topbarDropName">Quản trị viên</strong>
+                <strong id="topbarDropName">Quáº£n trá»‹ viÃªn</strong>
                 <small id="topbarDropEmail">admin@jewels.vn</small>
               </div>
-              <div class="dropdown-theme-menu" role="group" aria-label="Chế độ màu giao diện">
+              <div class="dropdown-theme-menu" role="group" aria-label="Cháº¿ Ä‘á»™ mÃ u giao diá»‡n">
                 <button type="button" class="dropdown-theme-item" data-set-theme="light">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                     stroke-linecap="round" stroke-linejoin="round">
@@ -236,7 +236,7 @@
                     <path d="m19.07 4.93-1.41 1.41"></path>
                   </svg>
                   <span class="dropdown-theme-label">Light</span>
-                  <span class="dropdown-theme-check" aria-hidden="true">✓</span>
+                  <span class="dropdown-theme-check" aria-hidden="true">âœ“</span>
                 </button>
                 <button type="button" class="dropdown-theme-item" data-set-theme="dark">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -244,7 +244,7 @@
                     <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"></path>
                   </svg>
                   <span class="dropdown-theme-label">Dark</span>
-                  <span class="dropdown-theme-check" aria-hidden="true">✓</span>
+                  <span class="dropdown-theme-check" aria-hidden="true">âœ“</span>
                 </button>
               </div>
               <div class="dropdown-divider"></div>
@@ -255,46 +255,46 @@
                   <polyline points="16 17 21 12 16 7" />
                   <line x1="21" y1="12" x2="9" y2="12" />
                 </svg>
-                Đăng xuất
+                ÄÄƒng xuáº¥t
               </button>
             </div>
           </div>
         </div>
       </header>
 
-      <!-- MODULE 0: TỔNG QUAN -->
+      <!-- MODULE 0: Tá»”NG QUAN -->
       <div class="admin-module active" data-module="overview">
         <div class="admin-kpis">
           <article class="admin-kpi">
-            <span>Tổng doanh thu</span>
-            <strong id="kpiRevenue">0 đ</strong>
-            <small id="kpiInvoicesCount">Từ hóa đơn Supabase</small>
+            <span>Tá»•ng doanh thu</span>
+            <strong id="kpiRevenue">0 Ä‘</strong>
+            <small id="kpiInvoicesCount">Tá»« hÃ³a Ä‘Æ¡n Supabase</small>
           </article>
           <article class="admin-kpi">
-            <span>Đơn đặt hàng</span>
+            <span>ÄÆ¡n Ä‘áº·t hÃ ng</span>
             <strong id="kpiOrders">0</strong>
-            <small id="kpiOrdersSub">Toàn thời gian</small>
+            <small id="kpiOrdersSub">ToÃ n thá»i gian</small>
           </article>
           <article class="admin-kpi">
-            <span>Khách hàng</span>
+            <span>KhÃ¡ch hÃ ng</span>
             <strong id="kpiCustomers">0</strong>
-            <small id="kpiCustomersSub">Đã đăng ký</small>
+            <small id="kpiCustomersSub">ÄÃ£ Ä‘Äƒng kÃ½</small>
           </article>
           <article class="admin-kpi">
-            <span>Tổng tồn kho</span>
+            <span>Tá»•ng tá»“n kho</span>
             <strong id="kpiStock">0</strong>
-            <small id="kpiProductsSub">Sản phẩm trong kho</small>
+            <small id="kpiProductsSub">Sáº£n pháº©m trong kho</small>
           </article>
         </div>
         <div class="admin-content-grid">
           <section class="admin-panel admin-panel-wide">
             <div class="panel-heading">
               <div>
-                <p class="account-eyebrow">ĐƠN HÀNG MỚI NHẤT</p>
-                <h2>Đơn đặt hàng gần đây</h2>
+                <p class="account-eyebrow">ÄÆ N HÃ€NG Má»šI NHáº¤T</p>
+                <h2>ÄÆ¡n Ä‘áº·t hÃ ng gáº§n Ä‘Ã¢y</h2>
               </div>
               <button class="mini-btn" onclick="switchTab('orders')">
-                Xem chi tiết
+                Xem chi tiáº¿t
               </button>
             </div>
             <div class="admin-table-wrap">
@@ -305,11 +305,11 @@
           <section class="admin-panel">
             <div class="panel-heading">
               <div>
-                <p class="account-eyebrow">HÓA ĐƠN</p>
-                <h2>Hóa đơn mới lập</h2>
+                <p class="account-eyebrow">HÃ“A ÄÆ N</p>
+                <h2>HÃ³a Ä‘Æ¡n má»›i láº­p</h2>
               </div>
               <button class="mini-btn" onclick="switchTab('invoices')">
-                Xem chi tiết
+                Xem chi tiáº¿t
               </button>
             </div>
             <div class="mini-table" id="overviewInvoices"></div>
@@ -318,11 +318,11 @@
           <section class="admin-panel">
             <div class="panel-heading">
               <div>
-                <p class="account-eyebrow">NHẬP KHO</p>
-                <h2>Phiếu nhập hàng mới</h2>
+                <p class="account-eyebrow">NHáº¬P KHO</p>
+                <h2>Phiáº¿u nháº­p hÃ ng má»›i</h2>
               </div>
               <button class="mini-btn" onclick="switchTab('stock')">
-                Xem chi tiết
+                Xem chi tiáº¿t
               </button>
             </div>
             <div class="admin-table-wrap">
@@ -330,15 +330,15 @@
             </div>
           </section>
 
-          <!-- BẢNG SẢN PHẨM & SỐ LƯỢNG TỒN KHO TRÊN TRANG TỔNG QUAN -->
+          <!-- Báº¢NG Sáº¢N PHáº¨M & Sá» LÆ¯á»¢NG Tá»’N KHO TRÃŠN TRANG Tá»”NG QUAN -->
           <section class="admin-panel admin-panel-wide">
             <div class="panel-heading">
               <div>
-                <p class="account-eyebrow">KHO SẢN PHẨM</p>
-                <h2>Bảng thống kê sản phẩm & số lượng tồn kho</h2>
+                <p class="account-eyebrow">KHO Sáº¢N PHáº¨M</p>
+                <h2>Báº£ng thá»‘ng kÃª sáº£n pháº©m & sá»‘ lÆ°á»£ng tá»“n kho</h2>
               </div>
               <button class="mini-btn" onclick="switchTab('products')">
-                Xem chi tiết
+                Xem chi tiáº¿t
               </button>
             </div>
             <div class="admin-table-wrap">
@@ -348,22 +348,22 @@
         </div>
       </div>
 
-      <!-- MODULE 1: QUẢN LÝ TÀI KHOẢN VÀ VAI TRÒ -->
+      <!-- MODULE 1: QUáº¢N LÃ TÃ€I KHOáº¢N VÃ€ VAI TRÃ’ -->
       <div class="admin-module" data-module="accounts" hidden>
         <section class="admin-panel admin-panel-wide">
           <div class="panel-heading">
             <div>
-              <p class="account-eyebrow">HỆ THỐNG PHÂN QUYỀN</p>
-              <h2>Quản lý tài khoản và vai trò</h2>
+              <p class="account-eyebrow">Há»† THá»NG PHÃ‚N QUYá»€N</p>
+              <h2>Quáº£n lÃ½ tÃ i khoáº£n vÃ  vai trÃ²</h2>
             </div>
             <div class="admin-module-actions">
-              <input id="accountSearch" class="admin-search" type="search" placeholder="Tìm kiếm tên, email, sđt..." />
+              <input id="accountSearch" class="admin-search" type="search" placeholder="TÃ¬m kiáº¿m tÃªn, email, sÄ‘t..." />
               <button type="button" class="admin-primary-btn" data-add="accounts">
-                + Thêm tài khoản
+                + ThÃªm tÃ i khoáº£n
               </button>
             </div>
           </div>
-          <!-- KHỐI YÊU CẦU MỞ KHÓA TÀI KHOẢN -->
+          <!-- KHá»I YÃŠU Cáº¦U Má»ž KHÃ“A TÃ€I KHOáº¢N -->
           <div class="unlock-requests-card" id="unlockRequestsSection" style="
                 margin-bottom: 20px;
                 background: #fffbf7;
@@ -389,21 +389,21 @@
                       gap: 8px;
                       color: #9a3412;
                     ">
-                  <span>📩 Yêu cầu xin mở lại tài khoản</span>
+                  <span>ðŸ“© YÃªu cáº§u xin má»Ÿ láº¡i tÃ i khoáº£n</span>
                   <span id="pendingUnlockCountBadge" class="table-tag" style="
                         background: #ffedd5;
                         color: #c2410c;
                         border: 1px solid #fdba74;
                         font-size: 12px;
                         font-weight: 700;
-                      ">0 chờ xử lý</span>
+                      ">0 chá» xá»­ lÃ½</span>
                 </h3>
-                <small style="color: #78350f">Khách hàng có tài khoản bị khóa gửi yêu cầu hỗ trợ mở lại
-                  qua trang đăng nhập</small>
+                <small style="color: #78350f">KhÃ¡ch hÃ ng cÃ³ tÃ i khoáº£n bá»‹ khÃ³a gá»­i yÃªu cáº§u há»— trá»£ má»Ÿ láº¡i
+                  qua trang Ä‘Äƒng nháº­p</small>
               </div>
               <div style="display: flex; gap: 8px">
                 <button type="button" class="mini-btn" id="refreshUnlockRequestsBtn">
-                  Làm mới yêu cầu
+                  LÃ m má»›i yÃªu cáº§u
                 </button>
               </div>
             </div>
@@ -416,43 +416,43 @@
             </div>
           </div>
 
-          <!-- MODAL THÊM / CẬP NHẬT TÀI KHOẢN -->
+          <!-- MODAL THÃŠM / Cáº¬P NHáº¬T TÃ€I KHOáº¢N -->
           <div class="admin-modal-backdrop" id="accountsModal" hidden>
             <div class="admin-modal">
               <div class="admin-modal-header">
-                <h3 id="accountFormTitle">Thêm tài khoản mới</h3>
+                <h3 id="accountFormTitle">ThÃªm tÃ i khoáº£n má»›i</h3>
                 <button type="button" class="admin-modal-close" data-close-modal="accountsModal">&times;</button>
               </div>
               <form id="accountForm" class="admin-form">
                 <input type="hidden" name="id" />
-                <label>Họ và tên<input name="name" type="text" placeholder="Nguyễn Văn A" required /></label>
+                <label>Há» vÃ  tÃªn<input name="name" type="text" placeholder="Nguyá»…n VÄƒn A" required /></label>
                 <label>Email<input name="email" type="email" placeholder="example@jewels.vn" required /></label>
-                <label>Số điện thoại<input name="phone" type="tel" placeholder="0901234567" /></label>
-                <label>Mật khẩu (để trống nếu không đổi)<input name="password" type="password"
-                    placeholder="Tối thiểu 6 ký tự" /></label>
-                <label>Vai trò hệ thống
+                <label>Sá»‘ Ä‘iá»‡n thoáº¡i<input name="phone" type="tel" placeholder="0901234567" /></label>
+                <label>Máº­t kháº©u (Ä‘á»ƒ trá»‘ng náº¿u khÃ´ng Ä‘á»•i)<input name="password" type="password"
+                    placeholder="Tá»‘i thiá»ƒu 6 kÃ½ tá»±" /></label>
+                <label>Vai trÃ² há»‡ thá»‘ng
                   <select name="role">
-                    <option value="CUSTOMER">CUSTOMER (Khách hàng)</option>
+                    <option value="CUSTOMER">CUSTOMER (KhÃ¡ch hÃ ng)</option>
                     <option value="SALES_STAFF">
-                      SALES_STAFF (Nhân viên bán hàng)
+                      SALES_STAFF (NhÃ¢n viÃªn bÃ¡n hÃ ng)
                     </option>
                     <option value="ADMIN">
-                      ADMIN (Quản trị viên toàn quyền)
+                      ADMIN (Quáº£n trá»‹ viÃªn toÃ n quyá»n)
                     </option>
                   </select>
                 </label>
-                <label>Trạng thái
+                <label>Tráº¡ng thÃ¡i
                   <select name="status">
-                    <option value="Hoạt động">Hoạt động</option>
-                    <option value="Khóa">Khóa tài khoản</option>
+                    <option value="Hoáº¡t Ä‘á»™ng">Hoáº¡t Ä‘á»™ng</option>
+                    <option value="KhÃ³a">KhÃ³a tÃ i khoáº£n</option>
                   </select>
                 </label>
                 <div class="admin-form-actions">
                   <button type="button" class="admin-secondary-btn" data-reset="accounts">
-                    Hủy
+                    Há»§y
                   </button>
                   <button type="submit" class="admin-primary-btn">
-                    Lưu vào Supabase
+                    LÆ°u vÃ o Supabase
                   </button>
                 </div>
               </form>
@@ -461,18 +461,18 @@
         </section>
       </div>
 
-      <!-- MODULE 2: QUẢN LÝ NHÂN VIÊN -->
+      <!-- MODULE 2: QUáº¢N LÃ NHÃ‚N VIÃŠN -->
       <div class="admin-module" data-module="staff" hidden>
         <section class="admin-panel admin-panel-wide">
           <div class="panel-heading">
             <div>
-              <p class="account-eyebrow">NHÂN SỰ NỘI BỘ</p>
-              <h2>Quản lý nhân viên</h2>
+              <p class="account-eyebrow">NHÃ‚N Sá»° Ná»˜I Bá»˜</p>
+              <h2>Quáº£n lÃ½ nhÃ¢n viÃªn</h2>
             </div>
             <div class="admin-module-actions">
-              <input id="staffSearch" class="admin-search" type="search" placeholder="Tìm kiếm nhân viên..." />
+              <input id="staffSearch" class="admin-search" type="search" placeholder="TÃ¬m kiáº¿m nhÃ¢n viÃªn..." />
               <button type="button" class="admin-primary-btn" data-add="staff">
-                + Thêm nhân viên
+                + ThÃªm nhÃ¢n viÃªn
               </button>
             </div>
           </div>
@@ -482,41 +482,41 @@
             </div>
           </div>
 
-          <!-- MODAL THÊM / CẬP NHẬT NHÂN VIÊN -->
+          <!-- MODAL THÃŠM / Cáº¬P NHáº¬T NHÃ‚N VIÃŠN -->
           <div class="admin-modal-backdrop" id="staffModal" hidden>
             <div class="admin-modal">
               <div class="admin-modal-header">
-                <h3 id="staffFormTitle">Thêm nhân viên</h3>
+                <h3 id="staffFormTitle">ThÃªm nhÃ¢n viÃªn</h3>
                 <button type="button" class="admin-modal-close" data-close-modal="staffModal">&times;</button>
               </div>
               <form id="staffForm" class="admin-form">
                 <input type="hidden" name="id" />
-                <label>Họ và tên<input name="name" type="text" placeholder="Trần Thị B" required /></label>
+                <label>Há» vÃ  tÃªn<input name="name" type="text" placeholder="Tráº§n Thá»‹ B" required /></label>
                 <label>Email<input name="email" type="email" placeholder="nhanvien@jewels.vn" required /></label>
-                <label>Số điện thoại<input name="phone" type="tel" placeholder="0912345678" /></label>
-                <label>Chức vụ
+                <label>Sá»‘ Ä‘iá»‡n thoáº¡i<input name="phone" type="tel" placeholder="0912345678" /></label>
+                <label>Chá»©c vá»¥
                   <select name="position">
-                    <option value="Nhân viên bán hàng">
-                      Nhân viên bán hàng
+                    <option value="NhÃ¢n viÃªn bÃ¡n hÃ ng">
+                      NhÃ¢n viÃªn bÃ¡n hÃ ng
                     </option>
-                    <option value="Quản lý chi nhánh">Quản lý chi nhánh</option>
-                    <option value="Quản trị viên">Quản trị viên</option>
+                    <option value="Quáº£n lÃ½ chi nhÃ¡nh">Quáº£n lÃ½ chi nhÃ¡nh</option>
+                    <option value="Quáº£n trá»‹ viÃªn">Quáº£n trá»‹ viÃªn</option>
                   </select>
                 </label>
-                <label>Địa chỉ làm việc<input name="address" type="text"
-                    placeholder="Trụ sở Jewels - Q.1, TP.HCM" /></label>
-                <label>Trạng thái
+                <label>Äá»‹a chá»‰ lÃ m viá»‡c<input name="address" type="text"
+                    placeholder="Trá»¥ sá»Ÿ Jewels - Q.1, TP.HCM" /></label>
+                <label>Tráº¡ng thÃ¡i
                   <select name="status">
-                    <option value="Làm việc">Đang làm việc</option>
-                    <option value="Nghỉ việc">Nghỉ việc</option>
+                    <option value="LÃ m viá»‡c">Äang lÃ m viá»‡c</option>
+                    <option value="Nghá»‰ viá»‡c">Nghá»‰ viá»‡c</option>
                   </select>
                 </label>
                 <div class="admin-form-actions">
                   <button type="button" class="admin-secondary-btn" data-reset="staff">
-                    Hủy
+                    Há»§y
                   </button>
                   <button type="submit" class="admin-primary-btn">
-                    Lưu nhân viên
+                    LÆ°u nhÃ¢n viÃªn
                   </button>
                 </div>
               </form>
@@ -525,18 +525,18 @@
         </section>
       </div>
 
-      <!-- MODULE 3: QUẢN LÝ KHÁCH HÀNG -->
+      <!-- MODULE 3: QUáº¢N LÃ KHÃCH HÃ€NG -->
       <div class="admin-module" data-module="customers" hidden>
         <section class="admin-panel admin-panel-wide">
           <div class="panel-heading">
             <div>
-              <p class="account-eyebrow">QUAN HỆ KHÁCH HÀNG</p>
-              <h2>Quản lý khách hàng</h2>
+              <p class="account-eyebrow">QUAN Há»† KHÃCH HÃ€NG</p>
+              <h2>Quáº£n lÃ½ khÃ¡ch hÃ ng</h2>
             </div>
             <div class="admin-module-actions">
-              <input id="customerSearch" class="admin-search" type="search" placeholder="Tìm khách hàng..." />
+              <input id="customerSearch" class="admin-search" type="search" placeholder="TÃ¬m khÃ¡ch hÃ ng..." />
               <button type="button" class="admin-primary-btn" data-add="customers">
-                + Thêm khách hàng
+                + ThÃªm khÃ¡ch hÃ ng
               </button>
             </div>
           </div>
@@ -546,32 +546,32 @@
             </div>
           </div>
 
-          <!-- MODAL THÊM / CẬP NHẬT KHÁCH HÀNG -->
+          <!-- MODAL THÃŠM / Cáº¬P NHáº¬T KHÃCH HÃ€NG -->
           <div class="admin-modal-backdrop" id="customersModal" hidden>
             <div class="admin-modal">
               <div class="admin-modal-header">
-                <h3 id="customerFormTitle">Hồ sơ khách hàng</h3>
+                <h3 id="customerFormTitle">Há»“ sÆ¡ khÃ¡ch hÃ ng</h3>
                 <button type="button" class="admin-modal-close" data-close-modal="customersModal">&times;</button>
               </div>
               <form id="customerForm" class="admin-form">
                 <input type="hidden" name="id" />
-                <label>Họ và tên<input name="name" type="text" required /></label>
+                <label>Há» vÃ  tÃªn<input name="name" type="text" required /></label>
                 <label>Email<input name="email" type="email" required /></label>
-                <label>Số điện thoại<input name="phone" type="tel" required /></label>
-                <label>Ngày sinh<input name="dob" type="date" /></label>
-                <label>Địa chỉ giao hàng<input name="address" type="text" placeholder="Địa chỉ mặc định" /></label>
-                <label>Trạng thái
+                <label>Sá»‘ Ä‘iá»‡n thoáº¡i<input name="phone" type="tel" required /></label>
+                <label>NgÃ y sinh<input name="dob" type="date" /></label>
+                <label>Äá»‹a chá»‰ giao hÃ ng<input name="address" type="text" placeholder="Äá»‹a chá»‰ máº·c Ä‘á»‹nh" /></label>
+                <label>Tráº¡ng thÃ¡i
                   <select name="status">
-                    <option value="Hoạt động">Hoạt động</option>
-                    <option value="Khóa">Khóa tài khoản</option>
+                    <option value="Hoáº¡t Ä‘á»™ng">Hoáº¡t Ä‘á»™ng</option>
+                    <option value="KhÃ³a">KhÃ³a tÃ i khoáº£n</option>
                   </select>
                 </label>
                 <div class="admin-form-actions">
                   <button type="button" class="admin-secondary-btn" data-reset="customers">
-                    Hủy
+                    Há»§y
                   </button>
                   <button type="submit" class="admin-primary-btn">
-                    Lưu khách hàng
+                    LÆ°u khÃ¡ch hÃ ng
                   </button>
                 </div>
               </form>
@@ -580,18 +580,18 @@
         </section>
       </div>
 
-      <!-- MODULE 4: QUẢN LÝ SẢN PHẨM -->
+      <!-- MODULE 4: QUáº¢N LÃ Sáº¢N PHáº¨M -->
       <div class="admin-module" data-module="products" hidden>
         <section class="admin-panel admin-panel-wide">
           <div class="panel-heading">
             <div>
-              <p class="account-eyebrow">DANH MỤC TRANG SỨC</p>
-              <h2>Quản lý sản phẩm</h2>
+              <p class="account-eyebrow">DANH Má»¤C TRANG Sá»¨C</p>
+              <h2>Quáº£n lÃ½ sáº£n pháº©m</h2>
             </div>
             <div class="admin-module-actions">
-              <input id="productSearch" class="admin-search" type="search" placeholder="Tìm sản phẩm, chất liệu..." />
+              <input id="productSearch" class="admin-search" type="search" placeholder="TÃ¬m sáº£n pháº©m, cháº¥t liá»‡u..." />
               <button type="button" class="admin-primary-btn" data-add="products">
-                + Thêm sản phẩm
+                + ThÃªm sáº£n pháº©m
               </button>
             </div>
           </div>
@@ -601,53 +601,53 @@
             </div>
           </div>
 
-          <!-- MODAL THÊM / CẬP NHẬT SẢN PHẨM -->
+          <!-- MODAL THÃŠM / Cáº¬P NHáº¬T Sáº¢N PHáº¨M -->
           <div class="admin-modal-backdrop" id="productsModal" hidden>
             <div class="admin-modal">
               <div class="admin-modal-header">
-                <h3 id="productFormTitle">Thông tin sản phẩm</h3>
+                <h3 id="productFormTitle">ThÃ´ng tin sáº£n pháº©m</h3>
                 <button type="button" class="admin-modal-close" data-close-modal="productsModal">&times;</button>
               </div>
               <form id="productForm" class="admin-form">
                 <input type="hidden" name="id" />
-                <label>Tên sản phẩm<input name="name" type="text" placeholder="Nhẫn Kim Cương Vàng 18K"
+                <label>TÃªn sáº£n pháº©m<input name="name" type="text" placeholder="Nháº«n Kim CÆ°Æ¡ng VÃ ng 18K"
                     required /></label>
-                <label>Danh mục
+                <label>Danh má»¥c
                   <select name="categoryId" id="productCategorySelect">
-                    <option value="1">Nhẫn cưới & Cặp</option>
-                    <option value="2">Dây chuyền</option>
+                    <option value="1">Nháº«n cÆ°á»›i & Cáº·p</option>
+                    <option value="2">DÃ¢y chuyá»n</option>
                     <option value="3">Hoa tai</option>
-                    <option value="4">Lắc & Vòng tay</option>
-                    <option value="5">Kim cương viên</option>
+                    <option value="4">Láº¯c & VÃ²ng tay</option>
+                    <option value="5">Kim cÆ°Æ¡ng viÃªn</option>
                   </select>
                 </label>
-                <label>Giá bán niêm yết (VNĐ)<input name="price" type="number" min="0" placeholder="15000000"
+                <label>GiÃ¡ bÃ¡n niÃªm yáº¿t (VNÄ)<input name="price" type="number" min="0" placeholder="15000000"
                     required /></label>
-                <label>Số lượng tồn kho<input name="stock" type="number" min="0" placeholder="10" required /></label>
-                <label>Đường dẫn hình ảnh<input name="image" type="text"
+                <label>Sá»‘ lÆ°á»£ng tá»“n kho<input name="stock" type="number" min="0" placeholder="10" required /></label>
+                <label>ÄÆ°á»ng dáº«n hÃ¬nh áº£nh<input name="image" type="text"
                     placeholder="../shared/images/product-item1.jpg" /></label>
-                <label>Mô tả chi tiết<textarea name="description" rows="2" style="
+                <label>MÃ´ táº£ chi tiáº¿t<textarea name="description" rows="2" style="
                         width: 100%;
                         padding: 8px;
                         border: 1px solid #dce1da;
                         font-size: 12px;
                       "></textarea>
                 </label>
-                <label>Trạng thái kinh doanh
+                <label>Tráº¡ng thÃ¡i kinh doanh
                   <select name="status">
-                    <option value="Đang mở bán">Đang mở bán</option>
-                    <option value="Hết hàng tạm thời">Hết hàng tạm thời</option>
-                    <option value="Tạm ngừng kinh doanh">
-                      Tạm ngừng kinh doanh
+                    <option value="Äang má»Ÿ bÃ¡n">Äang má»Ÿ bÃ¡n</option>
+                    <option value="Háº¿t hÃ ng táº¡m thá»i">Háº¿t hÃ ng táº¡m thá»i</option>
+                    <option value="Táº¡m ngá»«ng kinh doanh">
+                      Táº¡m ngá»«ng kinh doanh
                     </option>
                   </select>
                 </label>
                 <div class="admin-form-actions">
                   <button type="button" class="admin-secondary-btn" data-reset="products">
-                    Hủy
+                    Há»§y
                   </button>
                   <button type="submit" class="admin-primary-btn">
-                    Lưu sản phẩm
+                    LÆ°u sáº£n pháº©m
                   </button>
                 </div>
               </form>
@@ -656,19 +656,19 @@
         </section>
       </div>
 
-      <!-- MODULE 5: QUẢN LÝ HÓA ĐƠN -->
+      <!-- MODULE 5: QUáº¢N LÃ HÃ“A ÄÆ N -->
       <div class="admin-module" data-module="invoices" hidden>
         <section class="admin-panel admin-panel-wide">
           <div class="panel-heading">
             <div>
-              <p class="account-eyebrow">CHỨNG TỪ BÁN HÀNG</p>
-              <h2>Quản lý hóa đơn</h2>
+              <p class="account-eyebrow">CHá»¨NG Tá»ª BÃN HÃ€NG</p>
+              <h2>Quáº£n lÃ½ hÃ³a Ä‘Æ¡n</h2>
             </div>
             <div class="admin-module-actions">
               <input id="invoiceSearch" class="admin-search" type="search"
-                placeholder="Tìm mã HĐ, tên người mua, sđt..." />
+                placeholder="TÃ¬m mÃ£ HÄ, tÃªn ngÆ°á»i mua, sÄ‘t..." />
               <button type="button" class="admin-primary-btn" data-add="invoices">
-                + Lập hóa đơn mới
+                + Láº­p hÃ³a Ä‘Æ¡n má»›i
               </button>
             </div>
           </div>
@@ -678,35 +678,35 @@
             </div>
             <aside class="admin-side-detail" id="invoiceDetailPanel">
               <div class="admin-detail-placeholder">
-                <span style="font-size:36px; display:block; margin-bottom:12px;">🧾</span>
-                <h4>Chi tiết hóa đơn</h4>
-                <p>Nhấp vào một dòng trong bảng bên cạnh để xem toàn bộ thông tin chi tiết hóa đơn.</p>
+                <span style="font-size:36px; display:block; margin-bottom:12px;">ðŸ§¾</span>
+                <h4>Chi tiáº¿t hÃ³a Ä‘Æ¡n</h4>
+                <p>Nháº¥p vÃ o má»™t dÃ²ng trong báº£ng bÃªn cáº¡nh Ä‘á»ƒ xem toÃ n bá»™ thÃ´ng tin chi tiáº¿t hÃ³a Ä‘Æ¡n.</p>
               </div>
             </aside>
           </div>
 
-          <!-- MODAL LẬP HÓA ĐƠN MỚI -->
+          <!-- MODAL Láº¬P HÃ“A ÄÆ N Má»šI -->
           <div class="admin-modal-backdrop" id="invoicesModal" hidden>
             <div class="admin-modal">
               <div class="admin-modal-header">
-                <h3>Lập hóa đơn tại quầy</h3>
+                <h3>Láº­p hÃ³a Ä‘Æ¡n táº¡i quáº§y</h3>
                 <button type="button" class="admin-modal-close" data-close-modal="invoicesModal">&times;</button>
               </div>
               <form id="invoiceForm" class="admin-form">
                 <input type="hidden" name="id" />
-                <label>Tên khách hàng / Người mua<input name="customer" type="text" placeholder="Nguyễn Văn A"
+                <label>TÃªn khÃ¡ch hÃ ng / NgÆ°á»i mua<input name="customer" type="text" placeholder="Nguyá»…n VÄƒn A"
                     required /></label>
-                <label>Số điện thoại<input name="phone" type="tel" placeholder="0901234567" /></label>
-                <label>Địa chỉ người mua<input name="address" type="text" placeholder="TP. Hồ Chí Minh" /></label>
-                <label>Tổng thanh toán (VNĐ)<input name="amount" type="number" min="0" placeholder="5000000"
+                <label>Sá»‘ Ä‘iá»‡n thoáº¡i<input name="phone" type="tel" placeholder="0901234567" /></label>
+                <label>Äá»‹a chá»‰ ngÆ°á»i mua<input name="address" type="text" placeholder="TP. Há»“ ChÃ­ Minh" /></label>
+                <label>Tá»•ng thanh toÃ¡n (VNÄ)<input name="amount" type="number" min="0" placeholder="5000000"
                     required /></label>
-                <label>Thuế VAT (%)<input name="vatRate" type="number" value="8" min="0" max="20" /></label>
+                <label>Thuáº¿ VAT (%)<input name="vatRate" type="number" value="8" min="0" max="20" /></label>
                 <div class="admin-form-actions">
                   <button type="button" class="admin-secondary-btn" data-reset="invoices">
-                    Hủy
+                    Há»§y
                   </button>
                   <button type="submit" class="admin-primary-btn">
-                    Xuất & Lưu hóa đơn
+                    Xuáº¥t & LÆ°u hÃ³a Ä‘Æ¡n
                   </button>
                 </div>
               </form>
@@ -715,37 +715,37 @@
         </section>
       </div>
 
-      <!-- MODULE 6: QUẢN LÝ KHUYẾN MÃI (3 LOẠI: THEO SẢN PHẨM, THEO VOUCHER, THEO HÓA ĐƠN) -->
+      <!-- MODULE 6: QUáº¢N LÃ KHUYáº¾N MÃƒI (3 LOáº I: THEO Sáº¢N PHáº¨M, THEO VOUCHER, THEO HÃ“A ÄÆ N) -->
       <div class="admin-module" data-module="promotions" hidden>
         <section class="admin-panel admin-panel-wide">
           <div class="panel-heading">
             <div>
-              <p class="account-eyebrow">MARKETING & ƯU ĐÃI</p>
-              <h2>Quản lý khuyến mãi</h2>
+              <p class="account-eyebrow">MARKETING & Æ¯U ÄÃƒI</p>
+              <h2>Quáº£n lÃ½ khuyáº¿n mÃ£i</h2>
             </div>
             <div class="admin-module-actions">
               <input id="promotionSearch" class="admin-search" type="search"
-                placeholder="Tìm mã khuyến mãi, tên CT, sản phẩm..." />
+                placeholder="TÃ¬m mÃ£ khuyáº¿n mÃ£i, tÃªn CT, sáº£n pháº©m..." />
               <button type="button" class="admin-primary-btn" data-add="promotions">
-                + Tạo chương trình ưu đãi
+                + Táº¡o chÆ°Æ¡ng trÃ¬nh Æ°u Ä‘Ã£i
               </button>
             </div>
           </div>
 
-          <!-- BỘ LỌC PHÂN LOẠI 3 NHÓM KHUYẾN MÃI -->
+          <!-- Bá»˜ Lá»ŒC PHÃ‚N LOáº I 3 NHÃ“M KHUYáº¾N MÃƒI -->
           <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; align-items:center;">
-            <span style="font-size:12px; font-weight:700; color:#666; margin-right:4px;">Phân loại:</span>
+            <span style="font-size:12px; font-weight:700; color:#666; margin-right:4px;">PhÃ¢n loáº¡i:</span>
             <button type="button" class="promo-filter-btn active" data-promo-type="all" onclick="filterPromotionType('all')">
-              Tất cả (<span id="countPromoAll">0</span>)
+              Táº¥t cáº£ (<span id="countPromoAll">0</span>)
             </button>
             <button type="button" class="promo-filter-btn" data-promo-type="product" onclick="filterPromotionType('product')">
-              🏷️ Theo sản phẩm (<span id="countPromoProduct">0</span>)
+              ðŸ·ï¸ Theo sáº£n pháº©m (<span id="countPromoProduct">0</span>)
             </button>
             <button type="button" class="promo-filter-btn" data-promo-type="voucher" onclick="filterPromotionType('voucher')">
-              🎟️ Theo voucher (<span id="countPromoVoucher">0</span>)
+              ðŸŽŸï¸ Theo voucher (<span id="countPromoVoucher">0</span>)
             </button>
             <button type="button" class="promo-filter-btn" data-promo-type="invoice" onclick="filterPromotionType('invoice')">
-              🧾 Theo hóa đơn (<span id="countPromoInvoice">0</span>)
+              ðŸ§¾ Theo hÃ³a Ä‘Æ¡n (<span id="countPromoInvoice">0</span>)
             </button>
           </div>
 
@@ -755,94 +755,118 @@
             </div>
             <aside class="admin-side-detail" id="promotionDetailPanel">
               <div class="admin-detail-placeholder">
-                <span style="font-size:36px; display:block; margin-bottom:12px;">🏷️</span>
-                <h4>Chi tiết chương trình ưu đãi</h4>
-                <p>Nhấp vào một dòng trong bảng bên cạnh để xem thông số và quản lý chương trình.</p>
+                <span style="font-size:36px; display:block; margin-bottom:12px;">ðŸ·ï¸</span>
+                <h4>Chi tiáº¿t chÆ°Æ¡ng trÃ¬nh Æ°u Ä‘Ã£i</h4>
+                <p>Nháº¥p vÃ o má»™t dÃ²ng trong báº£ng bÃªn cáº¡nh Ä‘á»ƒ xem thÃ´ng sá»‘ vÃ  quáº£n lÃ½ chÆ°Æ¡ng trÃ¬nh.</p>
               </div>
             </aside>
           </div>
 
-          <!-- MODAL THÊM / CẬP NHẬT KHUYẾN MÃI -->
+          <!-- MODAL THÃŠM / Cáº¬P NHáº¬T KHUYáº¾N MÃƒI -->
           <div class="admin-modal-backdrop" id="promotionsModal" hidden>
             <div class="admin-modal">
               <div class="admin-modal-header">
-                <h3 id="promotionFormTitle">Chương trình khuyến mãi</h3>
+                <h3 id="promotionFormTitle">ChÆ°Æ¡ng trÃ¬nh khuyáº¿n mÃ£i</h3>
                 <button type="button" class="admin-modal-close" data-close-modal="promotionsModal">&times;</button>
               </div>
               <form id="promotionForm" class="admin-form">
                 <input type="hidden" name="id" />
 
-                <!-- 1. CHỌN HÌNH THỨC KHUYẾN MÃI -->
+                <!-- 1. CHá»ŒN HÃŒNH THá»¨C KHUYáº¾N MÃƒI -->
                 <label style="background:#f8f9fa; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px;">
-                  <strong style="color:var(--admin-dark); font-size:13px; display:block; margin-bottom:4px;">Hình thức khuyến mãi (Bắt buộc chọn)</strong>
+                  <strong style="color:var(--admin-dark); font-size:13px; display:block; margin-bottom:4px;">HÃ¬nh thá»©c khuyáº¿n mÃ£i (Báº¯t buá»™c chá»n)</strong>
                   <select name="type" id="promoTypeSelect" onchange="handlePromoTypeChange(this.value)" required style="font-weight:600; color:var(--admin-green);">
-                    <option value="product">🏷️ Khuyến mãi theo sản phẩm (Giảm % trực tiếp cho sản phẩm)</option>
-                    <option value="voucher" selected>🎟️ Khuyến mãi theo voucher (Mã giảm giá nhập khi đặt hàng)</option>
-                    <option value="invoice">🧾 Khuyến mãi theo hóa đơn (Giảm % khi đơn hàng đạt mức tối thiểu)</option>
+                    <option value="product">ðŸ·ï¸ Giáº£m sá»‘c theo sáº£n pháº©m / danh má»¥c (Thá»i gian thá»±c trÃªn Cá»­a hÃ ng)</option>
+                    <option value="voucher" selected>ðŸŽŸï¸ Khuyáº¿n mÃ£i theo voucher (MÃ£ giáº£m giÃ¡ nháº­p khi Ä‘áº·t hÃ ng)</option>
+                    <option value="invoice">ðŸ§¾ Khuyáº¿n mÃ£i theo hÃ³a Ä‘Æ¡n (Giáº£m % khi Ä‘Æ¡n hÃ ng Ä‘áº¡t má»©c tá»‘i thiá»ƒu)</option>
+                    <option value="combo">ðŸŽ ChÆ°Æ¡ng trÃ¬nh tá»•ng há»£p (Káº¿t há»£p sáº£n pháº©m & hÃ³a Ä‘Æ¡n)</option>
                   </select>
                 </label>
 
-                <label>Tên chương trình khuyến mãi
-                  <input name="name" type="text" placeholder="Ví dụ: Giảm giá mùa cưới / Tri ân khách hàng" required />
+                <label>TÃªn chÆ°Æ¡ng trÃ¬nh khuyáº¿n mÃ£i
+                  <input name="name" type="text" placeholder="Nháº­p tÃªn chÆ°Æ¡ng trÃ¬nh khuyáº¿n mÃ£i" required />
                 </label>
 
-                <!-- 2. CÁC TRƯỜNG ĐẶC THÙ THEO TỪNG LOẠI -->
-                <!-- A. Theo sản phẩm -->
-                <div id="promoFieldProduct" style="display:none; background:#faf5ff; border:1px solid #e9d5ff; border-radius:8px; padding:12px;">
-                  <label>
-                    <strong style="color:#7e22ce;">💍 Chọn sản phẩm áp dụng giảm giá</strong>
-                    <select name="productId" id="promoProductSelect">
-                      <option value="">-- Đang tải danh sách sản phẩm... --</option>
-                    </select>
-                    <small style="color:#6b21a8; font-size:11px; margin-top:3px;">Sản phẩm này sẽ được chiết khấu % trực tiếp khi khách hàng chọn mua.</small>
-                  </label>
-                </div>
-
                 <!-- B. Theo voucher -->
-                <div id="promoFieldVoucher" style="background:#fefce8; border:1px solid #fef08a; border-radius:8px; padding:12px;">
+                <div id="promoFieldVoucher" style="background:#fefce8; border:1px solid #fef08a; border-radius:8px; padding:12px; margin-bottom:10px;">
                   <label style="margin-bottom:8px;">
-                    <strong style="color:#854d0e;">🎟️ Mã Voucher (Code khách nhập)</strong>
-                    <input name="code" id="promoCodeInput" type="text" placeholder="JEWELS20" style="text-transform: uppercase" />
+                    <strong style="color:#854d0e;">ðŸŽŸï¸ MÃ£ khuyáº¿n mÃ£i (KhÃ¡ch nháº­p khi Ä‘áº·t hÃ ng)</strong>
+                    <input name="code" id="promoCodeInput" type="text" placeholder="Nháº­p mÃ£ (vÃ­ dá»¥: GIANGSINH, TET2026...)" style="text-transform: uppercase" />
                   </label>
                   <label>
-                    <span style="color:#854d0e;">Số lượng mã tối đa (Lượt dùng)</span>
+                    <span style="color:#854d0e;">Sá»‘ lÆ°á»£ng mÃ£ tá»‘i Ä‘a (LÆ°á»£t dÃ¹ng)</span>
                     <input name="usageLimit" type="number" min="1" value="100" />
                   </label>
                 </div>
 
-                <!-- C. Theo hóa đơn -->
-                <div id="promoFieldInvoice" style="display:none; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:8px; padding:12px;">
-                  <label>
-                    <strong style="color:#065f46;">🧾 Tổng tiền hóa đơn tối thiểu để được giảm (VNĐ)</strong>
-                    <input name="minInvoiceAmount" id="promoMinInvoiceInput" type="number" min="100000" step="100000" placeholder="10000000 (10 triệu VNĐ)" />
-                    <small style="color:#047857; font-size:11px; margin-top:3px;">Tổng tiền giỏ hàng phải đạt từ mức này trở lên mới được tự động chiết khấu %.</small>
+                <!-- A. Theo sáº£n pháº©m / danh má»¥c -->
+                <div id="promoFieldProduct" style="display:none; background:#faf5ff; border:1px solid #e9d5ff; border-radius:8px; padding:12px; margin-bottom:10px;">
+                  <label style="margin-bottom:8px;">
+                    <strong style="color:#7e22ce;">ðŸ’ Pháº¡m vi Ã¡p dá»¥ng giáº£m giÃ¡</strong>
+                    <select name="scope" id="promoScopeSelect" onchange="handlePromoScopeChange(this.value)">
+                      <option value="category">Theo toÃ n bá»™ danh má»¥c sáº£n pháº©m</option>
+                      <option value="product">Theo sáº£n pháº©m cá»¥ thá»ƒ</option>
+                    </select>
                   </label>
+                  <label id="promoCategoryWrap">
+                    <span style="color:#6b21a8; font-weight:600;">Chá»n danh má»¥c Ã¡p dá»¥ng:</span>
+                    <select name="categoryId" id="promoCategorySelect">
+                      <option value="1">ðŸ’ Nháº«n (Táº¥t cáº£ sáº£n pháº©m Nháº«n & Nháº«n cÆ°á»›i)</option>
+                      <option value="2">âœ¨ DÃ¢y chuyá»n</option>
+                      <option value="3">ðŸ’Ž BÃ´ng tai</option>
+                      <option value="4">ðŸŒŸ Láº¯c tay</option>
+                    </select>
+                  </label>
+                  <label id="promoProductWrap" style="display:none;">
+                    <span style="color:#6b21a8; font-weight:600;">Chá»n sáº£n pháº©m cá»¥ thá»ƒ:</span>
+                    <select name="productId" id="promoProductSelect">
+                      <option value="">-- Äang táº£i danh sÃ¡ch sáº£n pháº©m... --</option>
+                    </select>
+                  </label>
+                  <small style="color:#6b21a8; font-size:11px; margin-top:4px; display:block;" id="promoProductDesc">
+                    Sáº£n pháº©m trong pháº¡m vi nÃ y sáº½ Ä‘Æ°á»£c giáº£m % trá»±c tiáº¿p theo thá»i gian thá»±c trÃªn Cá»­a hÃ ng (khÃ¡ch khÃ´ng cáº§n nháº­p mÃ£).
+                  </small>
                 </div>
 
-                <!-- 3. MỨC GIẢM VÀ THỜI GIAN ÁP DỤNG -->
-                <label>
-                  <strong>Mức giảm (%)</strong>
-                  <input name="discount" type="number" min="1" max="100" placeholder="Ví dụ: 15 (Giảm 15%)" required />
+                <!-- C. Theo hÃ³a Ä‘Æ¡n -->
+                <div id="promoFieldInvoice" style="display:none; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:8px; padding:12px; margin-bottom:10px;">
+                  <label style="margin-bottom:8px;">
+                    <strong style="color:#065f46;">ðŸ§¾ Tá»•ng tiá»n hÃ³a Ä‘Æ¡n tá»‘i thiá»ƒu Ä‘á»ƒ Ä‘Æ°á»£c giáº£m (VNÄ)</strong>
+                    <input name="minInvoiceAmount" id="promoMinInvoiceInput" type="number" min="100000" step="100000" placeholder="20000000 (20 triá»‡u VNÄ)" />
+                    <small style="color:#047857; font-size:11px; margin-top:3px; display:block;">Tá»•ng tiá»n giá» hÃ ng pháº£i Ä‘áº¡t tá»« má»©c nÃ y trá»Ÿ lÃªn má»›i Ä‘Æ°á»£c chiáº¿t kháº¥u.</small>
+                  </label>
+                  <div id="promoInvoiceDiscountWrap" style="display:none;">
+                    <label>
+                      <span style="color:#065f46; font-weight:600;">Má»©c giáº£m cho hÃ³a Ä‘Æ¡n (%)</span>
+                      <input name="invoiceDiscount" id="promoInvoiceDiscountInput" type="number" min="1" max="100" placeholder="5 (Giáº£m thÃªm 5%)" />
+                    </label>
+                  </div>
+                </div>
+
+                <!-- 3. Má»¨C GIáº¢M VÃ€ THá»œI GIAN ÃP Dá»¤NG -->
+                <label id="promoDiscountGeneralWrap">
+                  <strong id="promoDiscountGeneralLabel">Má»©c giáº£m (%)</strong>
+                  <input name="discount" type="number" min="1" max="100" placeholder="Nháº­p % giáº£m giÃ¡ (1 - 100)" required />
                 </label>
 
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-                  <label>Ngày bắt đầu<input name="beginDate" type="date" required /></label>
-                  <label>Ngày kết thúc<input name="endDate" type="date" required /></label>
+                  <label>NgÃ y báº¯t Ä‘áº§u<input name="beginDate" type="date" required /></label>
+                  <label>NgÃ y káº¿t thÃºc<input name="endDate" type="date" required /></label>
                 </div>
 
-                <label>Trạng thái
+                <label>Tráº¡ng thÃ¡i
                   <select name="status">
-                    <option value="Hoạt động">Đang hoạt động</option>
-                    <option value="Hết hạn">Hết hạn / Tạm dừng</option>
+                    <option value="Hoáº¡t Ä‘á»™ng">Äang hoáº¡t Ä‘á»™ng</option>
+                    <option value="Háº¿t háº¡n">Háº¿t háº¡n / Táº¡m dá»«ng</option>
                   </select>
                 </label>
 
                 <div class="admin-form-actions">
                   <button type="button" class="admin-secondary-btn" data-reset="promotions">
-                    Hủy
+                    Há»§y
                   </button>
                   <button type="submit" class="admin-primary-btn">
-                    Lưu chương trình khuyến mãi
+                    LÆ°u chÆ°Æ¡ng trÃ¬nh khuyáº¿n mÃ£i
                   </button>
                 </div>
               </form>
@@ -851,16 +875,16 @@
         </section>
       </div>
 
-      <!-- MODULE 7: QUẢN LÝ ĐƠN ĐẶT HÀNG -->
+      <!-- MODULE 7: QUáº¢N LÃ ÄÆ N Äáº¶T HÃ€NG -->
       <div class="admin-module" data-module="orders" hidden>
         <section class="admin-panel admin-panel-wide">
           <div class="panel-heading">
             <div>
-              <p class="account-eyebrow">XỬ LÝ ĐƠN HÀNG</p>
-              <h2>Quản lý đơn đặt hàng</h2>
+              <p class="account-eyebrow">Xá»¬ LÃ ÄÆ N HÃ€NG</p>
+              <h2>Quáº£n lÃ½ Ä‘Æ¡n Ä‘áº·t hÃ ng</h2>
             </div>
             <div class="admin-module-actions">
-              <input id="orderSearch" class="admin-search" type="search" placeholder="Tìm mã đơn, tên khách, sđt..." />
+              <input id="orderSearch" class="admin-search" type="search" placeholder="TÃ¬m mÃ£ Ä‘Æ¡n, tÃªn khÃ¡ch, sÄ‘t..." />
             </div>
           </div>
           <div class="admin-management-layout">
@@ -869,13 +893,13 @@
             </div>
           </div>
 
-          <!-- MODAL CẬP NHẬT TRẠNG THÁI ĐƠN HÀNG (FSM LOGIC) -->
+          <!-- MODAL Cáº¬P NHáº¬T TRáº NG THÃI ÄÆ N HÃ€NG (FSM LOGIC) -->
           <div class="admin-modal-backdrop" id="ordersModal" hidden>
             <div class="admin-modal" style="max-width: 540px; border-radius: 12px; overflow: hidden; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1), 0 10px 10px -5px rgba(0,0,0,0.04);">
               <div class="admin-modal-header" style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 16px 22px;">
                 <div>
-                  <h3 style="margin: 0; font-size: 18px; font-weight: 800; color: #0f172a; letter-spacing: -0.2px;">Cập nhật trạng thái đơn</h3>
-                  <small style="color: #64748b; font-size: 12px; display: block; margin-top: 2px;">Quy trình xử lý đơn hàng logic & kiểm soát kho tự động</small>
+                  <h3 style="margin: 0; font-size: 18px; font-weight: 800; color: #0f172a; letter-spacing: -0.2px;">Cáº­p nháº­t tráº¡ng thÃ¡i Ä‘Æ¡n</h3>
+                  <small style="color: #64748b; font-size: 12px; display: block; margin-top: 2px;">Quy trÃ¬nh xá»­ lÃ½ Ä‘Æ¡n hÃ ng logic & kiá»ƒm soÃ¡t kho tá»± Ä‘á»™ng</small>
                 </div>
                 <button type="button" class="admin-modal-close" data-close-modal="ordersModal" style="font-size: 24px; color: #64748b;">&times;</button>
               </div>
@@ -883,35 +907,35 @@
               <form id="orderForm" class="admin-form" style="padding: 18px 22px; display: flex; flex-direction: column; gap: 14px;">
                 <input type="hidden" name="id" />
 
-                <!-- Thẻ tóm tắt thông tin đơn hàng -->
+                <!-- Tháº» tÃ³m táº¯t thÃ´ng tin Ä‘Æ¡n hÃ ng -->
                 <div style="background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 9px; padding: 12px 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
                   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                     <div>
-                      <span style="font-size: 11px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.5px;">Mã đơn</span>
+                      <span style="font-size: 11px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.5px;">MÃ£ Ä‘Æ¡n</span>
                       <div id="orderModalCode" style="font-size: 18px; font-weight: 900; color: #0f172a; margin-top: 1px;">#--</div>
                     </div>
                     <div style="text-align: right;">
-                      <span style="font-size: 11px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.5px; display:block; margin-bottom: 3px;">Trạng thái hiện tại</span>
+                      <span style="font-size: 11px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.5px; display:block; margin-bottom: 3px;">Tráº¡ng thÃ¡i hiá»‡n táº¡i</span>
                       <span id="orderModalCurrentBadge"></span>
                     </div>
                   </div>
                   <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 12.5px; padding-top: 8px; border-top: 1px dashed #e2e8f0;">
-                    <div><span style="color: #64748b;">Khách hàng:</span> <strong id="orderModalCustomer" style="color: #1e293b; display: block; margin-top: 1px;">--</strong></div>
-                    <div style="text-align: right;"><span style="color: #64748b;">Tổng tiền:</span> <strong id="orderModalTotal" style="color: #b45309; font-size: 14px; font-weight: 800; display: block; margin-top: 1px;">--</strong></div>
+                    <div><span style="color: #64748b;">KhÃ¡ch hÃ ng:</span> <strong id="orderModalCustomer" style="color: #1e293b; display: block; margin-top: 1px;">--</strong></div>
+                    <div style="text-align: right;"><span style="color: #64748b;">Tá»•ng tiá»n:</span> <strong id="orderModalTotal" style="color: #b45309; font-size: 14px; font-weight: 800; display: block; margin-top: 1px;">--</strong></div>
                   </div>
                 </div>
 
-                <!-- Thanh tiến trình đơn hàng (Step Tracker) -->
+                <!-- Thanh tiáº¿n trÃ¬nh Ä‘Æ¡n hÃ ng (Step Tracker) -->
                 <div>
-                  <div style="font-size: 11.5px; font-weight: 800; text-transform: uppercase; color: #475569; margin-bottom: 8px; letter-spacing: 0.5px;">Tiến trình xử lý:</div>
+                  <div style="font-size: 11.5px; font-weight: 800; text-transform: uppercase; color: #475569; margin-bottom: 8px; letter-spacing: 0.5px;">Tiáº¿n trÃ¬nh xá»­ lÃ½:</div>
                   <div id="orderStatusTracker" style="display: flex; align-items: center; justify-content: space-between; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; gap: 4px;">
                   </div>
                 </div>
 
-                <!-- Vùng chọn trạng thái kế tiếp -->
+                <!-- VÃ¹ng chá»n tráº¡ng thÃ¡i káº¿ tiáº¿p -->
                 <div id="orderStatusActionArea">
                   <label style="font-weight: 700; font-size: 13px; color: #1e293b; display: block; margin-bottom: 6px;">
-                    Chuyển sang trạng thái tiếp theo:
+                    Chuyá»ƒn sang tráº¡ng thÃ¡i tiáº¿p theo:
                     <select name="status" id="orderStatusSelect" style="width: 100%; margin-top: 6px; padding: 10px 12px; font-size: 13.5px; border-radius: 7px; border: 1.5px solid #cbd5e1; font-weight: 600; color: #0f172a; background: #fff; cursor: pointer;">
                     </select>
                   </label>
@@ -919,17 +943,17 @@
                   </div>
                 </div>
 
-                <!-- Cảnh báo khi đơn đã kết thúc -->
+                <!-- Cáº£nh bÃ¡o khi Ä‘Æ¡n Ä‘Ã£ káº¿t thÃºc -->
                 <div id="orderClosedNotice" style="display:none; background: #fef2f2; border: 1.5px solid #fecaca; border-radius: 8px; padding: 12px 14px; color: #991b1b; font-size: 12.5px; line-height: 1.5;">
-                  🔒 <strong>Đơn hàng đã đóng:</strong> Trạng thái này là chặng cuối của quy trình (đã kết thúc), không thể chuyển tiếp thêm để đảm bảo tính toàn vẹn của dữ liệu và kho hàng.
+                  ðŸ”’ <strong>ÄÆ¡n hÃ ng Ä‘Ã£ Ä‘Ã³ng:</strong> Tráº¡ng thÃ¡i nÃ y lÃ  cháº·ng cuá»‘i cá»§a quy trÃ¬nh (Ä‘Ã£ káº¿t thÃºc), khÃ´ng thá»ƒ chuyá»ƒn tiáº¿p thÃªm Ä‘á»ƒ Ä‘áº£m báº£o tÃ­nh toÃ n váº¹n cá»§a dá»¯ liá»‡u vÃ  kho hÃ ng.
                 </div>
 
                 <div class="admin-form-actions" style="margin-top: 8px; padding-top: 14px; border-top: 1px solid #e2e8f0; display: flex; justify-content: flex-end; gap: 10px;">
                   <button type="button" class="admin-secondary-btn" data-reset="orders" style="padding: 9px 18px; font-weight: 600;">
-                    Đóng
+                    ÄÃ³ng
                   </button>
                   <button type="submit" id="orderSubmitBtn" class="admin-primary-btn" style="padding: 9px 20px; font-weight: 800; min-width: 160px; justify-content: center;">
-                    Xác nhận chuyển
+                    XÃ¡c nháº­n chuyá»ƒn
                   </button>
                 </div>
               </form>
@@ -938,22 +962,22 @@
         </section>
       </div>
 
-      <!-- MODULE 8: QUẢN LÝ NHẬP HÀNG -->
+      <!-- MODULE 8: QUáº¢N LÃ NHáº¬P HÃ€NG -->
       <div class="admin-module" data-module="stock" hidden>
         <section class="admin-panel admin-panel-wide">
           <div class="panel-heading">
             <div>
-              <p class="account-eyebrow">KHO & NHẬP HÀNG</p>
-              <h2>Quản lý nhập hàng</h2>
+              <p class="account-eyebrow">KHO & NHáº¬P HÃ€NG</p>
+              <h2>Quáº£n lÃ½ nháº­p hÃ ng</h2>
             </div>
             <div class="admin-module-actions">
               <input id="stockSearch" class="admin-search" type="search"
-                placeholder="Tìm phiếu nhập, nhà cung cấp..." />
+                placeholder="TÃ¬m phiáº¿u nháº­p, nhÃ  cung cáº¥p..." />
               <button type="button" class="admin-secondary-btn" id="receiptSortBtn" aria-pressed="false">
-                Sắp xếp: Chờ nhập kho trước
+                Sáº¯p xáº¿p: Chá» nháº­p kho trÆ°á»›c
               </button>
               <button type="button" class="admin-primary-btn" data-add="stock">
-                + Tạo phiếu nhập kho
+                + Táº¡o phiáº¿u nháº­p kho
               </button>
             </div>
           </div>
@@ -963,49 +987,49 @@
             </div>
             <aside class="admin-side-detail" id="receiptDetailPanel">
               <div class="admin-detail-placeholder">
-                <span style="font-size:36px; display:block; margin-bottom:12px;">📦</span>
-                <h4>Chi tiết phiếu nhập</h4>
-                <p>Nhấp vào một phiếu trong danh sách để xem thông tin chi tiết tại đây.</p>
+                <span style="font-size:36px; display:block; margin-bottom:12px;">ðŸ“¦</span>
+                <h4>Chi tiáº¿t phiáº¿u nháº­p</h4>
+                <p>Nháº¥p vÃ o má»™t phiáº¿u trong danh sÃ¡ch Ä‘á»ƒ xem thÃ´ng tin chi tiáº¿t táº¡i Ä‘Ã¢y.</p>
               </div>
             </aside>
           </div>
 
-          <!-- MODAL TẠO PHIẾU NHẬP KHO -->
+          <!-- MODAL Táº O PHIáº¾U NHáº¬P KHO -->
           <div class="admin-modal-backdrop" id="stockModal" hidden>
             <div class="admin-modal">
               <div class="admin-modal-header">
-                <h3>Phiếu nhập kho mới</h3>
+                <h3>Phiáº¿u nháº­p kho má»›i</h3>
                 <button type="button" class="admin-modal-close" data-close-modal="stockModal">&times;</button>
               </div>
               <form id="stockForm" class="admin-form">
                 <input type="hidden" name="id" />
-                <label>Nhà cung cấp
+                <label>NhÃ  cung cáº¥p
                   <select name="supplierId" id="stockSupplierSelect" required>
-                    <option value="">-- Chọn nhà cung cấp --</option>
+                    <option value="">-- Chá»n nhÃ  cung cáº¥p --</option>
                   </select>
                 </label>
 
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin: 8px 0 6px;">
-                  <strong style="font-size: 13px; color: #1f2937;">Danh sách mặt hàng nhập</strong>
-                  <button type="button" id="addReceiptItemBtn" class="admin-secondary-btn" style="padding: 8px 12px; font-size: 12px; min-width: auto;">+ Thêm loại sản phẩm</button>
+                  <strong style="font-size: 13px; color: #1f2937;">Danh sÃ¡ch máº·t hÃ ng nháº­p</strong>
+                  <button type="button" id="addReceiptItemBtn" class="admin-secondary-btn" style="padding: 8px 12px; font-size: 12px; min-width: auto;">+ ThÃªm loáº¡i sáº£n pháº©m</button>
                 </div>
 
                 <div id="receiptItemsContainer" style="display:flex; flex-direction:column; gap:12px; margin-bottom: 12px;"></div>
 
-                <label>Ngày nhập hàng<input name="date" type="date" /></label>
-                <label>Ghi chú nhập kho<textarea name="note" rows="2" style="
+                <label>NgÃ y nháº­p hÃ ng<input name="date" type="date" /></label>
+                <label>Ghi chÃº nháº­p kho<textarea name="note" rows="2" style="
                         width: 100%;
                         padding: 8px;
                         border: 1px solid #dce1da;
                         font-size: 12px;
-                      " placeholder="Nhập lô đá ruby / nhẫn vàng..."></textarea>
+                      " placeholder="Nháº­p lÃ´ Ä‘Ã¡ ruby / nháº«n vÃ ng..."></textarea>
                 </label>
                 <div class="admin-form-actions">
                   <button type="button" class="admin-secondary-btn" data-reset="stock">
-                    Hủy
+                    Há»§y
                   </button>
                   <button type="submit" class="admin-primary-btn">
-                    Tạo phiếu chờ nhập kho
+                    Táº¡o phiáº¿u chá» nháº­p kho
                   </button>
                 </div>
               </form>
@@ -1014,19 +1038,19 @@
         </section>
       </div>
 
-      <!-- MODULE 9: QUẢN LÝ NHÀ CUNG CẤP -->
+      <!-- MODULE 9: QUáº¢N LÃ NHÃ€ CUNG Cáº¤P -->
       <div class="admin-module" data-module="suppliers" hidden>
         <section class="admin-panel admin-panel-wide">
           <div class="panel-heading">
             <div>
-              <p class="account-eyebrow">ĐỐI TÁC CUNG ỨNG</p>
-              <h2>Quản lý nhà cung cấp</h2>
+              <p class="account-eyebrow">Äá»I TÃC CUNG á»¨NG</p>
+              <h2>Quáº£n lÃ½ nhÃ  cung cáº¥p</h2>
             </div>
             <div class="admin-module-actions">
               <input id="supplierSearch" class="admin-search" type="search"
-                placeholder="Tìm tên đối tác, email, sđt..." />
+                placeholder="TÃ¬m tÃªn Ä‘á»‘i tÃ¡c, email, sÄ‘t..." />
               <button type="button" class="admin-primary-btn" data-add="suppliers">
-                + Thêm nhà cung cấp
+                + ThÃªm nhÃ  cung cáº¥p
               </button>
             </div>
           </div>
@@ -1036,40 +1060,40 @@
             </div>
             <aside class="admin-side-detail" id="supplierDetailPanel">
               <div class="admin-detail-placeholder">
-                <span style="font-size:36px; display:block; margin-bottom:12px;">🏭</span>
-                <h4>Chi tiết nhà cung cấp</h4>
-                <p>Nhấp vào một dòng trong bảng bên cạnh để xem toàn bộ thông tin chi tiết nhà cung cấp.</p>
+                <span style="font-size:36px; display:block; margin-bottom:12px;">ðŸ­</span>
+                <h4>Chi tiáº¿t nhÃ  cung cáº¥p</h4>
+                <p>Nháº¥p vÃ o má»™t dÃ²ng trong báº£ng bÃªn cáº¡nh Ä‘á»ƒ xem toÃ n bá»™ thÃ´ng tin chi tiáº¿t nhÃ  cung cáº¥p.</p>
               </div>
             </aside>
           </div>
 
-          <!-- MODAL THÊM / CẬP NHẬT NHÀ CUNG CẤP -->
+          <!-- MODAL THÃŠM / Cáº¬P NHáº¬T NHÃ€ CUNG Cáº¤P -->
           <div class="admin-modal-backdrop" id="suppliersModal" hidden>
             <div class="admin-modal">
               <div class="admin-modal-header">
-                <h3 id="supplierFormTitle">Thông tin nhà cung cấp</h3>
+                <h3 id="supplierFormTitle">ThÃ´ng tin nhÃ  cung cáº¥p</h3>
                 <button type="button" class="admin-modal-close" data-close-modal="suppliersModal">&times;</button>
               </div>
               <form id="supplierForm" class="admin-form">
                 <input type="hidden" name="id" />
-                <label>Tên nhà cung cấp<input name="name" type="text" placeholder="Công ty Vàng Kim Phát"
+                <label>TÃªn nhÃ  cung cáº¥p<input name="name" type="text" placeholder="CÃ´ng ty VÃ ng Kim PhÃ¡t"
                     required /></label>
-                <label>Số điện thoại<input name="phone" type="tel" placeholder="0281000001" /></label>
-                <label>Email liên hệ<input name="email" type="email" placeholder="contact@kimphat.vn" /></label>
-                <label>Địa chỉ văn phòng / xưởng<input name="address" type="text"
-                    placeholder="Quận 5, TP.HCM" /></label>
-                <label>Trạng thái hợp tác
+                <label>Sá»‘ Ä‘iá»‡n thoáº¡i<input name="phone" type="tel" placeholder="0281000001" /></label>
+                <label>Email liÃªn há»‡<input name="email" type="email" placeholder="contact@kimphat.vn" /></label>
+                <label>Äá»‹a chá»‰ vÄƒn phÃ²ng / xÆ°á»Ÿng<input name="address" type="text"
+                    placeholder="Quáº­n 5, TP.HCM" /></label>
+                <label>Tráº¡ng thÃ¡i há»£p tÃ¡c
                   <select name="status">
-                    <option value="Hoạt động">Đang hợp tác</option>
-                    <option value="Ngừng hợp tác">Ngừng hợp tác</option>
+                    <option value="Hoáº¡t Ä‘á»™ng">Äang há»£p tÃ¡c</option>
+                    <option value="Ngá»«ng há»£p tÃ¡c">Ngá»«ng há»£p tÃ¡c</option>
                   </select>
                 </label>
                 <div class="admin-form-actions">
                   <button type="button" class="admin-secondary-btn" data-reset="suppliers">
-                    Hủy
+                    Há»§y
                   </button>
                   <button type="submit" class="admin-primary-btn">
-                    Lưu
+                    LÆ°u
                   </button>
                 </div>
               </form>
@@ -1078,13 +1102,13 @@
         </section>
       </div>
 
-      <!-- MODULE 10: THỐNG KÊ & BÁO CÁO -->
+      <!-- MODULE 10: THá»NG KÃŠ & BÃO CÃO -->
       <div class="admin-module" data-module="analytics" hidden>
         <section class="admin-panel admin-panel-wide">
           <div class="panel-heading">
             <div>
-              <p class="account-eyebrow">DỮ LIỆU KINH DOANH</p>
-              <h2>Báo cáo và thống kê</h2>
+              <p class="account-eyebrow">Dá»® LIá»†U KINH DOANH</p>
+              <h2>BÃ¡o cÃ¡o vÃ  thá»‘ng kÃª</h2>
             </div>
             <div class="admin-module-actions" style="display: flex; gap: 8px; align-items: center;">
               <button type="button" class="admin-primary-btn" id="exportAnalyticsExcelBtn" onclick="exportAnalyticsToExcel()" style="background: #107c41; border-color: #107c41; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(16, 124, 65, 0.25);">
@@ -1095,7 +1119,7 @@
                   <line x1="8" y1="17" x2="16" y2="17"></line>
                   <polyline points="10 9 9 9 8 9"></polyline>
                 </svg>
-                Xuất file Excel (.xlsx)
+                Xuáº¥t file Excel (.xlsx)
               </button>
               <button type="button" class="admin-secondary-btn" onclick="printReportsWindow()" style="display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #d5ded4; color: #224c30; padding: 8px 14px; border-radius: 6px; font-weight: 600; cursor: pointer;">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1103,23 +1127,23 @@
                   <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
                   <rect x="6" y="14" width="12" height="8"></rect>
                 </svg>
-                In báo cáo
+                In bÃ¡o cÃ¡o
               </button>
             </div>
           </div>
 
-          <!-- KHU BÁO CÁO CHÍNH: 2 BẢNG + 2 BIỂU ĐỒ (mỗi bảng một bộ lọc pill riêng) -->
+          <!-- KHU BÃO CÃO CHÃNH: 2 Báº¢NG + 2 BIá»‚U Äá»’ (má»—i báº£ng má»™t bá»™ lá»c pill riÃªng) -->
           <div class="report-duo-grid">
-            <!-- Bảng 1: Tổng thu / tổng chi / lợi nhuận theo quý -->
+            <!-- Báº£ng 1: Tá»•ng thu / tá»•ng chi / lá»£i nhuáº­n theo quÃ½ -->
             <div class="report-duo-card">
               <div class="report-duo-head">
-                <h3>Tổng thu / tổng chi / lợi nhuận</h3>
+                <h3>Tá»•ng thu / tá»•ng chi / lá»£i nhuáº­n</h3>
                 <span class="report-filter-label" id="sumFilterLabel"></span>
               </div>
               <div class="pill-filter" id="sumPillFilter">
-                <button type="button" class="pill-seg-btn active" data-qmode="month">Theo tháng</button>
-                <button type="button" class="pill-seg-btn" data-qmode="quarter">Theo quý</button>
-                <button type="button" class="pill-seg-btn" data-qmode="year">Theo năm</button>
+                <button type="button" class="pill-seg-btn active" data-qmode="month">Theo thÃ¡ng</button>
+                <button type="button" class="pill-seg-btn" data-qmode="quarter">Theo quÃ½</button>
+                <button type="button" class="pill-seg-btn" data-qmode="year">Theo nÄƒm</button>
               </div>
               <div class="analytics-filter-controls" style="margin: 10px 0 4px">
                 <div class="filter-group" id="sumGroupMonth">
@@ -1140,7 +1164,7 @@
                     <circle cx="11" cy="11" r="8"></circle>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                   </svg>
-                  Lọc dữ liệu
+                  Lá»c dá»¯ liá»‡u
                 </button>
               </div>
               <div class="admin-table-wrap">
@@ -1148,9 +1172,9 @@
               </div>
             </div>
 
-            <!-- Biểu đồ 1: cột nhóm thu / chi / lợi nhuận theo quý -->
+            <!-- Biá»ƒu Ä‘á»“ 1: cá»™t nhÃ³m thu / chi / lá»£i nhuáº­n theo quÃ½ -->
             <div class="chart-card">
-              <h3 style="font-size: 15px">Biểu đồ thu – chi – lợi nhuận theo quý</h3>
+              <h3 style="font-size: 15px" id="sumChartTitle">Biá»ƒu Ä‘á»“ thu â€“ chi â€“ lá»£i nhuáº­n theo quÃ½</h3>
               <div class="bar-chart-container" id="sumChartContainer">
                 <div class="y-axis" id="sumChartYAxis"></div>
                 <div class="bars-area-wrap">
@@ -1159,7 +1183,7 @@
                     <div class="grid-line"></div>
                     <div class="grid-line"></div>
                   </div>
-                  <div class="bars" id="sumChartBars" aria-label="Biểu đồ tổng thu tổng chi lợi nhuận theo quý"></div>
+                  <div class="bars" id="sumChartBars" aria-label="Biá»ƒu Ä‘á»“ tá»•ng thu tá»•ng chi lá»£i nhuáº­n theo quÃ½"></div>
                   <div class="x-axis" id="sumChartXAxis"></div>
                 </div>
               </div>
@@ -1167,16 +1191,16 @@
           </div>
 
           <div class="report-duo-grid">
-            <!-- Bảng 2: Tổng hóa đơn theo sản phẩm × quý -->
+            <!-- Báº£ng 2: Tá»•ng hÃ³a Ä‘Æ¡n theo sáº£n pháº©m Ã— quÃ½ -->
             <div class="report-duo-card">
               <div class="report-duo-head">
-                <h3>Tổng hóa đơn theo sản phẩm</h3>
+                <h3>Tá»•ng hÃ³a Ä‘Æ¡n theo sáº£n pháº©m</h3>
                 <span class="report-filter-label" id="prodFilterLabel"></span>
               </div>
               <div class="pill-filter" id="prodPillFilter">
-                <button type="button" class="pill-seg-btn active" data-qmode="month">Theo tháng</button>
-                <button type="button" class="pill-seg-btn" data-qmode="quarter">Theo quý</button>
-                <button type="button" class="pill-seg-btn" data-qmode="year">Theo năm</button>
+                <button type="button" class="pill-seg-btn active" data-qmode="month">Theo thÃ¡ng</button>
+                <button type="button" class="pill-seg-btn" data-qmode="quarter">Theo quÃ½</button>
+                <button type="button" class="pill-seg-btn" data-qmode="year">Theo nÄƒm</button>
               </div>
               <div class="analytics-filter-controls" style="margin: 10px 0 4px">
                 <div class="filter-group" id="prodGroupMonth">
@@ -1197,7 +1221,7 @@
                     <circle cx="11" cy="11" r="8"></circle>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                   </svg>
-                  Lọc dữ liệu
+                  Lá»c dá»¯ liá»‡u
                 </button>
               </div>
               <div class="admin-table-wrap">
@@ -1205,9 +1229,9 @@
               </div>
             </div>
 
-            <!-- Biểu đồ 2: cột theo quý (top sản phẩm) -->
+            <!-- Biá»ƒu Ä‘á»“ 2: cá»™t theo quÃ½ (top sáº£n pháº©m) -->
             <div class="chart-card">
-              <h3 style="font-size: 15px">Biểu đồ hóa đơn theo sản phẩm × quý</h3>
+              <h3 style="font-size: 15px" id="prodChartTitle">Biá»ƒu Ä‘á»“ hÃ³a Ä‘Æ¡n theo sáº£n pháº©m Ã— quÃ½</h3>
               <div class="bar-chart-container" id="prodChartContainer">
                 <div class="y-axis" id="prodChartYAxis"></div>
                 <div class="bars-area-wrap">
@@ -1216,49 +1240,49 @@
                     <div class="grid-line"></div>
                     <div class="grid-line"></div>
                   </div>
-                  <div class="bars" id="prodChartBars" aria-label="Biểu đồ hóa đơn theo sản phẩm theo quý"></div>
+                  <div class="bars" id="prodChartBars" aria-label="Biá»ƒu Ä‘á»“ hÃ³a Ä‘Æ¡n theo sáº£n pháº©m theo quÃ½"></div>
                   <div class="x-axis" id="prodChartXAxis"></div>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- BỘ LỌC DÙNG CHUNG CHO CÁC BẢNG CÒN LẠI (không dùng pill) -->
+          <!-- Bá»˜ Lá»ŒC DÃ™NG CHUNG CHO CÃC Báº¢NG CÃ’N Láº I (khÃ´ng dÃ¹ng pill) -->
           <div class="analytics-filter-container">
             <div class="analytics-filter-tabs" role="tablist">
               <button type="button" class="analytics-tab-btn active" data-period="month">
-                Theo tháng
+                Theo thÃ¡ng
               </button>
               <button type="button" class="analytics-tab-btn" data-period="quarter">
-                Theo quý
+                Theo quÃ½
               </button>
               <button type="button" class="analytics-tab-btn" data-period="year">
-                Theo năm
+                Theo nÄƒm
               </button>
             </div>
 
             <div class="analytics-filter-controls">
-              <!-- Mode Tháng -->
+              <!-- Mode ThÃ¡ng -->
               <div class="filter-group" id="filterGroupMonth">
-                <label for="analyticsMonthYearSelect">Chọn năm:</label>
+                <label for="analyticsMonthYearSelect">Chá»n nÄƒm:</label>
                 <select id="analyticsMonthYearSelect" class="admin-search" style="padding: 6px 12px; min-width: 110px"></select>
-                <label for="analyticsMonthSelect">Chọn tháng:</label>
+                <label for="analyticsMonthSelect">Chá»n thÃ¡ng:</label>
                 <select id="analyticsMonthSelect" class="admin-search" style="padding: 6px 12px; min-width: 110px"></select>
               </div>
 
-              <!-- Mode Quý -->
+              <!-- Mode QuÃ½ -->
               <div class="filter-group" id="filterGroupQuarter" style="display: none">
-                <label for="analyticsQuarterYearSelect">Chọn năm:</label>
+                <label for="analyticsQuarterYearSelect">Chá»n nÄƒm:</label>
                 <select id="analyticsQuarterYearSelect" class="admin-search" style="padding: 6px 12px; min-width: 110px"></select>
-                <label for="analyticsQuarterSelect">Chọn quý:</label>
+                <label for="analyticsQuarterSelect">Chá»n quÃ½:</label>
                 <select id="analyticsQuarterSelect" class="admin-search" style="padding: 6px 12px; min-width: 100px"></select>
-                <label for="analyticsQuarterMonthSelect">Chọn tháng trong quý:</label>
+                <label for="analyticsQuarterMonthSelect" id="analyticsQuarterMonthLabel">Chá»n thÃ¡ng trong quÃ½:</label>
                 <select id="analyticsQuarterMonthSelect" class="admin-search" style="padding: 6px 12px; min-width: 110px"></select>
               </div>
 
-              <!-- Mode Năm -->
+              <!-- Mode NÄƒm -->
               <div class="filter-group" id="filterGroupYear" style="display: none">
-                <label for="analyticsYearSelect">Chọn năm:</label>
+                <label for="analyticsYearSelect">Chá»n nÄƒm:</label>
                 <select id="analyticsYearSelect" class="admin-search" style="padding: 6px 12px; min-width: 110px"></select>
               </div>
 
@@ -1268,13 +1292,13 @@
                   <circle cx="11" cy="11" r="8"></circle>
                   <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
-                Lọc dữ liệu
+                Lá»c dá»¯ liá»‡u
               </button>
               <span id="analyticsFilterNotice" class="filter-notice"></span>
             </div>
           </div>
 
-          <!-- BẢNG SỐ LIỆU CHI TIẾT THEO THỜI GIAN -->
+          <!-- Báº¢NG Sá» LIá»†U CHI TIáº¾T THEO THá»œI GIAN -->
           <div style="margin-top: 28px">
             <div style="
                   display: flex;
@@ -1287,10 +1311,10 @@
                     font-size: 20px;
                     margin-bottom: 0;
                   " id="breakdownTableTitle">
-                Bảng số liệu chi tiết doanh thu & chi phí
+                Báº£ng sá»‘ liá»‡u chi tiáº¿t doanh thu & chi phÃ­
               </h3>
               <div style="display:flex; align-items:center; gap:10px;">
-                <span style="font-size: 12px; color: var(--admin-muted)">Kèm tỷ lệ hoàn tất & lợi nhuận</span>
+                <span style="font-size: 12px; color: var(--admin-muted)">KÃ¨m tá»· lá»‡ hoÃ n táº¥t & lá»£i nhuáº­n</span>
               </div>
             </div>
             <div class="admin-table-wrap">
@@ -1304,19 +1328,19 @@
                   font-size: 20px;
                   margin-bottom: 12px;
                 ">
-              Top sản phẩm bán chạy nhất
+              Top sáº£n pháº©m bÃ¡n cháº¡y nháº¥t
             </h3>
             <div class="admin-list" id="analyticsTopProducts"></div>
           </div>
 
-          <!-- BÁO CÁO NHÂN VIÊN × NĂM, KHÁCH HÀNG × QUÝ -->
+          <!-- BÃO CÃO NHÃ‚N VIÃŠN Ã— NÄ‚M, KHÃCH HÃ€NG Ã— QUÃ -->
           <div style="margin-top: 28px">
-            <h4 id="reportEmployeeTitle" style="font-family: var(--heading-font); font-size: 16px; margin: 0 0 8px;">Tổng hóa đơn theo nhân viên</h4>
+            <h4 id="reportEmployeeTitle" style="font-family: var(--heading-font); font-size: 16px; margin: 0 0 8px;">Tá»•ng hÃ³a Ä‘Æ¡n theo nhÃ¢n viÃªn</h4>
             <div class="admin-table-wrap">
               <div class="admin-list" id="reportEmployeeYears"></div>
             </div>
 
-            <h4 id="reportCustomerTitle" style="font-family: var(--heading-font); font-size: 16px; margin: 20px 0 8px;">Tổng hóa đơn theo khách hàng</h4>
+            <h4 id="reportCustomerTitle" style="font-family: var(--heading-font); font-size: 16px; margin: 20px 0 8px;">Tá»•ng hÃ³a Ä‘Æ¡n theo khÃ¡ch hÃ ng</h4>
             <div class="admin-table-wrap">
               <div class="admin-list" id="reportCustomerQuarters"></div>
             </div>
@@ -1330,7 +1354,7 @@
   <div class="admin-modal-backdrop" id="detailModal" hidden>
     <div class="admin-modal">
       <div class="admin-modal-header">
-        <h3 id="modalTitle">Chi tiết</h3>
+        <h3 id="modalTitle">Chi tiáº¿t</h3>
         <button type="button" class="admin-modal-close" id="modalCloseBtn">
           &times;
         </button>
@@ -1344,7 +1368,7 @@
 
   <script src="../shared/js/vendor/bootstrap.bundle.min.js"></script>
   <script src="../shared/js/vendor/xlsx.full.min.js"></script>
-  <script src="js/admin.js?v=20261202_5"></script>
+  <script src="js/admin.js?v=20261202_6"></script>
 </body>
 
 </html>
