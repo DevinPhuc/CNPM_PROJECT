@@ -753,20 +753,12 @@ h6 {
     box-sizing: border-box;
   }
 
-  #stockTable > .receipt-list-row.selected-row {
-    background: #f8fafc !important;
-    border-left: 4px solid #94a3b8 !important;
-    padding-left: 11px;
-  }
-
-  #stockTable > .receipt-list-row.selected-row.receipt-status-pending {
-    background: #fffbeb !important;
-    border-left-color: #f59e0b !important;
-  }
-
+  #stockTable > .receipt-list-row.selected-row,
+  #stockTable > .receipt-list-row.selected-row.receipt-status-pending,
   #stockTable > .receipt-list-row.selected-row.receipt-status-received {
-    background: #ecfdf5 !important;
-    border-left-color: #10b981 !important;
+    background: #fdf6ec !important;
+    border-left: 4px solid var(--admin-gold) !important;
+    padding-left: 11px;
   }
 
   .receipt-list-code { grid-area: code; }
@@ -778,14 +770,14 @@ h6 {
   .receipt-list-total { grid-area: total; justify-self: end; }
 }
 
-#stockTable > .receipt-list-row.selected-row.receipt-status-pending {
-  background: #fffbeb !important;
-  border-left-color: #f59e0b !important;
-}
-
+#stockTable > .receipt-list-row.selected-row,
+#stockTable > .receipt-list-row.selected-row.receipt-status-pending,
 #stockTable > .receipt-list-row.selected-row.receipt-status-received {
-  background: #ecfdf5 !important;
-  border-left-color: #10b981 !important;
+  background: #fdf6ec !important;
+  border-left: 4px solid var(--admin-gold) !important;
+  box-shadow:
+    0 8px 20px -4px rgba(185, 138, 62, 0.28),
+    0 2px 8px rgba(185, 138, 62, 0.16) !important;
 }
 
 .admin-side-detail {
@@ -1415,45 +1407,110 @@ h6 {
   background: #8b5cf6;
 }
 
-/* BỘ LỌC DOANH THU */
+/* BỘ LỌC DOANH THU (Đồng bộ khung & pill trượt ngang với Hình 1) */
 .analytics-filter-container {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  background: #fbfdfa;
+  gap: 10px;
+  background: #fbfcfa;
   border: 1px solid var(--admin-line);
-  padding: 14px 18px;
+  border-radius: 10px;
+  padding: 17px;
   margin-bottom: 20px;
 }
 
-.analytics-filter-tabs {
-  display: flex;
-  gap: 6px;
-  border-bottom: 1px solid #e5ebe4;
-  padding-bottom: 8px;
+.analytics-filter-tabs,
+.pill-filter {
+  position: relative;
+  display: inline-flex;
+  align-self: flex-start;
+  width: fit-content;
+  gap: 4px;
+  background: #eef3ee;
+  border: 1px solid #dbe5dc;
+  border-radius: 999px;
+  padding: 4px;
+  max-width: 100%;
+  flex-wrap: wrap;
 }
 
-.analytics-tab-btn {
+.pill-filter {
+  margin-top: 10px;
+}
+
+.pill-slider-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: 0;
+  border-radius: 999px;
+  background: var(--admin-green);
+  box-shadow: 0 2px 6px rgba(34, 76, 48, 0.25);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  will-change: transform, width;
+  transition:
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+}
+
+.has-pill-slider.pill-ready .pill-slider-thumb {
+  opacity: 1;
+}
+
+.analytics-tab-btn,
+.pill-seg-btn {
+  position: relative;
+  z-index: 1;
+  border: none;
   background: transparent;
-  border: 1px solid transparent;
-  padding: 6px 14px;
-  font-size: 13px;
-  font-weight: 500;
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--admin-muted);
   cursor: pointer;
-  border-radius: 4px;
-  transition: all 0.2s ease;
+  white-space: nowrap;
+  transition: color 0.24s ease, background-color 0.2s ease;
 }
 
-.analytics-tab-btn:hover {
+.analytics-tab-btn:not(.active):hover,
+.pill-seg-btn:not(.active):hover {
   color: var(--admin-green);
-  background: #f0f4f0;
+  background: rgba(34, 76, 48, 0.06);
 }
 
-.analytics-tab-btn.active {
+.analytics-tab-btn.active,
+.pill-seg-btn.active {
   background: var(--admin-green);
   color: #fff;
-  border-color: var(--admin-green);
+  box-shadow: 0 1px 3px rgba(34, 76, 48, 0.25);
+}
+
+.has-pill-slider.pill-ready .analytics-tab-btn.active,
+.has-pill-slider.pill-ready .pill-seg-btn.active {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+}
+
+@keyframes pillFilterGroupIn {
+  0% {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.filter-group.is-switching {
+  animation: pillFilterGroupIn 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .analytics-filter-controls {
@@ -1518,41 +1575,7 @@ h6 {
   font-style: italic;
 }
 
-/* BỘ LỌC PILL (SEGMENTED CONTROL) CHO 2 BẢNG BÁO CÁO CHÍNH */
-.pill-filter {
-  display: inline-flex;
-  gap: 4px;
-  background: #eef3ee;
-  border: 1px solid #dbe5dc;
-  border-radius: 999px;
-  padding: 4px;
-  margin-top: 10px;
-  max-width: 100%;
-  flex-wrap: wrap;
-}
-
-.pill-seg-btn {
-  border: none;
-  background: transparent;
-  border-radius: 999px;
-  padding: 6px 16px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--admin-muted);
-  cursor: pointer;
-  transition: all 0.2s ease;
-  white-space: nowrap;
-}
-
-.pill-seg-btn:hover {
-  color: var(--admin-green);
-}
-
-.pill-seg-btn.active {
-  background: var(--admin-green);
-  color: #fff;
-  box-shadow: 0 1px 3px rgba(34, 76, 48, 0.25);
-}
+/* BỘ LỌC PILL (SEGMENTED CONTROL) CHO 2 BẢNG BÁO CÁO CHÍNH - Đã đồng bộ cùng .analytics-filter-tabs ở trên */
 
 /* BIỂU ĐỒ CỘT NHÓM (thu / chi / lợi nhuận theo quý) */
 .grp-bars {
@@ -2821,7 +2844,11 @@ html[data-theme="dark"] .admin-row.clickable-row:hover {
 }
 
 html[data-theme="dark"] .admin-row.clickable-row.selected-row,
-html[data-theme="dark"] .admin-row.clickable-row.selected-row:hover {
+html[data-theme="dark"] .admin-row.clickable-row.selected-row:hover,
+html[data-theme="dark"] #stockTable > .receipt-list-row.selected-row,
+html[data-theme="dark"] #stockTable > .receipt-list-row.selected-row.receipt-status-pending,
+html[data-theme="dark"] #stockTable > .receipt-list-row.selected-row.receipt-status-received,
+html[data-theme="dark"] #stockTable > .receipt-list-row.selected-row:hover {
   background: var(--ignara-card-2) !important;
   color: var(--ignara-ink) !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
@@ -2834,11 +2861,54 @@ html[data-theme="dark"] .admin-row.clickable-row.selected-row:hover {
 }
 
 html[data-theme="dark"] .admin-row.clickable-row.selected-row strong,
-html[data-theme="dark"] .admin-row.clickable-row.selected-row span {
-  color: var(--ignara-ink);
+html[data-theme="dark"] .admin-row.clickable-row.selected-row span:not(.status-badge):not(.table-tag),
+html[data-theme="dark"] #stockTable > .receipt-list-row.selected-row .receipt-list-code,
+html[data-theme="dark"] #stockTable > .receipt-list-row.selected-row .receipt-list-supplier,
+html[data-theme="dark"] #stockTable > .receipt-list-row.selected-row .receipt-list-item-count,
+html[data-theme="dark"] #stockTable > .receipt-list-row.selected-row .receipt-list-total {
+  color: var(--ignara-ink) !important;
 }
 
-html[data-theme="dark"] .admin-row.clickable-row.selected-row small {
+/* Hình 1: Dòng chữ "Hoạt động" (.badge-success) của dòng được chọn hiện sáng màu xanh lá */
+.admin-row.selected-row .status-badge.badge-success,
+#stockTable > .receipt-list-row.selected-row .status-badge.badge-success {
+  background: #dcfce7 !important;
+  color: #15803d !important;
+  border: 1px solid #22c55e !important;
+  font-weight: 700 !important;
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.3) !important;
+}
+
+.admin-row.selected-row .status-badge.badge-success::before,
+#stockTable > .receipt-list-row.selected-row .status-badge.badge-success::before {
+  background: #16a34a !important;
+  box-shadow: 0 0 6px rgba(22, 163, 74, 0.65);
+}
+
+html[data-theme="dark"] .admin-row.selected-row .status-badge.badge-success,
+html[data-theme="dark"] .admin-row.clickable-row.selected-row .status-badge.badge-success,
+html[data-theme="dark"] #stockTable > .receipt-list-row.selected-row .status-badge.badge-success {
+  background: rgba(16, 185, 129, 0.2) !important;
+  color: #4ade80 !important;
+  border: 1px solid #34d399 !important;
+  font-weight: 700 !important;
+  text-shadow: 0 0 8px rgba(74, 222, 128, 0.45);
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.34) !important;
+}
+
+html[data-theme="dark"] .admin-row.selected-row .status-badge.badge-success::before,
+html[data-theme="dark"] .admin-row.clickable-row.selected-row .status-badge.badge-success::before,
+html[data-theme="dark"] #stockTable > .receipt-list-row.selected-row .status-badge.badge-success::before {
+  background: #4ade80 !important;
+  box-shadow: 0 0 7px #4ade80;
+}
+
+html[data-theme="dark"] #stockTable > .receipt-list-row.selected-row .receipt-list-quantity {
+  color: #10b981 !important;
+}
+
+html[data-theme="dark"] .admin-row.clickable-row.selected-row small,
+html[data-theme="dark"] #stockTable > .receipt-list-row.selected-row .receipt-list-date {
   color: var(--ignara-muted) !important;
 }
 
@@ -2886,21 +2956,41 @@ html[data-theme="dark"] .inv-summary-section .inv-vat-note {
   color: #ffffff !important;
 }
 
-/* Hình 8 & toàn bộ các khung/danh sách có nền trắng: chữ tiêu đề/nội dung màu đen rõ nét trên nền trắng */
-.chart-card,
-html[data-theme="dark"] .chart-card {
-  background: #ffffff !important;
-  border-color: #dce2da !important;
-  color: #111827 !important;
+/* Trang Thống kê & Báo cáo (Dark Mode): đồng bộ nền tối giống Hình 5 cho tất cả khung bảng, biểu đồ và bộ lọc */
+.chart-card {
+  background: #ffffff;
+  border-color: #dce2da;
+  color: #111827;
 }
 
-.chart-card h3,
-.chart-card h4,
+.analytics-filter-container {
+  background: #ffffff;
+  border-color: #dce2da;
+  color: #111827;
+}
+
+html[data-theme="dark"] [data-module="analytics"] h3,
+html[data-theme="dark"] [data-module="analytics"] h4,
+html[data-theme="dark"] #reportEmployeeTitle,
+html[data-theme="dark"] #reportCustomerTitle {
+  color: var(--ignara-ink) !important;
+}
+
+html[data-theme="dark"] .chart-card {
+  background: #25272b !important;
+  border-color: var(--ignara-line-2) !important;
+  border-radius: 10px;
+  color: var(--ignara-ink) !important;
+  box-shadow: inset 0 1px 0 var(--ignara-top-light), var(--ignara-shadow);
+}
+
 html[data-theme="dark"] .chart-card h3,
 html[data-theme="dark"] .chart-card h4,
 html[data-theme="dark"] #analyticsBarChartTitle,
+html[data-theme="dark"] #sumChartTitle,
+html[data-theme="dark"] #prodChartTitle,
 html[data-theme="dark"] #donutCenterValue {
-  color: #111827 !important;
+  color: var(--ignara-ink) !important;
 }
 
 html[data-theme="dark"] .chart-card .chart-caption,
@@ -2908,38 +2998,101 @@ html[data-theme="dark"] .chart-card #donutOrderCount,
 html[data-theme="dark"] .chart-card .donut-center-info small,
 html[data-theme="dark"] .chart-card .y-axis,
 html[data-theme="dark"] .chart-card .x-axis-item:not(.has-revenue) {
-  color: #4b5563 !important;
+  color: var(--ignara-muted) !important;
 }
 
 html[data-theme="dark"] .chart-card .x-axis-item.has-revenue {
-  color: #111827 !important;
-  font-weight: 800;
+  color: var(--ignara-ink) !important;
+  font-weight: 700;
 }
 
-/* Mọi khung/danh sách có nền trắng/sáng (.analytics-filter-container, .breakdown-row-total, .bar-value-tag, v.v.): chữ đen trên nền trắng */
-.analytics-filter-container,
+html[data-theme="dark"] .chart-card .grid-line {
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html[data-theme="dark"] .chart-card .grid-line:last-child,
+html[data-theme="dark"] .chart-card .x-axis {
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+html[data-theme="dark"] .chart-card .bar-col.is-zero .bar-fill {
+  background: rgba(255, 255, 255, 0.14) !important;
+}
+
 html[data-theme="dark"] .analytics-filter-container {
-  background: #ffffff !important;
-  border-color: #dce2da !important;
-  color: #111827 !important;
+  background: #25272b !important;
+  border-color: var(--ignara-line-2) !important;
+  border-radius: 10px;
+  color: var(--ignara-ink) !important;
+  box-shadow: inset 0 1px 0 var(--ignara-top-light), var(--ignara-shadow);
+}
+
+html[data-theme="dark"] .analytics-filter-container .analytics-filter-tabs,
+html[data-theme="dark"] .pill-filter {
+  background: #1c1e22 !important;
+  border: 1px solid var(--ignara-line-2) !important;
+}
+
+html[data-theme="dark"] .pill-slider-thumb {
+  background: var(--ignara-pill-grad) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 4px 12px -2px var(--ignara-accent-glow) !important;
 }
 
 html[data-theme="dark"] .analytics-filter-container label,
 html[data-theme="dark"] .analytics-filter-container .analytics-tab-btn:not(.active),
 html[data-theme="dark"] .analytics-filter-container .filter-notice {
-  color: #1f2937 !important;
+  color: var(--ignara-muted) !important;
 }
 
-html[data-theme="dark"] .breakdown-row-total,
-html[data-theme="dark"] .breakdown-row-total strong,
-html[data-theme="dark"] .breakdown-row-total span {
-  color: #111827 !important;
+html[data-theme="dark"] .analytics-filter-container .analytics-tab-btn:not(.active):hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: var(--ignara-ink) !important;
+}
+
+html[data-theme="dark"] .analytics-filter-container .analytics-tab-btn.active {
+  background: var(--ignara-pill-grad) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px -2px var(--ignara-accent-glow) !important;
+}
+
+html[data-theme="dark"] .has-pill-slider.pill-ready .analytics-tab-btn.active,
+html[data-theme="dark"] .has-pill-slider.pill-ready .pill-seg-btn.active {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
 }
 
 html[data-theme="dark"] .bar-value-tag {
-  background: #ffffff !important;
-  color: #111827 !important;
-  border-color: #cbd5e1 !important;
+  background: var(--ignara-card-3) !important;
+  color: var(--ignara-ink) !important;
+  border-color: var(--ignara-line-2) !important;
+}
+
+/* Animation biểu đồ: cột mọc mượt từ dưới lên khi tải hoặc thay đổi bộ lọc / dòng chọn */
+@keyframes ignaraChartBarRise {
+  0% {
+    height: 0%;
+    opacity: 0.3;
+  }
+  100% {
+    height: var(--bar-h, 0%);
+    opacity: 1;
+  }
+}
+
+.bars .bar-col.has-revenue .bar-fill,
+.bars .grp-bar {
+  transform-origin: bottom center;
+  animation: ignaraChartBarRise 0.68s cubic-bezier(0.22, 1, 0.36, 1) var(--bar-delay, 0ms) backwards;
+  will-change: height, opacity;
+}
+
+.bars .bar-value-tag {
+  animation: ignaraTipIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--bar-delay, 0ms) + 260ms) backwards;
 }
 
 /* Các thẻ/khung nền sáng trong Khuyến mãi, Tài khoản, Đơn hàng: đảm bảo chữ đậm/đen trên nền sáng */
@@ -3163,71 +3316,141 @@ html[data-theme="dark"] .admin-modal-close:hover {
 }
 
 /* ==========================================================================
-   FIX DARK MODE: 2 bảng báo cáo (.report-duo-card) + dòng TỔNG CỘNG
+   DARK MODE: 2 bảng báo cáo (.report-duo-card) + thanh cuộn bảng + dòng TỔNG CỘNG (giống Hình 5)
    ========================================================================== */
 
-/* Khung bảng: nền trắng, chữ đen (đồng bộ .chart-card bên cạnh) */
 html[data-theme="dark"] .report-duo-card {
-  background: #ffffff !important;
-  border-color: #dce2da !important;
-  color: #111827 !important;
+  background: #25272b !important;
+  border-color: var(--ignara-line-2) !important;
+  border-radius: 10px;
+  color: var(--ignara-ink) !important;
+  box-shadow: inset 0 1px 0 var(--ignara-top-light), var(--ignara-shadow);
 }
 
 html[data-theme="dark"] .report-duo-card .report-duo-head h3 {
-  color: #111827 !important;
+  color: var(--ignara-ink) !important;
 }
 
 html[data-theme="dark"] .report-duo-card .report-filter-label {
-  color: #4b5563 !important;
+  color: var(--ignara-muted) !important;
+}
+
+html[data-theme="dark"] .report-duo-card .pill-filter {
+  background: #1c1e22 !important;
+  border-color: var(--ignara-line-2) !important;
+}
+
+html[data-theme="dark"] .report-duo-card .pill-seg-btn:not(.active) {
+  color: var(--ignara-muted) !important;
+}
+
+html[data-theme="dark"] .report-duo-card .pill-seg-btn:not(.active):hover {
+  color: var(--ignara-ink) !important;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+html[data-theme="dark"] .report-duo-card .pill-filter:not(.pill-ready) .pill-seg-btn.active {
+  background: var(--ignara-pill-grad) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px -2px var(--ignara-accent-glow) !important;
+}
+
+html[data-theme="dark"] .report-duo-card .pill-filter.pill-ready .pill-seg-btn.active {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
 }
 
 html[data-theme="dark"] .report-duo-card .admin-table-wrap,
 html[data-theme="dark"] .report-duo-card .admin-list {
-  background: #ffffff !important;
-  border-color: #dce2da !important;
+  background: transparent !important;
+  border-color: var(--ignara-line-2) !important;
+}
+
+html[data-theme="dark"] .admin-table-wrap,
+html[data-theme="dark"] .admin-list {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) rgba(255, 255, 255, 0.04);
+}
+
+html[data-theme="dark"] .admin-table-wrap::-webkit-scrollbar,
+html[data-theme="dark"] .admin-list::-webkit-scrollbar {
+  height: 7px;
+  width: 7px;
+}
+
+html[data-theme="dark"] .admin-table-wrap::-webkit-scrollbar-track,
+html[data-theme="dark"] .admin-list::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 999px;
+}
+
+html[data-theme="dark"] .admin-table-wrap::-webkit-scrollbar-thumb,
+html[data-theme="dark"] .admin-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
+
+html[data-theme="dark"] .admin-table-wrap::-webkit-scrollbar-thumb:hover,
+html[data-theme="dark"] .admin-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.36);
 }
 
 html[data-theme="dark"] .report-duo-card .admin-empty {
-  background: #ffffff !important;
-  color: #4b5563 !important;
-  border-color: #dce2da !important;
+  background: var(--ignara-card-2) !important;
+  color: var(--ignara-muted) !important;
+  border-color: var(--ignara-line-2) !important;
 }
 
-/* Dòng dữ liệu */
+/* Dòng dữ liệu trên nền tối (giống Hình 5) */
 html[data-theme="dark"] .report-duo-card .admin-row:not(.header-row):not(.admin-row-header) {
-  background: #ffffff !important;
-  color: #111827 !important;
-  border-bottom-color: #edf0eb !important;
+  background: transparent !important;
+  color: var(--ignara-ink-2) !important;
+  border-bottom-color: var(--ignara-line) !important;
 }
 
 html[data-theme="dark"] .report-duo-card .admin-row:not(.header-row):not(.admin-row-header):hover {
-  background: #f4f6f3 !important;
-  color: #111827 !important;
+  background: var(--ignara-card-2) !important;
+  color: var(--ignara-ink) !important;
+}
+
+html[data-theme="dark"] .report-duo-card .admin-row.clickable-row.selected-row,
+html[data-theme="dark"] .report-duo-card .admin-row.clickable-row.selected-row:hover {
+  background: var(--ignara-card-2) !important;
+  color: var(--ignara-ink) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-left: 4px solid #e0b36a !important;
+  border-radius: 10px !important;
+  box-shadow:
+    0 8px 22px -4px rgba(224, 179, 106, 0.36),
+    0 2px 10px rgba(185, 138, 62, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
 }
 
 html[data-theme="dark"] .report-duo-card .admin-row:not(.header-row):not(.admin-row-header) strong {
-  color: #111827 !important;
+  color: var(--ignara-ink) !important;
 }
 
 /* Dòng tiêu đề cột */
 html[data-theme="dark"] .report-duo-card .admin-row.header-row {
-  background: #f4f6f3 !important;
-  color: #4b5563 !important;
-  border-bottom-color: #dce2da !important;
+  background: var(--ignara-card-2) !important;
+  color: var(--ignara-muted) !important;
+  border-bottom-color: var(--ignara-line-2) !important;
 }
 
 html[data-theme="dark"] .report-duo-card .admin-row.header-row strong {
-  color: #4b5563 !important;
+  color: var(--ignara-muted) !important;
 }
 
 /* Dòng "Tổng cộng" trong bảng báo cáo */
 html[data-theme="dark"] .report-duo-card .admin-row.admin-row-header:not(.header-row) {
-  background: #eaf3ec !important;
-  border-top: 2px solid #345b4a !important;
+  background: var(--ignara-card-2) !important;
+  border-top: 2px solid #e0b36a !important;
+  color: var(--ignara-ink) !important;
 }
 
 html[data-theme="dark"] .report-duo-card .admin-row.admin-row-header:not(.header-row) strong {
-  color: #1b4d2e !important;
+  color: var(--ignara-ink) !important;
 }
 
 /* Dòng "TỔNG CỘNG" của "Bảng số liệu chi tiết doanh thu & chi phí" (nằm trên panel tối) */
@@ -3249,4 +3472,199 @@ html[data-theme="dark"] .admin-row.breakdown-row-total strong {
 
 .admin-topbar > div:first-child {
   min-width: 0;
+}
+
+/* ==========================================================================
+   THANH PHÂN TRANG DANH SÁCH (Tối đa 10 dòng/trang - chuẩn mẫu Hình 3)
+   ========================================================================== */
+.admin-table-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-module:not([data-module="analytics"]) .admin-table-wrap {
+  border-radius: 10px;
+}
+
+.admin-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 14px 4px 2px;
+  font-size: 13px;
+  color: #6b7280;
+  user-select: none;
+}
+
+.admin-pagination-info {
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b7280;
+  white-space: nowrap;
+}
+
+.admin-pagination-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.admin-page-size-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b7280;
+  white-space: nowrap;
+}
+
+.admin-pagination-bar .admin-page-size-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 36px;
+  min-width: 72px;
+  padding: 0 32px 0 13px;
+  border-radius: 10px;
+  border: 1px solid #dce4dd;
+  background-color: #ffffff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%231f2937' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 13px 13px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #111827;
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.admin-pagination-bar .admin-page-size-select:hover {
+  border-color: #b7c7b9;
+}
+
+.admin-page-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid #e2e8e3;
+  background: #ffffff;
+  color: #1f2937;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.16s ease,
+    box-shadow 0.2s ease;
+}
+
+.admin-page-btn.is-nav {
+  font-size: 16px;
+  font-weight: 600;
+  padding: 0;
+  width: 36px;
+}
+
+.admin-page-btn:not(:disabled):not(.is-active):hover {
+  background: #f3f7f4;
+  border-color: #c5d4c7;
+  color: var(--admin-green);
+}
+
+.admin-page-btn:not(:disabled):active {
+  transform: scale(0.95);
+}
+
+.admin-page-btn.is-active {
+  background: var(--admin-green);
+  border-color: var(--admin-green);
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(34, 76, 48, 0.22);
+}
+
+.admin-page-btn:disabled {
+  background: #fafbfa;
+  border-color: #edf1ed;
+  color: #cbd5cf;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.admin-page-ellipsis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 36px;
+  color: #9ca3af;
+  font-weight: 600;
+}
+
+/* Dark Mode cho Thanh phân trang (Hình 2 + Hình 3) */
+html[data-theme="dark"] .admin-pagination-bar,
+html[data-theme="dark"] .admin-pagination-info,
+html[data-theme="dark"] .admin-page-size-label {
+  color: var(--ignara-muted) !important;
+}
+
+html[data-theme="dark"] .admin-pagination-bar .admin-page-size-select {
+  background-color: var(--ignara-card-2) !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23e5e7eb' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 10px center !important;
+  background-size: 13px 13px !important;
+  border-color: var(--ignara-line-2) !important;
+  color: var(--ignara-ink) !important;
+}
+
+html[data-theme="dark"] .admin-page-btn {
+  background: var(--ignara-card-2);
+  border-color: var(--ignara-line-2);
+  color: var(--ignara-ink);
+}
+
+html[data-theme="dark"] .admin-page-btn:not(:disabled):not(.is-active):hover {
+  background: var(--ignara-card-3);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .admin-page-btn.is-active {
+  background: var(--ignara-pill-grad) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 4px 12px -2px var(--ignara-accent-glow) !important;
+}
+
+html[data-theme="dark"] .admin-page-btn:disabled {
+  background: rgba(255, 255, 255, 0.02);
+  border-color: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.24);
+}
+
+html[data-theme="dark"] .admin-page-ellipsis {
+  color: var(--ignara-muted);
 }
