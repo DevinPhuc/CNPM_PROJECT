@@ -3066,6 +3066,7 @@
   }
 
   function initQuarterSelects() {
+    const qNow = Math.floor(new Date().getMonth() / 3) + 1;
     [
       ["analyticsQuarterSelect", "analyticsQuarterMonthSelect", "analyticsQuarterMonthLabel"],
     ].forEach(([qId, mId, labelId]) => {
@@ -3194,6 +3195,7 @@
 
     if (titleEl) {
       if (period === "day") titleEl.textContent = "Bảng số liệu chi tiết doanh thu & chi phí theo từng ngày";
+      else if (period === "quarterAll") titleEl.textContent = "Bảng số liệu chi tiết doanh thu & chi phí theo 4 quý";
       else if (period === "quarter") titleEl.textContent = "Bảng số liệu chi tiết doanh thu & chi phí theo 3 tháng trong quý";
       else if (period === "year") titleEl.textContent = "Bảng số liệu chi tiết doanh thu & chi phí theo 12 tháng";
       else if (period === "quarter") titleEl.textContent = "Bảng số liệu chi tiết doanh thu & chi phí theo quý";
@@ -3207,9 +3209,9 @@
 
     // Theo năm (12 tháng) / theo quý: số dòng cố định -> hiện đủ, không giấu tháng/quý trống.
     // Còn lại (theo ngày) mới lọc bớt ngày không phát sinh.
-    const fixedRows = period === "year" || period === "quarter";
+    const fixedRows = period === "year" || period === "quarter" || period === "quarterAll";
     const activeRows = breakdown.filter(r => r.orderCount > 0 || r.revenue > 0 || r.cost > 0);
-    const displayRows = period === "quarter"
+    const displayRows = fixedRows
       ? breakdown
       : (activeRows.length > 0 ? activeRows : breakdown.slice(0, 10));
 
@@ -3271,6 +3273,7 @@
 
     if (barTitle) {
       if (period === "day") barTitle.textContent = "Biểu đồ doanh thu theo từng ngày";
+      else if (period === "quarterAll") barTitle.textContent = "Biểu đồ doanh thu 4 quý trong năm";
       else if (period === "quarter") barTitle.textContent = "Biểu đồ doanh thu 3 tháng trong quý";
       else if (period === "year") barTitle.textContent = "Biểu đồ doanh thu 12 tháng trong năm";
       else if (period === "quarter") barTitle.textContent = "Biểu đồ doanh thu theo quý";
@@ -3279,6 +3282,7 @@
 
     if (captionEl) {
       if (period === "day") captionEl.textContent = "Trục dọc: Doanh thu (VNĐ) • Trục ngang: Từng ngày";
+      else if (period === "quarterAll") captionEl.textContent = "Trục dọc: Doanh thu (VNĐ) • Trục ngang: 4 quý";
       else if (period === "quarter") captionEl.textContent = "Trục dọc: Doanh thu (VNĐ) • Trục ngang: 3 tháng trong quý";
       else if (period === "year") captionEl.textContent = "Trục dọc: Doanh thu (VNĐ) • Trục ngang: 12 tháng";
       else if (period === "quarter") captionEl.textContent = "Trục dọc: Doanh thu (VNĐ) • Trục ngang: Quý / tháng trong quý";
@@ -3417,6 +3421,30 @@
 
   let analyticsReqSeq = 0;
 
+  // Nhãn "Kỳ lọc" của bộ lọc chung, phản ánh đúng kiểu đang chọn (kể cả khi chưa bấm Lọc dữ liệu)
+  function sharedFilterLabel() {
+    const val = (id) => document.getElementById(id)?.value || "";
+    if (currentAnalyticsPeriod === "quarter") {
+      const year = val("analyticsQuarterYearSelect");
+      const quarter = val("analyticsQuarterSelect") || "all";
+      if (quarter === "all") return `Tất cả các quý năm ${year}`;
+      const month = val("analyticsQuarterMonthSelect") || "all";
+      return month === "all" ? `Quý ${quarter} năm ${year}` : `Tháng ${Number(month)} năm ${year}`;
+    }
+    if (currentAnalyticsPeriod === "year") {
+      return `Năm ${val("analyticsYearSelect")}`;
+    }
+    const year = val("analyticsMonthYearSelect");
+    const month = val("analyticsMonthSelect") || "all";
+    if (month === "all") return `Tất cả tháng năm ${year}`;
+    return `Tháng ${Number(month)} năm ${year}`;
+  }
+
+  function renderSharedFilterNotice() {
+    const el = document.getElementById("analyticsFilterNotice");
+    if (el) el.textContent = `Kỳ lọc: ${sharedFilterLabel()}`;
+  }
+
   async function loadAnalytics(filterParams = {}) {
     const reqSeq = ++analyticsReqSeq;
     try {
@@ -3435,24 +3463,31 @@
         const yy = document.getElementById("analyticsQuarterYearSelect")?.value || String(new Date().getFullYear());
         const qSel = document.getElementById("analyticsQuarterSelect");
         const mSel = document.getElementById("analyticsQuarterMonthSelect");
-        const qq = Math.min(Math.max(1, Number(qSel?.value) || 1), 4);
-        if (mSel && mSel.dataset.quarter !== String(qq)) {
-          buildQuarterMonthOptions(mSel, qq, true, false);
-        }
-        let mm = mSel?.value || "all";
-        if (mm !== "all") {
-          const mNum = Number(mm);
-          if (!mNum || Math.floor((mNum - 1) / 3) + 1 !== qq) {
-            buildQuarterMonthOptions(mSel, qq, true, false);
-            mm = mSel?.value || "all";
-          }
-        }
-        if (mm === "all") {
-          q = `?period=quarter&year=${encodeURIComponent(yy)}&quarter=${encodeURIComponent(qq)}`;
-          renderPeriod = "quarter";
+        const qVal = qSel?.value || "all";
+        if (qVal === "all") {
+          // Quý = "Tất cả" -> 4 quý của năm
+          q = `?period=quarter&year=${encodeURIComponent(yy)}&quarter=all`;
+          renderPeriod = "quarterAll";
         } else {
-          q = `?period=month&month=${encodeURIComponent(`${yy}-${String(mm).padStart(2, "0")}`)}`;
-          renderPeriod = "month";
+          const qq = Math.min(Math.max(1, Number(qVal) || 1), 4);
+          if (mSel && mSel.dataset.quarter !== String(qq)) {
+            buildQuarterMonthOptions(mSel, qq, true, false);
+          }
+          let mm = mSel?.value || "all";
+          if (mm !== "all") {
+            const mNum = Number(mm);
+            if (!mNum || Math.floor((mNum - 1) / 3) + 1 !== qq) {
+              buildQuarterMonthOptions(mSel, qq, true, false);
+              mm = mSel?.value || "all";
+            }
+          }
+          if (mm === "all") {
+            q = `?period=quarter&year=${encodeURIComponent(yy)}&quarter=${encodeURIComponent(qq)}`;
+            renderPeriod = "quarter";
+          } else {
+            q = `?period=month&month=${encodeURIComponent(`${yy}-${String(mm).padStart(2, "0")}`)}`;
+            renderPeriod = "month";
+          }
         }
       } else {
         const yy = document.getElementById("analyticsMonthYearSelect")?.value || String(new Date().getFullYear());
@@ -3527,9 +3562,7 @@
         elOrderRate.textContent = `Tổng đơn: ${sum.totalOrders || 0} (Đạt ${sum.successRate || 0}%)`;
       }
 
-      if (noticeEl) {
-        noticeEl.textContent = data.filterDescription ? `Kỳ lọc: ${data.filterDescription}` : "";
-      }
+      renderSharedFilterNotice();
 
       // Render biểu đồ cột doanh thu
       renderRevenueBarChart(data.breakdown || data.revenueByPeriod || {}, renderPeriod, sum.totalRevenue);
@@ -4244,7 +4277,7 @@
     document.getElementById(`${key}YearSelect`)?.addEventListener("change", () => loadReports());
   });
 
-  // Bộ lọc chung (analytics): đổi Quý cập nhật ngay 3 tháng của quý đó + tự động lọc dữ liệu ngay lập tức
+  // Bộ lọc chung (analytics): đổi lựa chọn là tự động lọc dữ liệu ngay
   const sharedQuarterSel = document.getElementById("analyticsQuarterSelect");
   const sharedQuarterMonthSel = document.getElementById("analyticsQuarterMonthSelect");
   if (sharedQuarterSel && sharedQuarterMonthSel) {
@@ -4891,15 +4924,6 @@
       loadReports();
     });
   });
-
-  // Lắng nghe nút "Lọc dữ liệu" (bộ lọc chung -> cả bảng số liệu chi tiết, top sản phẩm và 2 bảng báo cáo còn lại)
-  const analyticsApplyBtn = document.getElementById("analyticsApplyBtn");
-  if (analyticsApplyBtn) {
-    analyticsApplyBtn.addEventListener("click", () => {
-      loadAnalytics({ period: currentAnalyticsPeriod });
-      loadReports();
-    });
-  }
 
   // 9. Supplier Form
   const supplierForm = document.getElementById("supplierForm");
