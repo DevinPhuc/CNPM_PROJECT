@@ -560,6 +560,10 @@ h6 {
   transition: background-color 0.15s ease;
 }
 
+#invoicesTable .admin-row {
+  min-width: 440px;
+}
+
 .admin-row:not(.header-row):hover {
   background-color: #fcfdfa;
 }

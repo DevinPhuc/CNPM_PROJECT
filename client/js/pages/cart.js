@@ -1,5 +1,5 @@
 (async () => {
-  const { api, $, money, esc, toast, variantLabel, setCartCount, openAuth, onLogin, navigate, ready } = Jewels;
+  const { api, $, money, esc, toast, variantLabel, setCartCount, openAuth, onLogin, navigate, ready, getLastShopUrl, continueShopping: goBackToShop } = Jewels;
   const root = $("#cartRoot");
   if (!root) return;
 
@@ -33,27 +33,17 @@
   }
 
   function continueShopping(e) {
+    if (typeof goBackToShop === "function") {
+      goBackToShop(e);
+      return;
+    }
     if (e) {
       e.preventDefault();
       e.stopPropagation();
     }
-    const lastUrl = sessionStorage.getItem("jewels_last_shop_url");
-    if (document.referrer) {
-      try {
-        const refUrl = new URL(document.referrer);
-        if (refUrl.origin === location.origin && !refUrl.pathname.includes("cart") && !refUrl.pathname.includes("checkout") && !refUrl.pathname.includes("login")) {
-          window.history.back();
-          return;
-        }
-      } catch { }
-    }
-    if (lastUrl && !lastUrl.includes("cart") && !lastUrl.includes("checkout") && !lastUrl.includes("login")) {
-      if (navigate) navigate(lastUrl);
-      else location.href = lastUrl;
-      return;
-    }
-    if (navigate) navigate("shop.html");
-    else location.href = "shop.html";
+    const targetUrl = typeof getLastShopUrl === "function" ? getLastShopUrl() : "shop.html";
+    if (navigate) navigate(targetUrl);
+    else location.href = targetUrl;
   }
 
   function computeCartMetrics(cart) {
@@ -165,8 +155,9 @@
   }
 
   function render(cart) {
+    const lastShopHref = typeof getLastShopUrl === "function" ? getLastShopUrl() : "shop.html";
     if (!cart.items.length) {
-      root.innerHTML = `<div class="empty"><h3>Giỏ hàng đang trống</h3><p>Hãy chọn cho mình món trang sức ưng ý.</p><a class="btn btn-continue-shopping" href="javascript:void(0)">Tiếp tục mua sắm</a></div>`;
+      root.innerHTML = `<div class="empty"><h3>Giỏ hàng đang trống</h3><p>Hãy chọn cho mình món trang sức ưng ý.</p><a class="btn btn-continue-shopping" href="${esc(lastShopHref)}">Tiếp tục mua sắm</a></div>`;
       return;
     }
     const { count, subtotal, shipping, total, blocked, remain, directSaved } = computeCartMetrics(cart);
@@ -202,7 +193,7 @@
               </div>
             </article>`;
           }).join("")}
-          <a class="link-btn btn-continue-shopping" href="javascript:void(0)" style="display:inline-block;margin-top:14px">← Tiếp tục mua sắm</a>
+          <a class="link-btn btn-continue-shopping" href="${esc(lastShopHref)}" style="display:inline-block;margin-top:14px">← Tiếp tục mua sắm</a>
         </section>
         <aside class="panel">
           <h3>Tóm tắt đơn hàng</h3>
@@ -358,6 +349,11 @@
   root.addEventListener("click", async (e) => {
     const contBtn = e.target.closest(".btn-continue-shopping");
     if (contBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (pendingTimers.size > 0 || inFlightPromises.size > 0) {
+        await flushPendingSyncs();
+      }
       continueShopping(e);
       return;
     }

@@ -224,6 +224,105 @@
 
   // ---------- CHUYỂN TRANG MƯỢT MÀ (SPA ROUTER) KHÔNG RESET TOÀN BỘ TRANG ----------
   let currentNavId = 0;
+  let isRestoringShopScroll = false;
+  const LAST_SHOP_URL_KEY = "jewels_last_shop_url";
+  const LAST_SHOP_SCROLL_KEY = "jewels_last_shop_scroll";
+  const RESTORE_SHOP_SCROLL_KEY = "jewels_restore_shop_scroll";
+
+  function isShopUrl(urlStr) {
+    try {
+      const parsed = new URL(urlStr, window.location.href);
+      return (
+        parsed.origin === window.location.origin &&
+        /\/shop\.html$/i.test(parsed.pathname)
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function saveShopUrl(customUrl = null) {
+    const targetUrl = customUrl || window.location.href;
+    if (!isShopUrl(targetUrl)) return;
+    try {
+      sessionStorage.setItem(LAST_SHOP_URL_KEY, targetUrl);
+    } catch {}
+  }
+
+  function saveShopState(customUrl = null, customScrollY = null) {
+    const targetUrl = customUrl || window.location.href;
+    if (!isShopUrl(targetUrl)) return;
+    try {
+      sessionStorage.setItem(LAST_SHOP_URL_KEY, targetUrl);
+      if (isRestoringShopScroll && customScrollY === null) return;
+      const scrollVal =
+        customScrollY !== null && Number.isFinite(Number(customScrollY))
+          ? Math.max(0, Math.round(Number(customScrollY)))
+          : Math.max(0, Math.round(window.scrollY || 0));
+      sessionStorage.setItem(LAST_SHOP_SCROLL_KEY, String(scrollVal));
+    } catch {}
+  }
+
+  function getLastShopUrl() {
+    try {
+      const saved = sessionStorage.getItem(LAST_SHOP_URL_KEY);
+      if (saved && isShopUrl(saved)) {
+        const parsed = new URL(saved, window.location.href);
+        return parsed.pathname + parsed.search + parsed.hash;
+      }
+    } catch {}
+    return "shop.html";
+  }
+
+  function getLastShopScroll() {
+    try {
+      const raw = sessionStorage.getItem(LAST_SHOP_SCROLL_KEY);
+      if (raw !== null && raw !== "") {
+        const val = Number(raw);
+        if (Number.isFinite(val) && val >= 0) return val;
+      }
+    } catch {}
+    return null;
+  }
+
+  function continueShopping(e) {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    const targetUrl = getLastShopUrl();
+    const savedScrollY = getLastShopScroll();
+    try {
+      if (savedScrollY !== null) {
+        sessionStorage.setItem(RESTORE_SHOP_SCROLL_KEY, "1");
+      }
+    } catch {}
+    navigate(targetUrl, {
+      push: true,
+      restoreScrollY: savedScrollY,
+    });
+  }
+
+  // Liên tục ghi nhớ vị trí cuộn khi khách đang xem tại trang Cửa hàng
+  let shopScrollTimer = null;
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (document.body.dataset.page !== "shop") return;
+      clearTimeout(shopScrollTimer);
+      shopScrollTimer = setTimeout(() => {
+        if (document.body.dataset.page === "shop") {
+          saveShopState();
+        }
+      }, 120);
+    },
+    { passive: true },
+  );
+  window.addEventListener("pagehide", () => {
+    if (document.body.dataset.page === "shop") {
+      saveShopState();
+    }
+  });
 
   function resolveClientUrl(url) {
     try {
@@ -245,9 +344,14 @@
   }
 
   async function navigate(url, { push = true, restoreScrollY = null } = {}) {
+    // Nếu đang rời khỏi trang Cửa hàng -> lưu lại đúng URL + vị trí cuộn hiện tại
+    if (document.body.dataset.page === "shop") {
+      saveShopState();
+    }
+
     const navId = ++currentNavId;
     const destUrl = resolveClientUrl(url);
-    const shouldRestoreScroll = !push && Number.isFinite(restoreScrollY);
+    const shouldRestoreScroll = Number.isFinite(restoreScrollY);
 
     // Bật thông báo tải trang có chú bot nảy lên xuống
     showPageLoading(true);
@@ -320,19 +424,34 @@
             "",
             destUrl.href,
           );
-          sessionStorage.setItem("jewels_last_shop_url", location.href);
+          if (document.body.dataset.page === "shop") {
+            sessionStorage.setItem(LAST_SHOP_URL_KEY, location.href);
+          }
         }
 
         if (shouldRestoreScroll) {
+          isRestoringShopScroll = true;
           document.addEventListener(
             "jewels:page-content-ready",
             () => {
               if (navId === currentNavId) {
-                window.scrollTo({ top: restoreScrollY, behavior: "instant" });
+                requestAnimationFrame(() => {
+                  window.scrollTo({ top: restoreScrollY, behavior: "instant" });
+                  setTimeout(() => {
+                    isRestoringShopScroll = false;
+                    try {
+                      sessionStorage.removeItem(RESTORE_SHOP_SCROLL_KEY);
+                    } catch {}
+                  }, 150);
+                });
+              } else {
+                isRestoringShopScroll = false;
               }
             },
             { once: true },
           );
+        } else {
+          isRestoringShopScroll = false;
         }
 
         // Nạp và thực thi script trang mới
@@ -383,6 +502,10 @@
   // Bắt sự kiện click các liên kết nội bộ trang client
   document.addEventListener("click", (e) => {
     if (e.target.closest(".card-add-wrap")) return;
+    if (e.target.closest(".btn-continue-shopping")) {
+      continueShopping(e);
+      return;
+    }
     const a = e.target.closest("a");
     if (!a) return;
     const href = a.getAttribute("href");
@@ -1313,10 +1436,10 @@
     buildLayout();
     initScrollReveal();
 
-    // Ghi nhớ trang mua sắm gần nhất (để khi bấm "Tiếp tục mua sắm" trong giỏ hàng sẽ quay lại đúng nơi này)
+    // Ghi nhớ trang Cửa hàng gần nhất (để khi bấm "Tiếp tục mua sắm" sẽ quay lại đúng nơi đang xem tại Cửa hàng)
     const curPage = document.body.dataset.page || "";
-    if (["home", "shop", "product"].includes(curPage)) {
-      sessionStorage.setItem("jewels_last_shop_url", location.href);
+    if (curPage === "shop") {
+      sessionStorage.setItem(LAST_SHOP_URL_KEY, location.href);
     }
 
     const token = getAuthToken();
@@ -1548,6 +1671,10 @@
     refreshCartCount,
     broadcast,
     navigate,
+    saveShopUrl,
+    saveShopState,
+    getLastShopUrl,
+    continueShopping,
     updateNavIndicator,
     showPageLoading,
     onLogin: (fn) => listeners.push(fn),

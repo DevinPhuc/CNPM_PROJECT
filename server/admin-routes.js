@@ -287,16 +287,28 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       };
       filterDescription = `Năm ${targetYear}`;
     } else if (period === "quarter") {
-      // period=quarter: quý "all"/thiếu -> cả năm; quý 1..4 -> 3 tháng của quý
       const targetYear = Number(year) || currYear;
       const qNum = Math.round(Number(quarter));
       const allQuarters = !Number.isFinite(qNum) || qNum < 1 || qNum > 4;
-      isInRange = (dStr) => {
-        const k = toVnDateKey(dStr);
-        if (!k || Number(k.slice(0, 4)) !== targetYear) return false;
-        return allQuarters || Math.ceil(Number(k.slice(5, 7)) / 3) === qNum;
-      };
-      filterDescription = allQuarters ? `Các quý năm ${targetYear}` : `Quý ${qNum} năm ${targetYear}`;
+      if (allQuarters) {
+        // Quý = "all" -> cả 4 quý của năm
+        isInRange = (dStr) => {
+          const k = toVnDateKey(dStr);
+          return Boolean(k && k.startsWith(String(targetYear)));
+        };
+        filterDescription = `Các quý năm ${targetYear}`;
+      } else {
+        const targetQuarter = Math.min(qNum, 4);
+        const qStartMonth = (targetQuarter - 1) * 3 + 1;
+        const qEndMonth = qStartMonth + 2;
+        isInRange = (dStr) => {
+          const mk = toVnMonthKey(dStr);
+          if (!mk) return false;
+          const [yNum, mNum] = mk.split("-").map(Number);
+          return yNum === targetYear && mNum >= qStartMonth && mNum <= qEndMonth;
+        };
+        filterDescription = `Quý ${targetQuarter}/${targetYear} (Tháng ${qStartMonth}–${qEndMonth})`;
+      }
     } else {
       // period === "month"
       const targetMonth = (month && month.includes("-")) ? month : currMonthStr;
@@ -389,48 +401,65 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
         });
       }
     } else if (period === "quarter") {
-      // quý "all" -> 4 dòng quý; quý cụ thể -> 3 dòng tháng của quý
       const targetYear = Number(year) || currYear;
       const qNum = Math.round(Number(quarter));
       const allQuarters = !Number.isFinite(qNum) || qNum < 1 || qNum > 4;
 
-      const pushQuarterRange = (startMonth, endMonth, label, shortLabel, monthNumber = null) => {
-        let orderCount = 0;
-        let deliveredCount = 0;
-        let rev = 0;
-        let cost = 0;
-        for (let m = startMonth; m <= endMonth; m++) {
+      if (allQuarters) {
+        // Quý = "all" -> 4 dòng quý của năm
+        for (let q = 1; q <= 4; q++) {
+          const start = (q - 1) * 3 + 1;
+          const mKeys = [start, start + 1, start + 2].map((m) => `${targetYear}-${String(m).padStart(2, "0")}`);
+          const label = `Quý ${q}`;
+
+          const mInvs = validInvoices.filter((i) => mKeys.includes(toVnMonthKey(i.invoice_date)));
+          const mOrders = (orders || []).filter((o) => mKeys.includes(toVnMonthKey(o.order_date)));
+          const mRcps = receivedReceipts.filter((r) => mKeys.includes(toVnMonthKey(r.receipt_date)));
+
+          const rev = mInvs.reduce((acc, i) => acc + (Number(i.total_price) || 0), 0);
+          const cost = mRcps.reduce((acc, r) => acc + (Number(r.total_amount) || 0), 0);
+          const delivered = mOrders.filter((o) => o.status === "delivered").length;
+
+          revenueByPeriod[label] = rev;
+          breakdown.push({
+            periodLabel: `${label}/${targetYear}`,
+            shortLabel: `Q${q}`,
+            quarterNumber: q,
+            orderCount: mOrders.length,
+            deliveredCount: delivered,
+            revenue: rev,
+            cost: cost,
+            profit: Math.max(0, rev - cost),
+            successRate: mOrders.length > 0 ? Math.round((delivered / mOrders.length) * 100) : 0,
+          });
+        }
+      } else {
+        const targetQuarter = Math.min(qNum, 4);
+        const qStartMonth = (targetQuarter - 1) * 3 + 1;
+        for (let m = qStartMonth; m < qStartMonth + 3; m++) {
           const mKey = `${targetYear}-${String(m).padStart(2, "0")}`;
+          const label = `Tháng ${String(m).padStart(2, "0")}`;
+
           const mInvs = validInvoices.filter((i) => toVnMonthKey(i.invoice_date) === mKey);
           const mOrders = (orders || []).filter((o) => toVnMonthKey(o.order_date) === mKey);
           const mRcps = receivedReceipts.filter((r) => toVnMonthKey(r.receipt_date) === mKey);
-          orderCount += mOrders.length;
-          deliveredCount += mOrders.filter((o) => o.status === "delivered").length;
-          rev += mInvs.reduce((acc, i) => acc + (Number(i.total_price) || 0), 0);
-          cost += mRcps.reduce((acc, r) => acc + (Number(r.total_amount) || 0), 0);
-        }
-        revenueByPeriod[label] = rev;
-        breakdown.push({
-          periodLabel: `${label}/${targetYear}`,
-          shortLabel,
-          ...(monthNumber ? { monthNumber } : {}),
-          orderCount,
-          deliveredCount,
-          revenue: rev,
-          cost,
-          profit: rev - cost,
-          successRate: orderCount > 0 ? Math.round((deliveredCount / orderCount) * 100) : 0,
-        });
-      };
 
-      if (allQuarters) {
-        for (let q = 1; q <= 4; q++) {
-          pushQuarterRange((q - 1) * 3 + 1, q * 3, `Quý ${q}`, `Q${q}`);
-        }
-      } else {
-        const start = (qNum - 1) * 3 + 1;
-        for (let m = start; m <= start + 2; m++) {
-          pushQuarterRange(m, m, `Tháng ${m}`, `T${m}`, m);
+          const rev = mInvs.reduce((acc, i) => acc + (Number(i.total_price) || 0), 0);
+          const cost = mRcps.reduce((acc, r) => acc + (Number(r.total_amount) || 0), 0);
+          const delivered = mOrders.filter((o) => o.status === "delivered").length;
+
+          revenueByPeriod[label] = rev;
+          breakdown.push({
+            periodLabel: `${label}/${targetYear}`,
+            shortLabel: `Tháng ${m}`,
+            monthNumber: m,
+            orderCount: mOrders.length,
+            deliveredCount: delivered,
+            revenue: rev,
+            cost: cost,
+            profit: Math.max(0, rev - cost),
+            successRate: mOrders.length > 0 ? Math.round((delivered / mOrders.length) * 100) : 0,
+          });
         }
       }
     } else if (period === "month") {

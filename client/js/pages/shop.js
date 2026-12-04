@@ -25,7 +25,7 @@
     prices: initialPrices,   // Mảng các khoảng giá: ['0-2000000', '10000000-']
     q: params.get("q") || "",
     sort: params.get("sort") || "new",
-    page: 1,
+    page: Math.max(1, parseInt(params.get("page"), 10) || 1),
   };
 
   let categories = [];
@@ -40,7 +40,11 @@
     if (st.sort && st.sort !== "new") p.set("sort", st.sort);
     if (st.page > 1) p.set("page", st.page);
     history.replaceState(history.state, "", location.pathname + (p.toString() ? "?" + p : ""));
-    sessionStorage.setItem("jewels_last_shop_url", location.href);
+    if (typeof Jewels.saveShopUrl === "function") {
+      Jewels.saveShopUrl(location.href);
+    } else {
+      sessionStorage.setItem("jewels_last_shop_url", location.href);
+    }
   }
 
   // Khởi tạo giao diện các nút danh mục 1 lần duy nhất (không dựng lại DOM khi lọc)
@@ -174,6 +178,13 @@
     }
   }
 
+  function resetSavedShopScroll() {
+    try {
+      sessionStorage.setItem("jewels_last_shop_scroll", "0");
+      sessionStorage.removeItem("jewels_restore_shop_scroll");
+    } catch {}
+  }
+
   // Xử lý chọn nhiều danh mục
   $("#catFilter").addEventListener("click", (e) => {
     const b = e.target.closest("button");
@@ -199,6 +210,7 @@
       }
     }
     st.page = 1;
+    resetSavedShopScroll();
     updateFilterStates();
     load();
   });
@@ -228,6 +240,7 @@
       }
     }
     st.page = 1;
+    resetSavedShopScroll();
     updateFilterStates();
     load();
   });
@@ -235,6 +248,7 @@
   $("#sortSel").addEventListener("change", (e) => {
     st.sort = e.target.value;
     st.page = 1;
+    resetSavedShopScroll();
     load();
   });
 
@@ -242,6 +256,7 @@
     const b = e.target.closest("button");
     if (b) {
       st.page = +b.dataset.page;
+      resetSavedShopScroll();
       load();
       scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -254,6 +269,7 @@
     st.q = "";
     st.sort = "new";
     st.page = 1;
+    resetSavedShopScroll();
     updateFilterStates();
     load();
   });
@@ -268,6 +284,17 @@
     buildCategoryFilters();
     updateFilterStates();
     await load();
+    try {
+      if (sessionStorage.getItem("jewels_restore_shop_scroll") === "1") {
+        const savedY = Number(sessionStorage.getItem("jewels_last_shop_scroll"));
+        sessionStorage.removeItem("jewels_restore_shop_scroll");
+        if (Number.isFinite(savedY) && savedY > 0) {
+          requestAnimationFrame(() => {
+            window.scrollTo({ top: savedY, behavior: "instant" });
+          });
+        }
+      }
+    } catch {}
     document.dispatchEvent(new Event("jewels:page-content-ready"));
   })();
 
