@@ -93,7 +93,8 @@
     }
 
     if (!cart.items.length) {
-      root.innerHTML = `<div class="empty"><h3>Giỏ hàng đang trống</h3><a class="btn" href="shop.html">Tiếp tục mua sắm</a></div>`;
+      const shopHref = typeof Jewels.getLastShopUrl === "function" ? Jewels.getLastShopUrl() : "shop.html";
+      root.innerHTML = `<div class="empty"><h3>Giỏ hàng đang trống</h3><a class="btn btn-continue-shopping" href="${esc(shopHref)}">Tiếp tục mua sắm</a></div>`;
       return;
     }
 
@@ -1092,7 +1093,7 @@
           <p class="muted" style="margin:0 0 16px">Cảm ơn quý khách đã tin tưởng và đặt hàng tại <strong>Jewels High Jewelry</strong>.</p>
           <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
             <a class="btn gold" href="orders.html">Xem danh sách đơn hàng →</a>
-            <a class="btn outline" href="shop.html">Tiếp tục mua sắm</a>
+            <a class="btn outline btn-continue-shopping" href="${esc(typeof Jewels.getLastShopUrl === "function" ? Jewels.getLastShopUrl() : "shop.html")}">Tiếp tục mua sắm</a>
           </div>
         </div>
 
@@ -1203,7 +1204,7 @@
           <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
             <button class="btn gold" type="button" onclick="window.print()">🖨️ In hóa đơn / Tải PDF</button>
             <a class="btn" href="orders.html">Xem danh sách đơn hàng →</a>
-            <a class="btn outline" href="shop.html">Tiếp tục mua sắm</a>
+            <a class="btn outline btn-continue-shopping" href="${esc(typeof Jewels.getLastShopUrl === "function" ? Jewels.getLastShopUrl() : "shop.html")}">Tiếp tục mua sắm</a>
           </div>
         </div>
 

@@ -1496,8 +1496,8 @@
       state.selectedInvoiceId = pageRows[0].id;
     }
 
-    const grid = "minmax(90px, 1fr) minmax(130px, 1.3fr) minmax(105px, 1fr) minmax(120px, 1.2fr) minmax(90px, 0.9fr) minmax(110px, 1.1fr)";
-    table.innerHTML = buildRowHeader(["Mã HĐ", "Khách hàng", "Số điện thoại", "Ngày xuất", "Thuế VAT", "Tổng tiền"], grid) +
+    const grid = "minmax(100px, 1fr) minmax(120px, 1.15fr) minmax(105px, 1fr) minmax(120px, 1.15fr)";
+    table.innerHTML = buildRowHeader(["Mã HĐ", "Ngày", "Thuế VAT", "Tổng tiền"], grid) +
       pageRows.map((item) => `
         <div class="admin-row clickable-row ${state.selectedInvoiceId === item.id ? 'selected-row' : ''}"
              id="invoice-row-${item.id}"
