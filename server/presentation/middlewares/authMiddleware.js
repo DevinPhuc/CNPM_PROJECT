@@ -19,7 +19,7 @@ const auth = wrap(async (req, _res, next) => {
   if (!user || !user.is_active) {
     const err = new HttpError(
       403,
-      "Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng bấm 'Xin mở lại tài khoản' để gửi yêu cầu hỗ trợ."
+      "Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng liên hệ ban quản trị để được hỗ trợ."
     );
     err.isLocked = true;
     throw err;

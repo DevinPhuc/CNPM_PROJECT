@@ -3,7 +3,7 @@
 const express = require("express");
 const { buildQuarterBuckets } = require("./utils/reportBuckets");
 
-function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName, bcrypt, jwt, JWT_SECRET, broadcastRealtime = () => { }, unlockRequests, SERVER_INSTANCE_ID }) {
+function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName, bcrypt, jwt, JWT_SECRET, broadcastRealtime = () => { }, SERVER_INSTANCE_ID }) {
   const router = express.Router();
 
   const STATUS_MAP = {
@@ -878,9 +878,6 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       .order("created_at", { ascending: false }));
     // Chỉ hiển thị các tài khoản còn đầy đủ thông tin hợp lệ trong dữ liệu
     const validUsers = (users || []).filter((u) => u && u.id && u.email && String(u.email).trim() !== "");
-    const pendingReqs = (unlockRequests ? unlockRequests.getRequests() : []).filter((r) => r.status === "pending");
-    const pendingEmailSet = new Set(pendingReqs.map((r) => (r.email || "").toLowerCase()));
-    const pendingUserSet = new Set(pendingReqs.map((r) => r.userId).filter(Boolean));
 
     res.json(validUsers.map((u) => ({
       id: u.id,
@@ -890,7 +887,6 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       roles: (u.roles || ["CUSTOMER"]).map((r) => r === "ADMIN" ? "Quản trị viên" : r === "SALES_STAFF" ? "Nhân viên" : "Khách hàng"),
       status: u.is_active ? "Hoạt động" : "Khóa",
       isActive: Boolean(u.is_active),
-      hasUnlockRequest: !u.is_active && (pendingEmailSet.has((u.email || "").toLowerCase()) || pendingUserSet.has(u.id)),
       createdAt: u.created_at,
     })));
   }));
@@ -942,13 +938,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       must(await db.rpc("app_set_user_active", { p_user_id: id, p_active: isActive }));
       const user = one(must(await db.from("users").select("email").eq("id", id).limit(1)));
       const resolvedEmail = email || user?.email;
-      if (isActive && unlockRequests) {
-        unlockRequests.resolveByUserId(id, "approved", req.adminUser ? fullName(req.adminUser) : "Quản trị viên", resolvedEmail);
-      }
       broadcastRealtime("ACCOUNT_CHANGED", { userId: id, email: resolvedEmail, isActive });
-      if (isActive) {
-        broadcastRealtime("UNLOCK_APPROVED", { userId: id, email: resolvedEmail });
-      }
     }
     if (role) {
       const r = String(role).toUpperCase();
@@ -973,106 +963,8 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     if (!user) throw new HttpError(404, "Không tìm thấy tài khoản.");
     const newActive = !user.is_active;
     must(await db.rpc("app_set_user_active", { p_user_id: id, p_active: newActive }));
-    if (newActive && unlockRequests) {
-      unlockRequests.resolveByUserId(id, "approved", req.adminUser ? fullName(req.adminUser) : "Quản trị viên", user.email);
-    }
     broadcastRealtime("ACCOUNT_CHANGED", { userId: id, email: user.email, isActive: newActive });
-    if (newActive) {
-      broadcastRealtime("UNLOCK_APPROVED", { userId: id, email: user.email });
-    }
     res.json({ ok: true, isActive: newActive });
-  }));
-
-  // ---------- YÊU CẦU MỞ KHÓA TÀI KHOẢN ----------
-  router.get("/unlock-requests", wrap(async (_req, res) => {
-    const list = unlockRequests ? unlockRequests.getRequests() : [];
-    const users = must(await db.from("users").select("id,is_active,email"));
-    const userActiveMap = {};
-    (users || []).forEach((u) => {
-      userActiveMap[u.id] = u.is_active;
-      if (u.email) userActiveMap[u.email.toLowerCase()] = u.is_active;
-    });
-
-    const enriched = list.map((r) => ({
-      ...r,
-      isUserActive: r.userId ? Boolean(userActiveMap[r.userId]) : Boolean(userActiveMap[(r.email || "").toLowerCase()]),
-    }));
-
-    enriched.sort((a, b) => {
-      const prioA = a.status === "pending" ? 1 : 2;
-      const prioB = b.status === "pending" ? 1 : 2;
-      if (prioA !== prioB) return prioA - prioB;
-      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
-    });
-
-    const pendingCount = enriched.filter((r) => r.status === "pending").length;
-    res.json({
-      requests: enriched,
-      pendingCount,
-      total: enriched.length,
-    });
-  }));
-
-  router.post("/unlock-requests/:id/approve", wrap(async (req, res) => {
-    const { id } = req.params;
-    const list = unlockRequests ? unlockRequests.getRequests() : [];
-    const target = list.find((r) => r.id === id);
-    if (!target) throw new HttpError(404, "Không tìm thấy yêu cầu mở khóa.");
-
-    let userId = target.userId;
-    if (!userId && target.email) {
-      const u = one(must(await db.from("users").select("id").eq("email", target.email).limit(1)));
-      if (u) userId = u.id;
-    }
-
-    if (userId) {
-      must(await db.rpc("app_set_user_active", { p_user_id: userId, p_active: true }));
-    }
-
-    const adminName = req.adminUser ? fullName(req.adminUser) : "Quản trị viên";
-    const resolved = unlockRequests.resolveRequest(id, "approved", adminName);
-    broadcastRealtime("ACCOUNT_CHANGED", { userId, email: target.email, isActive: true });
-    broadcastRealtime("UNLOCK_APPROVED", { requestId: id, userId, email: target.email });
-
-    res.json({ ok: true, message: `Đã mở khóa tài khoản thành công cho ${target.email}`, request: resolved });
-  }));
-
-  router.post("/unlock-requests/:id/reject", wrap(async (req, res) => {
-    const { id } = req.params;
-    const { note } = req.body || {};
-    const list = unlockRequests ? unlockRequests.getRequests() : [];
-    const target = list.find((r) => r.id === id);
-    if (!target) throw new HttpError(404, "Không tìm thấy yêu cầu mở khóa.");
-
-    const adminName = req.adminUser ? fullName(req.adminUser) : "Quản trị viên";
-    const resolved = unlockRequests.resolveRequest(id, "rejected", adminName, note);
-    broadcastRealtime("UNLOCK_REJECTED", { requestId: id, email: target.email, note });
-
-    res.json({ ok: true, message: `Đã từ chối yêu cầu của ${target.email}`, request: resolved });
-  }));
-
-  router.delete("/accounts/:id", wrap(async (req, res) => {
-    const { id } = req.params;
-    const user = one(must(await db.from("users").select("id,email,roles").eq("id", id).limit(1)));
-    if (!user) throw new HttpError(404, "Không tìm thấy tài khoản.");
-
-    // Kiểm tra nếu là tài khoản khách hàng -> CẤM XÓA theo yêu cầu nghiệp vụ
-    const roles = user.roles || [];
-    const isCustomer = roles.includes("CUSTOMER") && !roles.includes("ADMIN") && !roles.includes("SALES_STAFF");
-    if (isCustomer) {
-      throw new HttpError(403, "Không được phép xóa tài khoản khách hàng! Quản trị viên chỉ có quyền Thêm, Sửa hoặc Khóa/Mở tài khoản khách hàng.");
-    }
-
-    try { await db.from("employees").delete().eq("user_id", id); } catch { }
-    try { await db.from("customer_addresses").delete().eq("customer_id", id); } catch { }
-    try { await db.from("customers").delete().eq("user_id", id); } catch { }
-    try {
-      await db.from("users").delete().eq("id", id);
-    } catch (e) {
-      // Nếu có ràng buộc dữ liệu (ví dụ hóa đơn, đơn hàng), khóa tài khoản
-      await db.rpc("app_set_user_active", { p_user_id: id, p_active: false });
-    }
-    res.json({ ok: true });
   }));
 
   // ---------- 2. QUẢN LÝ NHÂN VIÊN ----------
@@ -1214,9 +1106,6 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
 
     // Cũng lấy các user có vai trò CUSTOMER nếu chưa nằm trong customers
     const allCusUsers = must(await db.from("users").select("id,email,first_name,last_name,phone,is_active,created_at").contains("roles", ["CUSTOMER"]));
-    const pendingReqs = (unlockRequests ? unlockRequests.getRequests() : []).filter((r) => r.status === "pending");
-    const pendingEmailSet = new Set(pendingReqs.map((r) => (r.email || "").toLowerCase()));
-    const pendingUserSet = new Set(pendingReqs.map((r) => r.userId).filter(Boolean));
 
     const map = new Map();
 
@@ -1224,7 +1113,6 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       if (c.users) {
         const stats = orderMap[c.users.id] || { count: 0, total: 0 };
         const isAct = Boolean(c.users.is_active);
-        const hasReq = !isAct && (pendingEmailSet.has((c.users.email || "").toLowerCase()) || pendingUserSet.has(c.users.id));
         map.set(c.users.id, {
           id: c.users.id,
           name: fullName(c.users) || c.users.email,
@@ -1234,10 +1122,8 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
           address: addrMap[c.users.id] || "",
           orderCount: stats.count,
           totalSpent: stats.total,
-          segment: stats.total > 20000000 ? "Kim Cương" : stats.total > 10000000 ? "Vàng" : stats.total > 0 ? "Bạc" : "Tiêu Chuẩn",
           status: isAct ? "Hoạt động" : "Khóa",
           isActive: isAct,
-          hasUnlockRequest: hasReq,
           createdAt: c.created_at,
         });
       }
@@ -1247,7 +1133,6 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       if (!map.has(u.id)) {
         const stats = orderMap[u.id] || { count: 0, total: 0 };
         const isAct = Boolean(u.is_active);
-        const hasReq = !isAct && (pendingEmailSet.has((u.email || "").toLowerCase()) || pendingUserSet.has(u.id));
         map.set(u.id, {
           id: u.id,
           name: fullName(u) || u.email,
@@ -1257,10 +1142,8 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
           address: addrMap[u.id] || "",
           orderCount: stats.count,
           totalSpent: stats.total,
-          segment: stats.total > 20000000 ? "Kim Cương" : stats.total > 10000000 ? "Vàng" : stats.total > 0 ? "Bạc" : "Tiêu Chuẩn",
           status: isAct ? "Hoạt động" : "Khóa",
           isActive: isAct,
-          hasUnlockRequest: hasReq,
           createdAt: u.created_at,
         });
       }
@@ -1327,13 +1210,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       const isActive = status === "Hoạt động";
       must(await db.rpc("app_set_user_active", { p_user_id: id, p_active: isActive }));
       const user = one(must(await db.from("users").select("email").eq("id", id).limit(1)));
-      if (isActive && unlockRequests) {
-        unlockRequests.resolveByUserId(id, "approved", req.adminUser ? fullName(req.adminUser) : "Quản trị viên", user?.email);
-      }
       broadcastRealtime("ACCOUNT_CHANGED", { userId: id, email: user?.email, isActive });
-      if (isActive) {
-        broadcastRealtime("UNLOCK_APPROVED", { userId: id, email: user?.email });
-      }
     }
 
     if (dob !== undefined) {
@@ -1373,13 +1250,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     if (!user) throw new HttpError(404, "Không tìm thấy khách hàng.");
     const newActive = !user.is_active;
     must(await db.rpc("app_set_user_active", { p_user_id: id, p_active: newActive }));
-    if (newActive && unlockRequests) {
-      unlockRequests.resolveByUserId(id, "approved", req.adminUser ? fullName(req.adminUser) : "Quản trị viên", user.email);
-    }
     broadcastRealtime("ACCOUNT_CHANGED", { userId: id, email: user.email, isActive: newActive });
-    if (newActive) {
-      broadcastRealtime("UNLOCK_APPROVED", { userId: id, email: user.email });
-    }
     res.json({ ok: true, isActive: newActive });
   }));
 

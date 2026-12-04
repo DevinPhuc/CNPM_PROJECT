@@ -8,8 +8,6 @@ const errorHandler = (err, _req, res, _next) => {
     error: msg,
     message: msg,
     isLocked: Boolean(err.isLocked || (msg && msg.toLowerCase().includes("khóa"))),
-    unlockStatus: err.unlockStatus || null,
-    unlockReason: err.unlockReason || null,
   });
 };
 

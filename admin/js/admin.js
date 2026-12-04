@@ -524,7 +524,6 @@
     selectedSupplierId: null,
     analytics: null,
     reports: null,
-    unlockRequests: [],
   };
 
   // ---------- PHÂN TRANG DÙNG CHUNG (TỐI ĐA 10 DÒNG/TRANG - TRỪ THỐNG KÊ & BÁO CÁO) ----------
@@ -769,7 +768,6 @@
       const data = await api("/accounts");
       state.accounts = data;
       renderAccountsTable(keyword);
-      loadUnlockRequests();
     } catch (err) {
       toast("Lỗi tải tài khoản: " + err.message, "error");
     }
@@ -829,16 +827,12 @@
           </span>
           <span>
             ${renderStatusBadge(item.status)}
-            ${item.hasUnlockRequest ? '<span class="table-tag" style="background:#fee2e2; color:#b91c1c; font-weight:700; font-size:11px; margin-left:4px; display:inline-block;" title="Khách hàng đang gửi yêu cầu xin mở lại tài khoản">📩 Xin mở</span>' : ''}
           </span>
           <div class="table-actions">
             <button type="button" class="mini-btn" onclick="editAccount('${item.id}')">Sửa</button>
             <button type="button" class="mini-btn ${item.isActive ? "danger" : "success"}" style="${!item.isActive ? "background:#059669; color:#fff; border:none;" : ""}" onclick="toggleAccount('${item.id}')">
               ${item.isActive ? "Khóa" : "Mở"}
             </button>
-            ${(item.roles || []).some(r => r.includes("Quản trị") || r === "ADMIN" || r.includes("Nhân viên") || r === "SALES_STAFF") ? `
-              <button type="button" class="mini-btn danger" onclick="deleteAccount('${item.id}')">Xóa</button>
-            ` : ''}
           </div>
         </div>
       `).join("");
@@ -874,211 +868,9 @@
       toast("Đã cập nhật trạng thái tài khoản!");
       loadAccounts();
       loadCustomers();
-      loadUnlockRequests();
     } catch (err) {
       toast("Lỗi: " + err.message, "error");
     }
-  };
-
-  window.deleteAccount = async (id) => {
-    const item = state.accounts.find((a) => a.id === id);
-    const isCustomer = item && !(item.roles || []).some(r => r.includes("Quản trị") || r === "ADMIN" || r.includes("Nhân viên") || r === "SALES_STAFF");
-    if (isCustomer) {
-      toast("Không được phép xóa tài khoản khách hàng! Bạn chỉ có quyền Thêm, Sửa hoặc Khóa/Mở.", "error");
-      return;
-    }
-    if (!confirm("Bạn có chắc chắn muốn xóa tài khoản này khỏi hệ thống?")) return;
-    try {
-      await api(`/accounts/${id}`, { method: "DELETE" });
-      toast("Đã xóa tài khoản thành công!");
-      loadAccounts();
-      loadStaff();
-    } catch (err) {
-      toast("Lỗi: " + err.message, "error");
-    }
-  };
-
-  // ---------- YÊU CẦU MỞ KHÓA TÀI KHOẢN ----------
-  async function loadUnlockRequests() {
-    try {
-      const data = await api("/unlock-requests");
-      state.unlockRequests = data.requests || [];
-      const pendingCount = data.pendingCount || 0;
-
-      // Cập nhật huy hiệu topbar & nav
-      const topBadge = document.getElementById("unlockBadge");
-      if (topBadge) {
-        topBadge.textContent = pendingCount;
-        topBadge.style.display = pendingCount > 0 ? "inline-block" : "none";
-      }
-      const navBadge = document.getElementById("navUnlockBadge");
-      if (navBadge) {
-        navBadge.textContent = pendingCount;
-        navBadge.style.display = pendingCount > 0 ? "inline-block" : "none";
-      }
-      const pendingBadge = document.getElementById("pendingUnlockCountBadge");
-      if (pendingBadge) {
-        pendingBadge.textContent = `${pendingCount} chờ xử lý`;
-      }
-
-      renderUnlockRequestsTable();
-    } catch (err) {
-      console.warn("Lỗi tải yêu cầu mở khóa:", err.message);
-    }
-  }
-
-  function renderUnlockRequestsTable() {
-    const table = document.getElementById("unlockRequestsTable");
-    if (!table) return;
-
-    const list = (state.unlockRequests || []).slice().sort((a, b) => {
-      const prioA = a.status === "pending" ? 1 : 2;
-      const prioB = b.status === "pending" ? 1 : 2;
-      if (prioA !== prioB) return prioA - prioB;
-      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
-    });
-    if (list.length === 0) {
-      removePaginationBar("unlockRequestsTable");
-      table.innerHTML = '<div class="admin-empty" style="padding:16px;">Hiện chưa có yêu cầu xin mở lại tài khoản nào.</div>';
-      return;
-    }
-
-    const pageRows = paginateList("unlockRequestsTable", list, "yêu cầu", renderUnlockRequestsTable);
-
-    const grid = "minmax(140px, 1.3fr) minmax(130px, 1.2fr) minmax(160px, 1.8fr) minmax(110px, 1fr) minmax(105px, 1fr) minmax(130px, 1.2fr)";
-    table.innerHTML = buildRowHeader(["Khách hàng", "Liên hệ", "Lý do / Lời nhắn", "Thời gian", "Trạng thái", "Thao tác"], grid) +
-      pageRows.map((item) => {
-        const isPending = item.status === "pending";
-        const isApproved = item.status === "approved";
-        const statusBadge = isPending
-          ? '<span class="table-tag" style="background:#fef3c7; color:#b45309; font-weight:700;">⏳ Chờ mở lại</span>'
-          : isApproved
-            ? '<span class="table-tag" style="background:#dcfce7; color:#15803d; font-weight:700;">✅ Đã mở khóa</span>'
-            : '<span class="table-tag" style="background:#fee2e2; color:#b91c1c; font-weight:700;">❌ Từ chối</span>';
-
-        const actionButtons = isPending
-          ? `
-            <button type="button" class="mini-btn success" style="background:#059669; color:#fff; border:none; font-weight:600;" onclick="approveUnlock('${item.id}')">
-              Mở khóa ngay
-            </button>
-            <button type="button" class="mini-btn danger" onclick="rejectUnlock('${item.id}')">
-              Từ chối
-            </button>
-          `
-          : `<small style="color:#777;">Xử lý bởi: <strong>${item.resolvedBy || "Admin"}</strong></small>`;
-
-        return `
-          <div class="admin-row" style="grid-template-columns: ${grid}; align-items:center;">
-            <div>
-              <strong>${item.name || item.email}</strong>
-              ${!item.isUserActive ? '<span class="table-tag" style="background:#ffe4e6; color:#e11d48; font-size:10px; margin-left:4px;">Đang bị khóa</span>' : '<span class="table-tag" style="background:#dcfce7; color:#16a34a; font-size:10px; margin-left:4px;">Đã mở</span>'}
-            </div>
-            <div>
-              <span style="display:block;">${item.email}</span>
-              <small style="color:#777;">${item.phone || "--"}</small>
-            </div>
-            <div style="font-size:12px; color:#444; line-height:1.4; word-break:break-word;">
-              ${item.reason || "Xin mở lại tài khoản"}
-            </div>
-            <span style="font-size:12px; color:#666;">${item.createdAt ? formatDate(item.createdAt) : "--"}</span>
-            <span>${statusBadge}</span>
-            <div class="table-actions">
-              ${actionButtons}
-            </div>
-          </div>
-        `;
-      }).join("");
-  }
-
-  window.approveUnlock = async (id) => {
-    try {
-      const res = await api(`/unlock-requests/${id}/approve`, { method: "POST" });
-      toast(res.message || "Đã mở khóa tài khoản thành công!", "success");
-      loadUnlockRequests();
-      loadAccounts();
-      loadCustomers();
-      const modalBackdrop = document.getElementById("detailModal");
-      if (modalBackdrop && !modalBackdrop.hidden) {
-        showUnlockRequestsModal();
-      }
-    } catch (err) {
-      toast("Lỗi mở khóa: " + err.message, "error");
-    }
-  };
-
-  window.rejectUnlock = async (id) => {
-    const note = prompt("Nhập lý do từ chối (tùy chọn):", "Yêu cầu không được phê duyệt.");
-    if (note === null) return;
-    try {
-      const res = await api(`/unlock-requests/${id}/reject`, { method: "POST", body: { note } });
-      toast(res.message || "Đã từ chối yêu cầu.", "info");
-      loadUnlockRequests();
-      const modalBackdrop = document.getElementById("detailModal");
-      if (modalBackdrop && !modalBackdrop.hidden) {
-        showUnlockRequestsModal();
-      }
-    } catch (err) {
-      toast("Lỗi: " + err.message, "error");
-    }
-  };
-
-  window.showUnlockRequestsModal = () => {
-    const list = state.unlockRequests || [];
-    const pendingList = list.filter((r) => r.status === "pending");
-
-    let html = `
-      <div style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">
-        <span style="font-size:13px; color:#555;">Tổng cộng <strong>${list.length}</strong> yêu cầu, <strong>${pendingList.length}</strong> đang chờ duyệt</span>
-        <button type="button" class="mini-btn" onclick="refreshUnlockModal()">Làm mới</button>
-      </div>
-    `;
-
-    if (list.length === 0) {
-      html += '<div class="admin-empty">Không có yêu cầu mở khóa nào trong hệ thống.</div>';
-    } else {
-      html += '<div style="max-height:60vh; overflow-y:auto; display:flex; flex-direction:column; gap:10px;">';
-      list.forEach((item) => {
-        const isPending = item.status === "pending";
-        const isApproved = item.status === "approved";
-        html += `
-          <div style="border:1px solid ${isPending ? "#fdba74" : "#e5e7eb"}; background:${isPending ? "#fffaf5" : "#fafafa"}; border-radius:10px; padding:12px 16px;">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
-              <div>
-                <strong style="font-size:14px;">${item.name || item.email}</strong>
-                <span style="color:#666; font-size:12px; margin-left:6px;">(${item.email} - ${item.phone || "Không có SĐT"})</span>
-              </div>
-              <span class="table-tag" style="${isPending ? "background:#fef3c7; color:#b45309;" : isApproved ? "background:#dcfce7; color:#15803d;" : "background:#fee2e2; color:#b91c1c;"}">
-                ${isPending ? "Chờ duyệt" : isApproved ? "Đã mở khóa" : "Từ chối"}
-              </span>
-            </div>
-            <p style="margin:4px 0 8px; font-size:13px; color:#444;">
-              <strong>Lời nhắn:</strong> ${item.reason || "Không có ghi chú"}
-            </p>
-            <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#777;">
-              <span>Gửi lúc: ${item.createdAt ? formatDate(item.createdAt) : "--"}</span>
-              <div>
-                ${isPending ? `
-                  <button type="button" class="mini-btn success" style="background:#059669; color:#fff; border:none; margin-right:6px;" onclick="approveUnlock('${item.id}')">
-                    Mở khóa ngay
-                  </button>
-                  <button type="button" class="mini-btn danger" onclick="rejectUnlock('${item.id}')">
-                    Từ chối
-                  </button>
-                ` : `<span style="color:#666;">Xử lý bởi: ${item.resolvedBy || "Admin"}</span>`}
-              </div>
-            </div>
-          </div>
-        `;
-      });
-      html += '</div>';
-    }
-
-    showModal("Danh sách yêu cầu mở khóa tài khoản", html);
-  };
-
-  window.refreshUnlockModal = async () => {
-    await loadUnlockRequests();
-    showUnlockRequestsModal();
   };
 
   // ---------- 2. QUẢN LÝ NHÂN VIÊN ----------
@@ -1156,8 +948,10 @@
     form.querySelector('[name="phone"]').value = item.phone || "";
     form.querySelector('[name="address"]').value = item.address || "";
     form.querySelector('[name="position"]').value = item.position || "Nhân viên bán hàng";
-    form.querySelector('[name="status"]').value = item.status;
-    document.getElementById("staffFormTitle").textContent = "Cập nhật nhân viên";
+    const statusSel = form.querySelector('[name="status"]');
+    statusSel.disabled = false;
+    statusSel.value = item.status;
+    document.getElementById("staffFormTitle").textContent = "Cập nhật hồ sơ nhân viên";
     openFormModal("staffModal");
   };
 
@@ -1216,8 +1010,8 @@
       filter
     );
 
-    const grid = "minmax(140px, 1.5fr) minmax(100px, 1fr) minmax(90px, 0.9fr) minmax(105px, 1.1fr) minmax(80px, 0.8fr) minmax(95px, 0.9fr) minmax(80px, 0.8fr)";
-    table.innerHTML = buildRowHeader(["Khách hàng", "Số điện thoại", "Phân hạng", "Chi tiêu", "Đơn hàng", "Trạng thái", "Thao tác"], grid) +
+    const grid = "minmax(140px, 1.5fr) minmax(100px, 1fr) minmax(105px, 1.1fr) minmax(80px, 0.8fr) minmax(95px, 0.9fr) minmax(80px, 0.8fr)";
+    table.innerHTML = buildRowHeader(["Khách hàng", "Số điện thoại", "Chi tiêu", "Đơn hàng", "Trạng thái", "Thao tác"], grid) +
       pageRows.map((item) => `
         <div class="admin-row" style="grid-template-columns: ${grid};">
           <div>
@@ -1225,12 +1019,10 @@
             <small style="display:block; color:#777;">${item.email}</small>
           </div>
           <span>${item.phone || "--"}</span>
-          <span><span class="table-tag tag-${(item.segment || "").toLowerCase()}">${item.segment}</span></span>
           <strong style="color:var(--admin-green);">${formatMoney(item.totalSpent)}</strong>
           <span>${item.orderCount || 0} đơn</span>
           <span>
             ${renderStatusBadge(item.status)}
-            ${item.hasUnlockRequest ? '<span class="table-tag" style="background:#fee2e2; color:#b91c1c; font-weight:700; font-size:11px; margin-left:4px; display:inline-block; cursor:pointer;" onclick="showUnlockRequestsModal()" title="Khách hàng đang gửi yêu cầu xin mở lại tài khoản (bấm để xem & duyệt)">📩 Xin mở</span>' : ''}
           </span>
           <div class="table-actions">
             <button type="button" class="mini-btn" onclick="editCustomer('${item.id}')">Sửa</button>
@@ -1250,7 +1042,6 @@
       toast("Đã cập nhật trạng thái khách hàng!");
       loadCustomers();
       loadAccounts();
-      loadUnlockRequests();
     } catch (err) {
       toast("Lỗi: " + err.message, "error");
     }
@@ -1277,8 +1068,10 @@
       dobInput.value = dobVal;
     }
     form.querySelector('[name="address"]').value = item.address || "";
-    form.querySelector('[name="status"]').value = item.status;
-    document.getElementById("customerFormTitle").textContent = "Cập nhật khách hàng";
+    const statusSel = form.querySelector('[name="status"]');
+    statusSel.disabled = false;
+    statusSel.value = item.status;
+    document.getElementById("customerFormTitle").textContent = "Cập nhật hồ sơ khách hàng";
     openFormModal("customersModal");
   };
 
@@ -2911,7 +2704,7 @@
   };
 
   // ---------- 10. THỐNG KÊ & BÁO CÁO KINH DOANH ----------
-  let currentAnalyticsPeriod = "month";
+  let currentAnalyticsPeriod = "quarter";
 
   function initAnalyticsInputs() {
     const now = new Date();
@@ -3083,9 +2876,9 @@
           opt.textContent = `Quý ${q}`;
           qSel.appendChild(opt);
         }
-        qSel.value = String(qNow);
+        qSel.value = "all";
       }
-      if (qSel && !qSel.value) qSel.value = String(qNow);
+      if (qSel && !qSel.value) qSel.value = "all";
       const targetQ = String(qSel?.value || qNow);
       if (mSel && (mSel.options.length === 0 || mSel.dataset.quarter !== targetQ)) {
         buildQuarterMonthOptions(mSel, targetQ, true, true);
@@ -3582,6 +3375,77 @@
   }
 
 
+  // ---------- XUẤT EXCEL: định dạng chung cho cả 8 sheet ----------
+  const XL_BRAND = "FF1B382B";
+  const XL_BORDER = "FFD9D2C0";
+
+  // Mọi sheet cùng khung: dòng 1 tiêu đề, dòng 2 kỳ lọc, dòng 3 trống, dòng 4 header.
+  // shortcut: chưa khoá dòng tiêu đề / chỉnh khổ in (SheetJS không hỗ trợ) - nâng cấp nếu cần in đẹp hơn.
+  function styledSheet(rows, { widths, numFmt = () => "", totalRow = -1 }) {
+    const headerRow = 3;
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    const lastCol = widths.length - 1;
+    const edge = { style: "thin", color: { rgb: XL_BORDER } };
+    const border = { top: edge, bottom: edge, left: edge, right: edge };
+    const cellAt = (r, c) => {
+      const addr = XLSX.utils.encode_cell({ r, c });
+      return ws[addr] || (ws[addr] = { t: "s", v: "" });
+    };
+
+    // Tiêu đề + kỳ lọc: gộp hết chiều ngang, nền xanh thương hiệu
+    [0, 1].forEach((r) => {
+      for (let c = 0; c <= lastCol; c++) {
+        cellAt(r, c).s = {
+          font: r === 0
+            ? { bold: true, sz: 15, color: { rgb: "FFFFFFFF" } }
+            : { sz: 10, color: { rgb: "FFD8D2BF" } },
+          fill: { patternType: "solid", fgColor: { rgb: XL_BRAND } },
+          alignment: { horizontal: r === 0 ? "center" : "left", vertical: "center" },
+        };
+      }
+      ws["!merges"] = (ws["!merges"] || []).concat([{ s: { r, c: 0 }, e: { r, c: lastCol } }]);
+    });
+
+    // Header bảng: nền kem, chữ đậm, kẻ ô
+    for (let c = 0; c <= lastCol; c++) {
+      cellAt(headerRow, c).s = {
+        font: { bold: true, color: { rgb: XL_BRAND } },
+        fill: { patternType: "solid", fgColor: { rgb: "FFEFE7D2" } },
+        alignment: { horizontal: "center", vertical: "center", wrapText: true },
+        border,
+      };
+    }
+
+    // Dữ liệu: kẻ ô, sọc xen kẽ, số căn phải và đúng định dạng
+    for (let r = headerRow + 1; r < rows.length; r++) {
+      const isTotal = r === totalRow;
+      for (let c = 0; c <= lastCol; c++) {
+        const fmt = numFmt(r, c);
+        const cell = cellAt(r, c);
+        cell.s = {
+          font: isTotal ? { bold: true } : {},
+          fill: { patternType: "solid", fgColor: { rgb: isTotal ? "FFF0F7F1" : r % 2 ? "FFFAF8F2" : "FFFFFFFF" } },
+          alignment: { horizontal: fmt ? "right" : "left", vertical: "center" },
+          border,
+          ...(fmt ? { numFmt: fmt } : {}),
+        };
+      }
+    }
+
+    ws["!cols"] = widths.map((w) => ({ wch: w }));
+    ws["!rows"] = rows.map((_, r) => ({ hpt: r === 0 ? 26 : r === 1 ? 20 : r === headerRow ? 30 : 18 }));
+    ws["!margins"] = { left: 0.5, right: 0.5, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 };
+
+    // Bộ lọc trên header, không gồm dòng tổng cộng / dòng trống
+    let lastData = totalRow > headerRow ? totalRow : rows.length;
+    while (lastData > headerRow + 1 && !(rows[lastData - 1] || []).some((v) => v !== "" && v != null)) lastData--;
+    if (lastData > headerRow + 1) {
+      ws["!autofilter"] = { ref: `A${headerRow + 1}:${XLSX.utils.encode_col(lastCol)}${lastData}` };
+    }
+
+    return ws;
+  }
+
   function exportAnalyticsToExcel() {
     if (!state.analytics) {
       toast("Chưa có dữ liệu thống kê để xuất file. Vui lòng thử lại!", "error");
@@ -3599,21 +3463,22 @@
     // 1. SHEET 1: TỔNG QUAN & KPIS
     const kpiRows = [
       ["BÁO CÁO KINH DOANH & TỔNG QUAN CHỈ SỐ (JEWELS LUXURY)"],
-      ["Khoảng thời gian báo cáo:", filterDescription || `Kỳ lọc: ${period}`],
-      ["Thời điểm xuất file:", new Date().toLocaleString("vi-VN")],
+      [`Khoảng thời gian: ${filterDescription || `Kỳ lọc: ${period}`}  •  Xuất lúc: ${new Date().toLocaleString("vi-VN")}`],
       [],
       ["CHỈ SỐ TÀI CHÍNH & HOẠT ĐỘNG", "GIÁ TRỊ", "ĐƠN VỊ TÍNH", "GHI CHÚ"],
       ["1. Tổng doanh thu bán hàng", Number(summary.totalRevenue || 0), "VNĐ", "Tính từ các hóa đơn hợp lệ trong kỳ"],
       ["2. Chi phí nhập kho", Number(summary.totalCost || 0), "VNĐ", "Tổng giá trị phiếu nhập kho"],
       ["3. Lợi nhuận gộp ước tính", Number(summary.estimatedProfit || 0), "VNĐ", "Doanh thu trừ Chi phí nhập"],
-      ["4. Tỉ suất lợi nhuận gộp", `${summary.profitMargin || 0}%`, "%", "Tỷ lệ lợi nhuận / Doanh thu"],
+      ["4. Tỉ suất lợi nhuận gộp", Number(summary.profitMargin || 0) / 100, "%", "Tỷ lệ lợi nhuận / Doanh thu"],
       ["5. Đơn hàng giao thành công", Number(summary.completedOrders || 0), "Đơn", "Đơn có trạng thái delivered"],
       ["6. Đơn hàng bị hủy", Number(summary.cancelledOrders || 0), "Đơn", "Đơn có trạng thái cancelled"],
       ["7. Tổng số đơn hàng phát sinh", Number(summary.totalOrders || 0), "Đơn", "Tổng đơn phát sinh trong kỳ"],
-      ["8. Tỷ lệ hoàn thành đơn hàng", `${summary.successRate || 0}%`, "%", "Đơn giao thành công / Tổng đơn"],
+      ["8. Tỷ lệ hoàn thành đơn hàng", Number(summary.successRate || 0) / 100, "%", "Đơn giao thành công / Tổng đơn"],
     ];
-    const wsKpi = XLSX.utils.aoa_to_sheet(kpiRows);
-    wsKpi["!cols"] = [{ wch: 35 }, { wch: 22 }, { wch: 15 }, { wch: 35 }];
+    const wsKpi = styledSheet(kpiRows, {
+      widths: [36, 18, 14, 42],
+      numFmt: (r, c) => (c === 1 ? ([7, 11].includes(r) ? "0.0%" : "#,##0") : ""),
+    });
     XLSX.utils.book_append_sheet(wb, wsKpi, "TongQuan_KPI");
 
     // 2. SHEET 2: DOANH THU & CHI PHÍ CHI TIẾT THEO THỜI GIAN
@@ -3669,8 +3534,11 @@
       totProfit,
     ]);
 
-    const wsDetail = XLSX.utils.aoa_to_sheet(detailRows);
-    wsDetail["!cols"] = [{ wch: 22 }, { wch: 18 }, { wch: 20 }, { wch: 20 }, { wch: 25 }, { wch: 22 }, { wch: 22 }];
+    const wsDetail = styledSheet(detailRows, {
+      widths: [22, 18, 20, 20, 25, 22, 22],
+      numFmt: (r, c) => (c === 0 ? "" : c === 3 ? '0.0"%"' : "#,##0"),
+      totalRow: detailRows.length - 1,
+    });
     XLSX.utils.book_append_sheet(wb, wsDetail, "DoanhThu_ChiTiet");
 
     // 3. SHEET 3: TOP SẢN PHẨM BÁN CHẠY
@@ -3688,8 +3556,10 @@
         Number(p.revenue || 0),
       ]);
     });
-    const wsProd = XLSX.utils.aoa_to_sheet(prodRows);
-    wsProd["!cols"] = [{ wch: 12 }, { wch: 40 }, { wch: 25 }, { wch: 25 }];
+    const wsProd = styledSheet(prodRows, {
+      widths: [12, 42, 24, 26],
+      numFmt: (_r, c) => (c >= 2 ? "#,##0" : ""),
+    });
     XLSX.utils.book_append_sheet(wb, wsProd, "Top_SanPham");
 
     // 4. SHEET 4: CƠ CẤU TRẠNG THÁI ĐƠN HÀNG
@@ -3711,90 +3581,34 @@
     Object.entries(statusCounts).forEach(([k, v]) => {
       const c = Number(v || 0);
       const pct = totalStatusOrders > 0 ? Math.round((c / totalStatusOrders) * 1000) / 10 : 0;
-      statusRows.push([k, STATUS_LABELS[k] || k, c, `${pct}%`]);
+      statusRows.push([k, STATUS_LABELS[k] || k, c, pct]);
     });
-    const wsStatus = XLSX.utils.aoa_to_sheet(statusRows);
-    wsStatus["!cols"] = [{ wch: 16 }, { wch: 25 }, { wch: 16 }, { wch: 20 }];
+    const wsStatus = styledSheet(statusRows, {
+      widths: [18, 28, 16, 20],
+      numFmt: (_r, c) => (c === 2 ? "#,##0" : c === 3 ? '0.0"%"' : ""),
+    });
     XLSX.utils.book_append_sheet(wb, wsStatus, "TrangThai_DonHang");
 
-    // 5-8. SHEETS BÁO CÁO TỔNG HỢP (từ /admin/reports, tải sẵn khi mở tab Thống kê)
+    // 5-8. SHEETS BÁO CÁO TỔNG HỢP (cùng bộ lọc với các bảng đang hiển thị)
     if (state.reports) {
-      const r = state.reports;
-      const qCols = ["Hạng mục", "Quý 1", "Quý 2", "Quý 3", "Quý 4", "Tổng cộng"];
-      const sumCol = (arr = []) => arr.reduce((a, v) => a + (Number(v) || 0), 0);
-
-      // 5. SẢN PHẨM × QUÝ
-      const pRows = [
-        ["TỔNG HÓA ĐƠN THEO SẢN PHẨM × QUÝ"],
-        [`Năm: ${r.productQuarters?.year || r.currentYear}`],
-        [],
-        qCols,
-      ];
-      (r.productQuarters.rows || []).forEach((row) => {
-        pRows.push([row.name, ...[1, 2, 3, 4].map((i) => Number(row[`q${i}`] || 0)), Number(row.total || 0)]);
+      const tables = reportTableData();
+      ["sum", "prod", "emp", "cust"].forEach((key) => {
+        const t = tables[key];
+        const aoa = [
+          [t.title.toUpperCase()],
+          [t.label ? `Kỳ lọc: ${t.label}` : ""],
+          [],
+          t.headers,
+          ...t.rows,
+        ];
+        if (t.foot) aoa.push(t.foot);
+        const ws = styledSheet(aoa, {
+          widths: [36, ...t.headers.slice(1).map(() => 16)],
+          numFmt: (_r, c) => (c === 0 ? "" : "#,##0"),
+          totalRow: t.foot ? aoa.length - 1 : -1,
+        });
+        XLSX.utils.book_append_sheet(wb, ws, t.sheetName);
       });
-      pRows.push([
-        "Tổng cộng",
-        ...[1, 2, 3, 4].map((i) => sumCol((r.productQuarters.rows || []).map((row) => row[`q${i}`] || 0))),
-        sumCol((r.productQuarters.rows || []).map((row) => row.total || 0)),
-      ]);
-      const wsProdQ = XLSX.utils.aoa_to_sheet(pRows);
-      wsProdQ["!cols"] = [{ wch: 40 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }];
-      XLSX.utils.book_append_sheet(wb, wsProdQ, "SanPham_Quy");
-
-      // 6. THU / CHI / LỢI NHUẬN × QUÝ
-      const qs = r.quarterlySummary || { year: r.currentYear, revenue: [0, 0, 0, 0], cost: [0, 0, 0, 0], profit: [0, 0, 0, 0] };
-      const qsRows = [
-        ["TỔNG THU / TỔNG CHI / LỢI NHUẬN THEO QUÝ"],
-        [`Năm: ${qs.year || r.currentYear}`],
-        [],
-        qCols,
-        ["Tổng thu", ...qs.revenue.map(Number), sumCol(qs.revenue)],
-        ["Tổng chi", ...qs.cost.map(Number), sumCol(qs.cost)],
-        ["Lợi nhuận", ...qs.profit.map(Number), sumCol(qs.profit)],
-      ];
-      const wsQS = XLSX.utils.aoa_to_sheet(qsRows);
-      wsQS["!cols"] = [{ wch: 18 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }];
-      XLSX.utils.book_append_sheet(wb, wsQS, "Thu_Chi_LoiNhuan_Quy");
-
-      // 7. NHÂN VIÊN × NĂM
-      const ey = r.employeeYears || { years: [], rows: [] };
-      const eyRows = [
-        ["TỔNG HÓA ĐƠN THEO NHÂN VIÊN × NĂM"],
-        [],
-        ["Nhân viên", ...ey.years.map((y) => `Năm ${y}`), "Tổng cộng"],
-      ];
-      (ey.rows || []).forEach((row) => {
-        const vals = ey.years.map((y) => Number(row.values?.[y] || 0));
-        eyRows.push([row.name, ...vals, sumCol(vals)]);
-      });
-      eyRows.push([
-        "Tổng cộng",
-        ...ey.years.map((y) => sumCol((ey.rows || []).map((row) => row.values?.[y] || 0))),
-        sumCol((ey.rows || []).flatMap((row) => ey.years.map((y) => Number(row.values?.[y] || 0)))),
-      ]);
-      const wsEmpY = XLSX.utils.aoa_to_sheet(eyRows);
-      wsEmpY["!cols"] = [{ wch: 30 }, ...ey.years.map(() => ({ wch: 16 })), { wch: 18 }];
-      XLSX.utils.book_append_sheet(wb, wsEmpY, "NhanVien_Nam");
-
-      // 8. KHÁCH HÀNG × QUÝ
-      const cqRows = [
-        ["TỔNG HÓA ĐƠN THEO KHÁCH HÀNG × QUÝ"],
-        [`Năm: ${r.customerQuarters?.year || r.currentYear}`],
-        [],
-        qCols,
-      ];
-      (r.customerQuarters.rows || []).forEach((row) => {
-        cqRows.push([row.name, ...[1, 2, 3, 4].map((i) => Number(row[`q${i}`] || 0)), Number(row.total || 0)]);
-      });
-      cqRows.push([
-        "Tổng cộng",
-        ...[1, 2, 3, 4].map((i) => sumCol((r.customerQuarters.rows || []).map((row) => row[`q${i}`] || 0))),
-        sumCol((r.customerQuarters.rows || []).map((row) => row.total || 0)),
-      ]);
-      const wsCustQ = XLSX.utils.aoa_to_sheet(cqRows);
-      wsCustQ["!cols"] = [{ wch: 30 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }];
-      XLSX.utils.book_append_sheet(wb, wsCustQ, "KhachHang_Quy");
     }
 
     // Đặt tên file xuất
@@ -3810,7 +3624,7 @@
 
   window.exportAnalyticsToExcel = exportAnalyticsToExcel;
 
-  // ---------- BÁO CÁO TỔNG HỢP (sản phẩm/quý, thu-chi/quý, nhân viên/năm, khách hàng/quý) ----------
+  // ---------- BÁO CÁO TỔNG HỢP (thu-chi, sản phẩm, nhân viên, khách hàng theo kỳ đang lọc) ----------
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   function sumCol(arr = []) {
@@ -3876,6 +3690,62 @@
     { revenue: [0, 0, 0, 0], cost: [0, 0, 0, 0], profit: [0, 0, 0, 0] };
   const reportProductData = () =>
     state.reports?.filteredProducts || state.reports?.productQuarters || { rows: [] };
+
+  // 4 bảng báo cáo theo đúng bộ lọc đang hiển thị (dùng chung cho Excel & bản in)
+  function reportTableData() {
+    const r = state.reports || {};
+    const sum = reportSummaryData();
+    const prod = reportProductData();
+    const emp = r.filteredEmployeeYears;
+    const cust = r.filteredCustomerQuarters;
+
+    const sumBuckets = sum.buckets || QUARTER_LABELS;
+    const prodBuckets = prod.buckets || QUARTER_LABELS;
+    const empBuckets = emp?.buckets || (r.employeeYears?.years || []).map((y) => `Năm ${y}`);
+    const custBuckets = cust?.buckets || QUARTER_LABELS;
+
+    // Dữ liệu cũ (chưa có buckets) luôn xếp theo 4 quý của năm
+    const oldQuarterVals = (row) => QUARTER_LABELS.map((_, i) => Number(row?.[`q${i + 1}`] || 0));
+    const rowOf = (row, hasBuckets) => {
+      const vals = (hasBuckets ? (row?.values || []) : oldQuarterVals(row)).map((v) => Number(v) || 0);
+      return [row.name, ...vals, sumCol(vals)];
+    };
+    const footOf = (rows, buckets) =>
+      rows.length
+        ? ["Tổng cộng", ...buckets.map((_, i) => sumCol(rows.map((row) => row[i + 1]))), sumCol(rows.map((row) => row[row.length - 1]))]
+        : null;
+
+    const unitWord = (unit) => (unit === "year" ? "năm" : unit === "quarter" ? "quý" : "tháng");
+    const section = (sheetName, title, label, buckets, rows, withFoot) => ({
+      sheetName,
+      title,
+      label: label || "",
+      headers: ["Hạng mục", ...buckets, "Tổng cộng"],
+      rows,
+      foot: withFoot === false ? null : footOf(rows, buckets),
+    });
+
+    return {
+      sum: section("Thu_Chi_LoiNhuan", "Tổng thu / tổng chi / lợi nhuận", sum.label, sumBuckets, [
+        ["Tổng thu", ...sum.revenue.map(Number), sumCol(sum.revenue)],
+        ["Tổng chi", ...sum.cost.map(Number), sumCol(sum.cost)],
+        ["Lợi nhuận", ...sum.profit.map(Number), sumCol(sum.profit)],
+      ], false),
+      prod: section("SanPham", "Tổng hóa đơn theo sản phẩm", prod.label, prodBuckets,
+        (prod.rows || []).map((row) => rowOf(row, Boolean(prod.buckets)))),
+      emp: section("NhanVien", `Tổng hóa đơn theo nhân viên × ${unitWord(emp ? emp.unit : "year")}`, emp?.label, empBuckets,
+        emp
+          ? (emp.rows || []).map((row) => rowOf(row, true))
+          : (r.employeeYears?.rows || []).map((row) => {
+              const vals = empBuckets.map((_, i) => Number(row.values?.[(r.employeeYears.years || [])[i]] || 0));
+              return [row.name, ...vals, sumCol(vals)];
+            })),
+      cust: section("KhachHang", `Tổng hóa đơn theo khách hàng × ${unitWord(cust ? cust.unit : "quarter")}`, cust?.label, custBuckets,
+        cust
+          ? (cust.rows || []).map((row) => rowOf(row, true))
+          : (r.customerQuarters?.rows || []).map((row) => rowOf(row, false))),
+    };
+  }
 
   function updateReportChartTitles() {
     const sumChartTitle = document.getElementById("sumChartTitle");
@@ -3998,6 +3868,12 @@
     return maxVal > 0 ? maxVal * 1.15 : 100;
   }
 
+  // Nhãn trục ngang gọn cho cột tháng: "Tháng 1" -> "T1" (đủ 12 cột không bị cắt "Th...")
+  const axisBucketLabel = (label) => {
+    const m = /^Tháng\s+(\d+)$/.exec(String(label));
+    return m ? `T${m[1]}` : label;
+  };
+
   // Biểu đồ 1: mỗi mốc thời gian một nhóm 3 cột (tổng thu / tổng chi / lợi nhuận)
   // selected: tên dòng đang chọn trong bảng -> chỉ vẽ cột của dòng đó
   function renderQuarterSummaryChart(qs, selected = null) {
@@ -4040,7 +3916,7 @@
 
     const xAxisEl = document.getElementById("sumChartXAxis");
     if (xAxisEl) {
-      xAxisEl.innerHTML = buckets.map((ql) => `<div class="x-axis-item has-revenue">${ql}</div>`).join("");
+      xAxisEl.innerHTML = buckets.map((ql) => `<div class="x-axis-item has-revenue">${axisBucketLabel(ql)}</div>`).join("");
     }
   }
 
@@ -4082,8 +3958,8 @@
     }
     const selectedRow = selected ? rows.find((r) => r.name === selected) : null;
 
-    // "Theo quý": mỗi quý vẽ 5 cột = top 5 sản phẩm của quý đó
-    if (quarterMode && !selectedRow) {
+    // Mỗi kỳ vẽ 5 cột = top 5 sản phẩm của kỳ đó (giống "Theo quý" ở mọi chế độ lọc)
+    if (!selectedRow) {
       const groups = buckets.map((_, i) =>
         rows
           .map((r) => ({ name: r.name, val: rowVals(r)[i] }))
@@ -4108,7 +3984,7 @@
 
       const xAxisEl = document.getElementById("prodChartXAxis");
       if (xAxisEl) {
-        xAxisEl.innerHTML = buckets.map((ql, i) => `<div class="x-axis-item ${groups[i].some((g) => g.val > 0) ? "has-revenue" : ""}">${ql}</div>`).join("");
+        xAxisEl.innerHTML = buckets.map((ql, i) => `<div class="x-axis-item ${groups[i].some((g) => g.val > 0) ? "has-revenue" : ""}">${axisBucketLabel(ql)}</div>`).join("");
       }
       return;
     }
@@ -4139,7 +4015,7 @@
 
     const xAxisEl = document.getElementById("prodChartXAxis");
     if (xAxisEl) {
-      xAxisEl.innerHTML = buckets.map((ql, i) => `<div class="x-axis-item ${bucketValues[i] > 0 ? "has-revenue" : ""}">${ql}</div>`).join("");
+      xAxisEl.innerHTML = buckets.map((ql, i) => `<div class="x-axis-item ${bucketValues[i] > 0 ? "has-revenue" : ""}">${axisBucketLabel(ql)}</div>`).join("");
     }
   }
 
@@ -4224,8 +4100,8 @@
 
   // Trạng thái bộ lọc pill của 2 bảng chính (mặc định: theo tháng - tất cả 12 tháng của năm hiện tại)
   const reportFilterState = {
-    sum: { mode: "month" },
-    prod: { mode: "month" },
+    sum: { mode: "quarter" },
+    prod: { mode: "quarter" },
   };
 
   // Đổi chế độ bộ lọc pill cho 1 bảng chính
@@ -4324,60 +4200,22 @@
       return;
     }
 
-    const qCols = ["Hạng mục", "Quý 1", "Quý 2", "Quý 3", "Quý 4", "Tổng cộng"];
+    const tables = reportTableData();
     const money = (n) => formatMoney(n || 0);
-    const sumCol = (arr = []) => arr.reduce((a, v) => a + (Number(v) || 0), 0);
+    const fmtCells = (cells) => cells.map((c, i) => (i === 0 ? c : money(c)));
 
-    const table = (title, headers, rows, footRow = null) => {
-      if (!rows.length && !footRow) return "";
+    const table = (spec) => {
+      if (!spec.rows.length) return "";
       return `
-        <h3>${esc(title)}</h3>
+        <h3>${esc(spec.title)}${spec.label ? ` <span class="rep-period">(${esc(spec.label)})</span>` : ""}</h3>
         <table>
-          <thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
+          <thead><tr>${spec.headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
           <tbody>
-            ${rows.map((cells) => `<tr>${cells.map((c, i) => `<td class="${i === 0 ? "name" : "text-right"}">${esc(c)}</td>`).join("")}</tr>`).join("")}
-            ${footRow ? `<tr class="total-row">${footRow.map((c, i) => `<td class="${i === 0 ? "name" : "text-right"}">${esc(c)}</td>`).join("")}</tr>` : ""}
+            ${spec.rows.map((cells) => `<tr>${fmtCells(cells).map((c, i) => `<td class="${i === 0 ? "name" : "text-right"}">${esc(c)}</td>`).join("")}</tr>`).join("")}
+            ${spec.foot ? `<tr class="total-row">${fmtCells(spec.foot).map((c, i) => `<td class="${i === 0 ? "name" : "text-right"}">${esc(c)}</td>`).join("")}</tr>` : ""}
           </tbody>
         </table>`;
     };
-
-    const pRows = (r.productQuarters.rows || []).map((row) => [
-      row.name, ...[1, 2, 3, 4].map((i) => money(row[`q${i}`])), money(row.total),
-    ]);
-    const pFoot = [
-      "Tổng cộng",
-      ...[1, 2, 3, 4].map((i) => money(sumCol((r.productQuarters.rows || []).map((row) => row[`q${i}`] || 0)))),
-      money(sumCol((r.productQuarters.rows || []).map((row) => row.total || 0))),
-    ];
-
-    const qs = r.quarterlySummary || { year: r.currentYear, revenue: [], cost: [], profit: [] };
-    const qsRows = [
-      ["Tổng thu", ...qs.revenue.map(money), money(sumCol(qs.revenue))],
-      ["Tổng chi", ...qs.cost.map(money), money(sumCol(qs.cost))],
-      ["Lợi nhuận", ...qs.profit.map(money), money(sumCol(qs.profit))],
-    ];
-
-    const ey = r.employeeYears || { years: [], rows: [] };
-    const eyHeaders = ["Nhân viên", ...ey.years.map((y) => `Năm ${y}`), "Tổng cộng"];
-    const eyRows = (ey.rows || []).map((row) => [
-      row.name,
-      ...ey.years.map((y) => money(row.values?.[y])),
-      money(sumCol(ey.years.map((y) => row.values?.[y] || 0))),
-    ]);
-    const eyFoot = [
-      "Tổng cộng",
-      ...ey.years.map((y) => money(sumCol((ey.rows || []).map((row) => row.values?.[y] || 0)))),
-      money(sumCol((ey.rows || []).flatMap((row) => ey.years.map((y) => row.values?.[y] || 0)))),
-    ];
-
-    const cqRows = (r.customerQuarters.rows || []).map((row) => [
-      row.name, ...[1, 2, 3, 4].map((i) => money(row[`q${i}`])), money(row.total),
-    ]);
-    const cqFoot = [
-      "Tổng cộng",
-      ...[1, 2, 3, 4].map((i) => money(sumCol((r.customerQuarters.rows || []).map((row) => row[`q${i}`] || 0)))),
-      money(sumCol((r.customerQuarters.rows || []).map((row) => row.total || 0))),
-    ];
 
     printWindow.document.write(`
       <!DOCTYPE html>
@@ -4395,6 +4233,7 @@
           th:first-child, td.name { text-align: left; }
           td.text-right { text-align: right; }
           .total-row td { font-weight: 700; background: #f0f7f1; }
+          .rep-period { font-weight: 400; color: #666; font-size: 12px; }
           @media print {
             button { display: none; }
           }
@@ -4408,14 +4247,14 @@
           </div>
           <div style="text-align: right;">
             <h2 style="margin: 0; font-size: 18px; color: #b98a3e;">BÁO CÁO TỔNG HỢP</h2>
-            <p style="margin: 4px 0; font-weight: 600;">Năm ${r.quarterlySummary?.year || r.currentYear}</p>
+            <p style="margin: 4px 0; font-weight: 600;">Năm ${r.productQuarters?.year || r.currentYear}</p>
             <p style="margin: 0; font-size: 12px; color: #666;">Xuất lúc: ${new Date().toLocaleString("vi-VN")}</p>
           </div>
         </div>
-        ${table(`Tổng hóa đơn theo sản phẩm × quý (năm ${r.productQuarters?.year || r.currentYear})`, qCols, pRows, pFoot)}
-        ${table(`Tổng thu / tổng chi / lợi nhuận theo quý (năm ${qs.year || r.currentYear})`, qCols, qsRows)}
-        ${table("Tổng hóa đơn theo nhân viên × năm", eyHeaders, eyRows, eyFoot)}
-        ${table(`Tổng hóa đơn theo khách hàng × quý (năm ${r.customerQuarters?.year || r.currentYear})`, qCols, cqRows, cqFoot)}
+        ${table(tables.sum)}
+        ${table(tables.prod)}
+        ${table(tables.emp)}
+        ${table(tables.cust)}
         <div style="padding-top: 30px; text-align: center; color: #777; font-size: 12px;">
           <button onclick="window.print()" style="margin-top: 10px; padding: 8px 18px; cursor: pointer; background: #1b382b; color: #fff; border: none; border-radius: 4px;">In ngay / Lưu PDF</button>
         </div>
@@ -4520,9 +4359,9 @@
     // Kích hoạt load dữ liệu
     switch (moduleName) {
       case "overview": loadOverview(); break;
-      case "accounts": loadAccounts(); loadUnlockRequests(); break;
+      case "accounts": loadAccounts(); break;
       case "staff": loadStaff(); break;
-      case "customers": loadCustomers(); loadUnlockRequests(); break;
+      case "customers": loadCustomers(); break;
       case "products": loadProducts(); break;
       case "invoices": loadInvoices(); break;
       case "promotions": loadPromotions(); break;
@@ -4549,25 +4388,7 @@
     refreshBtn.addEventListener("click", () => {
       const hash = window.location.hash.replace("#", "") || "overview";
       switchTab(hash);
-      loadUnlockRequests();
       toast("Đã đồng bộ dữ liệu mới nhất từ Supabase!");
-    });
-  }
-
-  // Nút mở modal danh sách yêu cầu mở khóa (Topbar)
-  const openUnlockBtn = document.getElementById("openUnlockRequestsBtn");
-  if (openUnlockBtn) {
-    openUnlockBtn.addEventListener("click", () => {
-      showUnlockRequestsModal();
-    });
-  }
-
-  // Nút làm mới danh sách yêu cầu mở khóa (trong module Accounts)
-  const refreshUnlockBtn = document.getElementById("refreshUnlockRequestsBtn");
-  if (refreshUnlockBtn) {
-    refreshUnlockBtn.addEventListener("click", () => {
-      loadUnlockRequests();
-      toast("Đã làm mới danh sách yêu cầu mở khóa!");
     });
   }
 
@@ -4622,7 +4443,7 @@
         phone: fd.get("phone"),
         position: fd.get("position"),
         address: fd.get("address"),
-        status: fd.get("status"),
+        status: id ? fd.get("status") : "Làm việc",
       };
       try {
         if (id) {
@@ -4671,7 +4492,7 @@
         phone: fd.get("phone"),
         dob: rawDob || null,
         address: fd.get("address"),
-        status: fd.get("status"),
+        status: id ? fd.get("status") : "Hoạt động",
       };
       try {
         if (id) {
@@ -4994,20 +4815,26 @@
         form.reset();
         const idInp = form.querySelector('[name="id"]');
         if (idInp) idInp.value = "";
-        const title = form.querySelector("h3");
-        if (title) {
-          const typeNames = {
-            accounts: "Thêm tài khoản mới",
-            staff: "Thêm nhân viên",
-            customers: "Thêm khách hàng",
-            products: "Thêm sản phẩm",
-            invoices: "Lập hóa đơn tại quầy",
-            promotions: "Tạo chương trình ưu đãi",
-            stock: "Phiếu nhập kho mới",
-            suppliers: "Thêm nhà cung cấp",
-          };
-          title.textContent = typeNames[type] || "Thêm mới";
+        // Khi thêm mới, trạng thái cố định, không cho chỉnh
+        if (type === "staff" || type === "customers") {
+          const statusSel = form.querySelector('[name="status"]');
+          if (statusSel) statusSel.disabled = true;
         }
+      }
+      // Tiêu đề nằm ở modal-header, ngoài form
+      const title = document.querySelector(`#${type}Modal .admin-modal-header h3`);
+      if (title) {
+        const typeNames = {
+          accounts: "Thêm tài khoản mới",
+          staff: "Thêm nhân viên",
+          customers: "Thêm khách hàng",
+          products: "Thêm sản phẩm",
+          invoices: "Lập hóa đơn tại quầy",
+          promotions: "Tạo chương trình ưu đãi",
+          stock: "Phiếu nhập kho mới",
+          suppliers: "Thêm nhà cung cấp",
+        };
+        title.textContent = typeNames[type] || "Thêm mới";
       }
       if (type === "promotions") {
         const typeSel = form?.querySelector('[name="type"]');
@@ -5141,25 +4968,6 @@
       case "CUSTOMER_CHANGED": {
         loadAccounts();
         loadCustomers();
-        loadUnlockRequests();
-        break;
-      }
-      case "UNLOCK_REQUEST": {
-        toast(`🔔 [Yêu cầu mở khóa] Khách hàng ${data.name || data.email || ""} vừa gửi yêu cầu xin mở lại tài khoản!`, "warning");
-        loadUnlockRequests();
-        loadAccounts();
-        loadCustomers();
-        break;
-      }
-      case "UNLOCK_APPROVED": {
-        toast(`✅ Tài khoản ${data.email || ""} đã được mở khóa thành công.`, "success");
-        loadUnlockRequests();
-        loadAccounts();
-        loadCustomers();
-        break;
-      }
-      case "UNLOCK_REJECTED": {
-        loadUnlockRequests();
         break;
       }
     }
@@ -5200,10 +5008,8 @@
   // Khởi động trang theo hash hiện tại
   const initialHash = window.location.hash.replace("#", "") || "overview";
   switchTab(initialHash);
-  loadUnlockRequests();
   window.addEventListener("popstate", () => {
     const h = window.location.hash.replace("#", "") || "overview";
     switchTab(h);
-    loadUnlockRequests();
   });
 })();

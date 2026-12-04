@@ -951,78 +951,16 @@
         listeners.forEach((fn) => fn(state.user));
       } catch (err) {
         if (err.isLocked) {
-          const isPending = err.unlockStatus === "pending";
           loginFb.innerHTML = `
             <div class="locked-modal-box" style="margin-top:12px; padding:12px 14px; background:#fff1f2; border:1px solid #fecdd3; border-radius:10px; text-align:left;">
               <div style="color:#be123c; font-weight:700; font-size:13px; margin-bottom:4px;">
                 🔒 Tài khoản đã bị khóa
               </div>
-              <p style="margin:0 0 6px; font-size:12px; color:#881337; line-height:1.4;">
-                Tài khoản <strong>${f.email}</strong> đang bị khóa bởi quản trị viên.
+              <p style="margin:0; font-size:12px; color:#881337; line-height:1.4;">
+                Tài khoản <strong>${f.email}</strong> đang bị khóa bởi quản trị viên. Vui lòng liên hệ ban quản trị để được hỗ trợ mở lại tài khoản.
               </p>
-              ${
-                isPending
-                  ? `
-                <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:6px 8px; color:#92400e; font-size:11px; margin-bottom:6px;">
-                  ⏳ <strong>Yêu cầu mở khóa của bạn đang chờ phê duyệt.</strong>
-                </div>
-              `
-                  : ""
-              }
-              <textarea id="modalUnlockReason" placeholder="${isPending ? "Cập nhật thêm lời nhắn..." : "Nhập lý do hoặc lời nhắn gửi ban quản trị (tùy chọn)..."}" style="width:100%; border:1px solid #fecdd3; border-radius:6px; padding:6px 8px; font-size:12px; font-family:inherit; resize:vertical; min-height:42px; margin-bottom:8px; box-sizing:border-box;">${err.unlockReason || ""}</textarea>
-              <button type="button" class="btn block gold" id="modalBtnRequestUnlock" style="padding:7px 10px; font-size:12px; border:none; border-radius:6px; cursor:pointer; width:100%; font-weight:600;">
-                ${isPending ? "📩 Cập nhật yêu cầu mở tài khoản" : "📩 Xin mở lại tài khoản"}
-              </button>
-              <div id="modalUnlockNotice" style="margin-top:6px; font-size:11px; font-weight:600;"></div>
             </div>
           `;
-          const reqBtn = $("#modalBtnRequestUnlock", loginFb);
-          const notice = $("#modalUnlockNotice", loginFb);
-          const reasonEl = $("#modalUnlockReason", loginFb);
-          reqBtn?.addEventListener("click", async () => {
-            reqBtn.disabled = true;
-            reqBtn.textContent = "Đang gửi yêu cầu...";
-            try {
-              const res = await api("/auth/request-unlock", {
-                method: "POST",
-                body: {
-                  email: f.email,
-                  reason: reasonEl ? reasonEl.value : "",
-                },
-              });
-              notice.style.color = "#047857";
-              notice.textContent =
-                "✅ " + (res.message || "Đã gửi yêu cầu xin mở lại tài khoản!");
-              reqBtn.disabled = false;
-              reqBtn.textContent = "📩 Cập nhật lại yêu cầu";
-            } catch (uErr) {
-              notice.style.color = "#b91c1c";
-              notice.textContent = "Lỗi: " + uErr.message;
-              reqBtn.disabled = false;
-              reqBtn.textContent = "📩 Thử lại";
-            }
-          });
-
-          // Polling phát hiện tài khoản được mở
-          if (window._modalUnlockPoll) clearInterval(window._modalUnlockPoll);
-          window._modalUnlockPoll = setInterval(async () => {
-            try {
-              const st = await api(
-                "/auth/unlock-status?email=" + encodeURIComponent(f.email),
-              );
-              if (st && st.isActive) {
-                clearInterval(window._modalUnlockPoll);
-                window._modalUnlockPoll = null;
-                if (notice) {
-                  notice.style.color = "#047857";
-                  notice.innerHTML =
-                    "🎉 <strong>Tài khoản đã được mở khóa!</strong> Bạn có thể bấm Đăng nhập ngay.";
-                }
-                if (reqBtn) reqBtn.style.display = "none";
-                loginSubmit.disabled = false;
-              }
-            } catch {}
-          }, 3000);
         } else {
           loginFb.textContent = err.message;
         }
@@ -1544,49 +1482,6 @@
           return;
         }
 
-        // 2. Nếu đang mở modal đăng nhập và tài khoản được mở khóa
-        const notice = $("#modalUnlockNotice");
-        const box = $(".locked-modal-box");
-        const mailInput = $('[name="email"]', $("#authDialog"));
-        const curEmail = (mailInput?.value || "").trim().toLowerCase();
-        if (
-          curEmail &&
-          data?.email &&
-          data.email.toLowerCase() === curEmail &&
-          data?.isActive !== false
-        ) {
-          if (notice) {
-            notice.style.color = "#047857";
-            notice.innerHTML =
-              "🎉 <strong>Tài khoản đã được Quản trị viên mở khóa!</strong> Vui lòng bấm Đăng nhập.";
-          }
-          if (box) {
-            box.style.borderColor = "#a7f3d0";
-            box.style.background = "#f0fdf4";
-          }
-          const sub = $("#loginSubmit");
-          if (sub) sub.disabled = false;
-        }
-        break;
-      }
-      case "UNLOCK_APPROVED": {
-        const notice = $("#modalUnlockNotice");
-        const box = $(".locked-modal-box");
-        const mailInput = $('[name="email"]', $("#authDialog"));
-        const curEmail = (mailInput?.value || "").trim().toLowerCase();
-        if (curEmail && data?.email && data.email.toLowerCase() === curEmail) {
-          if (notice) {
-            notice.style.color = "#047857";
-            notice.innerHTML =
-              "🎉 <strong>Tài khoản đã được Quản trị viên mở khóa!</strong> Vui lòng bấm Đăng nhập.";
-          }
-          if (box) {
-            box.style.borderColor = "#a7f3d0";
-            box.style.background = "#f0fdf4";
-          }
-          const sub = $("#loginSubmit");
-          if (sub) sub.disabled = false;
-        }
         break;
       }
     }
@@ -1630,25 +1525,6 @@
         setTimeout(initRealtime, 4000);
       };
     } catch {}
-
-    // 3. Kiểm tra định kỳ (heartbeat) tài khoản đang đăng nhập phòng trường hợp mất mạng/SSE
-    setInterval(async () => {
-      const token = getAuthToken();
-      const email = getLoggedInUserEmail();
-      if (token && email) {
-        try {
-          const res = await fetch(
-            "/api/auth/unlock-status?email=" + encodeURIComponent(email),
-          );
-          if (res.ok) {
-            const st = await res.json();
-            if (st && st.isActive === false) {
-              handleAccountLocked();
-            }
-          }
-        } catch {}
-      }
-    }, 3000);
   }
 
   initRealtime();

@@ -13,7 +13,6 @@ const {
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { broadcastRealtime } = require("../../realtime");
-const unlockRequests = require("../../unlock-requests");
 
 const adminRouter = createAdminRouter({
   db,
@@ -27,7 +26,6 @@ const adminRouter = createAdminRouter({
   jwt,
   JWT_SECRET,
   broadcastRealtime,
-  unlockRequests,
 });
 
 module.exports = adminRouter;

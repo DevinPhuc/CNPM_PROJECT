@@ -20,7 +20,6 @@ const SERVER_INSTANCE_ID = `srv_${SERVER_BOOT_TIME}_${Math.random().toString(36)
 const db = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const { handleSseConnection, broadcastRealtime, setServerInstanceId } = require("./realtime");
 setServerInstanceId(SERVER_INSTANCE_ID);
-const unlockRequests = require("./unlock-requests");
 const app = express();
 app.use(express.json({ limit: "100kb" }));
 
@@ -67,7 +66,7 @@ const auth = wrap(async (req, _res, next) => {
   }
   const user = one(must(await db.from("users").select("id,is_active").eq("id", req.uid).limit(1)));
   if (!user || !user.is_active) {
-    const err = new HttpError(403, "Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng bấm 'Xin mở lại tài khoản' để gửi yêu cầu hỗ trợ.");
+    const err = new HttpError(403, "Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng liên hệ ban quản trị để được hỗ trợ.");
     err.isLocked = true;
     throw err;
   }
@@ -122,13 +121,10 @@ app.post("/api/auth/login", wrap(async (req, res) => {
   const user = one(must(await db.from("users").select("id,password_hash,is_active,roles").eq("email", mail).limit(1)));
   if (!user) throw new HttpError(401, "Email hoặc mật khẩu chưa chính xác.");
 
-  // Nếu tài khoản đã bị khóa, báo lỗi ngay lập tức kèm trạng thái yêu cầu mở khóa
+  // Nếu tài khoản đã bị khóa, báo lỗi ngay lập tức
   if (!user.is_active) {
-    const pendingReq = unlockRequests ? unlockRequests.getLatestStatusByEmail(mail) : null;
-    const err = new HttpError(403, "Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng bấm 'Xin mở lại tài khoản' để gửi yêu cầu hỗ trợ.");
+    const err = new HttpError(403, "Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng liên hệ ban quản trị để được hỗ trợ.");
     err.isLocked = true;
-    err.unlockStatus = pendingReq ? pendingReq.status : null;
-    err.unlockReason = pendingReq ? pendingReq.reason : "";
     throw err;
   }
 
@@ -139,54 +135,6 @@ app.post("/api/auth/login", wrap(async (req, res) => {
   // đảm bảo có hồ sơ customers (phòng khi user tạo từ nơi khác)
   must(await db.from("customers").upsert({ user_id: user.id }, { onConflict: "user_id", ignoreDuplicates: true }));
   res.json({ token: signToken(user.id), user: await publicUser(user.id) });
-}));
-
-app.post("/api/auth/request-unlock", wrap(async (req, res) => {
-  const email = String(req.body?.email || "").trim().toLowerCase();
-  const reason = String(req.body?.reason || "").trim();
-  if (!email) throw new HttpError(400, "Vui lòng nhập email tài khoản cần mở khóa.");
-  const user = one(must(await db.from("users").select("id,email,first_name,last_name,phone,is_active").eq("email", email).limit(1)));
-  if (!user) throw new HttpError(404, "Không tìm thấy tài khoản với email này trong hệ thống.");
-  if (user.is_active) {
-    return res.json({ ok: true, isAlreadyActive: true, message: "Tài khoản của bạn hiện đang ở trạng thái hoạt động bình thường, bạn có thể đăng nhập ngay." });
-  }
-
-  const reqItem = unlockRequests.addOrUpdateUnlockRequest({
-    userId: user.id,
-    email: user.email,
-    name: fullName(user) || user.email,
-    phone: user.phone || "",
-    reason,
-  });
-
-  console.log(`[YÊU CẦU MỞ KHÓA] Khách hàng yêu cầu mở lại tài khoản: ${email} (${user.id})`);
-  broadcastRealtime("UNLOCK_REQUEST", {
-    requestId: reqItem.id,
-    email: user.email,
-    name: fullName(user) || user.email,
-    userId: user.id,
-    reason: reqItem.reason,
-    time: reqItem.createdAt,
-  });
-
-  res.json({
-    ok: true,
-    requestId: reqItem.id,
-    message: "Yêu cầu xin mở lại tài khoản đã được gửi thành công đến Ban Quản Trị Jewels. Quản trị viên sẽ sớm kiểm tra và mở khóa tài khoản cho bạn."
-  });
-}));
-
-app.get("/api/auth/unlock-status", wrap(async (req, res) => {
-  const email = String(req.query?.email || "").trim().toLowerCase();
-  if (!email) throw new HttpError(400, "Vui lòng cung cấp email.");
-  const user = one(must(await db.from("users").select("id,is_active").eq("email", email).limit(1)));
-  if (!user) throw new HttpError(404, "Không tìm thấy tài khoản.");
-  const reqItem = unlockRequests.getLatestStatusByEmail(email);
-  res.json({
-    isActive: Boolean(user.is_active),
-    requestStatus: reqItem ? reqItem.status : null,
-    resolvedAt: reqItem ? reqItem.resolvedAt : null,
-  });
 }));
 
 app.get("/api/me", auth, wrap(async (req, res) => res.json(await publicUser(req.uid))));
@@ -1127,7 +1075,7 @@ app.get("/api/realtime/events", handleSseConnection);
 
 // ---------- api quản trị (admin) ----------
 const { createAdminRouter } = require("./admin-routes");
-app.use("/api/admin", createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName, bcrypt, jwt, JWT_SECRET, broadcastRealtime, unlockRequests, SERVER_INSTANCE_ID }));
+app.use("/api/admin", createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName, bcrypt, jwt, JWT_SECRET, broadcastRealtime, SERVER_INSTANCE_ID }));
 
 // ---------- file tĩnh & lỗi ----------
 const root = path.join(__dirname, "..");
@@ -1170,8 +1118,6 @@ app.use((err, _req, res, _next) => {
     error: msg,
     message: msg,
     isLocked: Boolean(err.isLocked || (msg && msg.toLowerCase().includes("khóa"))),
-    unlockStatus: err.unlockStatus || null,
-    unlockReason: err.unlockReason || null,
   });
 });
 

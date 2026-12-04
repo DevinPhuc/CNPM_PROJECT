@@ -68,16 +68,6 @@
                 " />
             <span>Quản lý tài khoản & vai trò</span>
           </div>
-          <span class="admin-nav-badge" id="navUnlockBadge" style="
-                display: none;
-                background: #e11d48;
-                color: #fff;
-                font-size: 10px;
-                padding: 1px 6px;
-                border-radius: 10px;
-                font-weight: 700;
-              ">
-          </span>
         </a>
         <a class="admin-nav-item" href="#staff">
           <img src="../shared/images/Icons/user.png" alt="" style="
@@ -168,20 +158,6 @@
                 display: inline-flex;
                 align-items: center;
               ">Xem Cửa Hàng</a>
-          <button type="button" class="admin-secondary-btn" id="openUnlockRequestsBtn"
-            title="Xem danh sách yêu cầu mở khóa tài khoản" style="display: inline-flex; align-items: center; gap: 6px">
-            <span style="font-size: 14px">🔔</span>
-            <span>Yêu cầu mở khóa</span>
-            <span class="unlock-counter-badge" id="unlockBadge" style="
-                  display: none;
-                  background: #e11d48;
-                  color: #fff;
-                  font-size: 11px;
-                  padding: 2px 7px;
-                  border-radius: 10px;
-                  font-weight: 700;
-                ">0</span>
-          </button>
           <button type="button" class="admin-secondary-btn" id="refreshDataBtn">
             Làm mới dữ liệu
           </button>
@@ -363,53 +339,6 @@
               </button>
             </div>
           </div>
-          <!-- KHỐI YÊU CẦU MỞ KHÓA TÀI KHOẢN -->
-          <div class="unlock-requests-card" id="unlockRequestsSection" style="
-                margin-bottom: 20px;
-                background: #fffbf7;
-                border: 1px solid #fed7aa;
-                border-radius: 12px;
-                padding: 16px 20px;
-              ">
-            <div style="
-                  display: flex;
-                  justify-content: space-between;
-                  align-items: center;
-                  flex-wrap: wrap;
-                  gap: 8px;
-                  margin-bottom: 12px;
-                ">
-              <div>
-                <h3 style="
-                      margin: 0;
-                      font-size: 16px;
-                      font-weight: 700;
-                      display: flex;
-                      align-items: center;
-                      gap: 8px;
-                      color: #9a3412;
-                    ">
-                  <span>📩 Yêu cầu xin mở lại tài khoản</span>
-                  <span id="pendingUnlockCountBadge" class="table-tag" style="
-                        background: #ffedd5;
-                        color: #c2410c;
-                        border: 1px solid #fdba74;
-                        font-size: 12px;
-                        font-weight: 700;
-                      ">0 chờ xử lý</span>
-                </h3>
-                <small style="color: #78350f">Khách hàng có tài khoản bị khóa gửi yêu cầu hỗ trợ mở lại
-                  qua trang đăng nhập</small>
-              </div>
-              <div style="display: flex; gap: 8px">
-                <button type="button" class="mini-btn" id="refreshUnlockRequestsBtn">
-                  Làm mới yêu cầu
-                </button>
-              </div>
-            </div>
-            <div id="unlockRequestsTable" class="admin-list" style="margin: 0"></div>
-          </div>
-
           <div class="admin-management-layout">
             <div class="admin-table-wrap">
               <div class="admin-list" id="accountsTable"></div>
@@ -506,8 +435,8 @@
                 <label>Địa chỉ làm việc<input name="address" type="text"
                     placeholder="Trụ sở Jewels - Q.1, TP.HCM" /></label>
                 <label>Trạng thái
-                  <select name="status">
-                    <option value="Làm việc">Đang làm việc</option>
+                  <select name="status" disabled>
+                    <option value="Làm việc" selected>Đang làm việc</option>
                     <option value="Nghỉ việc">Nghỉ việc</option>
                   </select>
                 </label>
@@ -550,7 +479,7 @@
           <div class="admin-modal-backdrop" id="customersModal" hidden>
             <div class="admin-modal">
               <div class="admin-modal-header">
-                <h3 id="customerFormTitle">Hồ sơ khách hàng</h3>
+                <h3 id="customerFormTitle">Thêm khách hàng</h3>
                 <button type="button" class="admin-modal-close" data-close-modal="customersModal">&times;</button>
               </div>
               <form id="customerForm" class="admin-form">
@@ -561,7 +490,7 @@
                 <label>Ngày sinh<input name="dob" type="date" /></label>
                 <label>Địa chỉ giao hàng<input name="address" type="text" placeholder="Địa chỉ mặc định" /></label>
                 <label>Trạng thái
-                  <select name="status">
+                  <select name="status" disabled>
                     <option value="Hoạt động">Hoạt động</option>
                     <option value="Khóa">Khóa tài khoản</option>
                   </select>
@@ -1141,16 +1070,16 @@
                 <span class="report-filter-label" id="sumFilterLabel"></span>
               </div>
               <div class="pill-filter" id="sumPillFilter">
-                <button type="button" class="pill-seg-btn active" data-qmode="month">Theo tháng</button>
-                <button type="button" class="pill-seg-btn" data-qmode="quarter">Theo quý</button>
+                <button type="button" class="pill-seg-btn" data-qmode="month">Theo tháng</button>
+                <button type="button" class="pill-seg-btn active" data-qmode="quarter">Theo quý</button>
                 <button type="button" class="pill-seg-btn" data-qmode="year">Theo năm</button>
               </div>
               <div class="analytics-filter-controls" style="margin: 10px 0 4px">
-                <div class="filter-group" id="sumGroupMonth">
+                <div class="filter-group" id="sumGroupMonth" style="display: none">
                   <select id="sumMonthYearSelect" class="admin-search" style="padding: 6px 12px; min-width: 110px"></select>
                   <select id="sumMonthSelect" class="admin-search" style="padding: 6px 12px; min-width: 110px"></select>
                 </div>
-                <div class="filter-group" id="sumGroupQuarter" style="display: none">
+                <div class="filter-group" id="sumGroupQuarter">
                   <select id="sumQuarterYearSelect" class="admin-search" style="padding: 6px 12px; min-width: 110px"></select>
                   <select id="sumQuarterSelect" class="admin-search" style="padding: 6px 12px; min-width: 100px"></select>
                   <select id="sumQuarterMonthSelect" class="admin-search" style="padding: 6px 12px; min-width: 110px"></select>
@@ -1198,16 +1127,16 @@
                 <span class="report-filter-label" id="prodFilterLabel"></span>
               </div>
               <div class="pill-filter" id="prodPillFilter">
-                <button type="button" class="pill-seg-btn active" data-qmode="month">Theo tháng</button>
-                <button type="button" class="pill-seg-btn" data-qmode="quarter">Theo quý</button>
+                <button type="button" class="pill-seg-btn" data-qmode="month">Theo tháng</button>
+                <button type="button" class="pill-seg-btn active" data-qmode="quarter">Theo quý</button>
                 <button type="button" class="pill-seg-btn" data-qmode="year">Theo năm</button>
               </div>
               <div class="analytics-filter-controls" style="margin: 10px 0 4px">
-                <div class="filter-group" id="prodGroupMonth">
+                <div class="filter-group" id="prodGroupMonth" style="display: none">
                   <select id="prodMonthYearSelect" class="admin-search" style="padding: 6px 12px; min-width: 110px"></select>
                   <select id="prodMonthSelect" class="admin-search" style="padding: 6px 12px; min-width: 110px"></select>
                 </div>
-                <div class="filter-group" id="prodGroupQuarter" style="display: none">
+                <div class="filter-group" id="prodGroupQuarter">
                   <select id="prodQuarterYearSelect" class="admin-search" style="padding: 6px 12px; min-width: 110px"></select>
                   <select id="prodQuarterSelect" class="admin-search" style="padding: 6px 12px; min-width: 100px"></select>
                   <select id="prodQuarterMonthSelect" class="admin-search" style="padding: 6px 12px; min-width: 110px"></select>
@@ -1250,10 +1179,10 @@
           <!-- BỘ LỌC DÙNG CHUNG CHO CÁC BẢNG CÒN LẠI (không dùng pill) -->
           <div class="analytics-filter-container">
             <div class="analytics-filter-tabs" role="tablist">
-              <button type="button" class="analytics-tab-btn active" data-period="month">
+              <button type="button" class="analytics-tab-btn" data-period="month">
                 Theo tháng
               </button>
-              <button type="button" class="analytics-tab-btn" data-period="quarter">
+              <button type="button" class="analytics-tab-btn active" data-period="quarter">
                 Theo quý
               </button>
               <button type="button" class="analytics-tab-btn" data-period="year">
@@ -1263,7 +1192,7 @@
 
             <div class="analytics-filter-controls">
               <!-- Mode Tháng -->
-              <div class="filter-group" id="filterGroupMonth">
+              <div class="filter-group" id="filterGroupMonth" style="display: none">
                 <label for="analyticsMonthYearSelect">Chọn năm:</label>
                 <select id="analyticsMonthYearSelect" class="admin-search" style="padding: 6px 12px; min-width: 110px"></select>
                 <label for="analyticsMonthSelect">Chọn tháng:</label>
@@ -1271,7 +1200,7 @@
               </div>
 
               <!-- Mode Quý -->
-              <div class="filter-group" id="filterGroupQuarter" style="display: none">
+              <div class="filter-group" id="filterGroupQuarter">
                 <label for="analyticsQuarterYearSelect">Chọn năm:</label>
                 <select id="analyticsQuarterYearSelect" class="admin-search" style="padding: 6px 12px; min-width: 110px"></select>
                 <label for="analyticsQuarterSelect">Chọn quý:</label>
@@ -1359,8 +1288,9 @@
   <div id="adminToasts"></div>
 
   <script src="../shared/js/vendor/bootstrap.bundle.min.js"></script>
+  <!-- xlsx-js-style 1.2.0 (nhánh SheetJS 0.18.5 có hỗ trợ định dạng ô: font/fill/border) -->
   <script src="../shared/js/vendor/xlsx.full.min.js"></script>
-  <script src="js/admin.js?v=20261204_3"></script>
+  <script src="js/admin.js?v=20261205_1"></script>
 </body>
 
 </html>

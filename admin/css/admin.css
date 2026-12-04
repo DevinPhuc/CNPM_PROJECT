@@ -969,6 +969,12 @@ h6 {
   box-shadow: 0 0 0 2px rgb(52 91 74 / 12%);
 }
 
+.admin-form select:disabled {
+  background: #f2f4f1;
+  color: #8a918b;
+  cursor: not-allowed;
+}
+
 .admin-form-actions {
   display: flex;
   justify-content: flex-end;
@@ -1582,6 +1588,18 @@ h6 {
 /* BỘ LỌC PILL (SEGMENTED CONTROL) CHO 2 BẢNG BÁO CÁO CHÍNH - Đã đồng bộ cùng .analytics-filter-tabs ở trên */
 
 /* BIỂU ĐỒ CỘT NHÓM (thu / chi / lợi nhuận theo quý) */
+.report-duo-grid > .chart-card {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Biểu đồ cao bằng bảng bên trái: vùng vẽ giãn hết chiều cao thẻ */
+.report-duo-grid > .chart-card .bar-chart-container {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 220px;
+}
+
 .grp-bars {
   display: flex;
   align-items: flex-end;
@@ -3122,19 +3140,6 @@ html[data-theme="dark"] [style*="background: #fdf6ec"] {
   color: #92400e !important;
 }
 
-html[data-theme="dark"] .unlock-requests-card {
-  background: var(--ignara-card-2) !important;
-  border-color: var(--ignara-line-2) !important;
-}
-
-html[data-theme="dark"] .unlock-requests-card h3 {
-  color: #ffffff !important;
-}
-
-html[data-theme="dark"] .unlock-requests-card small {
-  color: var(--ignara-muted) !important;
-}
-
 html[data-theme="dark"] [style*="background:#faf8f5"],
 html[data-theme="dark"] [style*="background: #faf8f5"] {
   background: var(--ignara-card) !important;
@@ -3242,6 +3247,12 @@ html[data-theme="dark"] input::placeholder,
 html[data-theme="dark"] textarea::placeholder,
 html[data-theme="dark"] .admin-search::placeholder {
   color: var(--ignara-faint) !important;
+}
+
+html[data-theme="dark"] .admin-form select:disabled {
+  background: var(--ignara-card-2) !important;
+  color: var(--ignara-faint) !important;
+  cursor: not-allowed;
 }
 
 html[data-theme="dark"] input:focus,
