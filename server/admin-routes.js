@@ -17,20 +17,26 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
 
   // Middleware bảo vệ / nhận diện phiên admin
   const adminAuth = wrap(async (req, _res, next) => {
+    // Đăng nhập là điểm vào công khai duy nhất.
+    if (req.path === "/auth/login") return next();
+
     const authHeader = req.headers.authorization || "";
-    if (authHeader.startsWith("Bearer ")) {
-      try {
-        const payload = jwt.verify(authHeader.replace(/^Bearer /, ""), JWT_SECRET);
-        const user = one(must(await db.from("users").select("id,email,roles,is_active").eq("id", payload.sub).limit(1)));
-        if (user && user.is_active && (user.roles?.includes("ADMIN") || user.roles?.includes("SALES_STAFF"))) {
-          req.adminUser = user;
-          return next();
-        }
-      } catch (err) {
-        if (err.status === 401) throw err;
-      }
+    if (!authHeader.startsWith("Bearer ")) {
+      throw new HttpError(401, "Vui lòng đăng nhập quản trị.");
     }
-    // Hỗ trợ phiên dev hoặc token lưu ở client
+
+    let payload;
+    try {
+      payload = jwt.verify(authHeader.replace(/^Bearer /, ""), JWT_SECRET);
+    } catch {
+      throw new HttpError(401, "Phiên đăng nhập không hợp lệ hoặc đã hết hạn.");
+    }
+
+    const user = one(must(await db.from("users").select("id,email,roles,is_active").eq("id", payload.sub).limit(1)));
+    if (!user || !user.is_active || !(user.roles?.includes("ADMIN") || user.roles?.includes("SALES_STAFF"))) {
+      throw new HttpError(403, "Tài khoản không có quyền truy cập quản trị.");
+    }
+    req.adminUser = user;
     next();
   });
 
@@ -1261,45 +1267,36 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   }));
 
   router.get("/products", wrap(async (_req, res) => {
-    const [
-      { data: products, error: pErr },
-      { data: variants },
-      { data: images },
-      { data: categories },
-    ] = await Promise.all([
-      db.from("products").select("*").order("pro_id", { ascending: false }),
-      db.from("product_variants").select("variant_id,pro_id,price,stock_quantity,material,gemstone,size,is_active"),
-      db.from("product_images").select("pro_id,image_url,is_primary"),
-      db.from("categories").select("cat_id,name"),
-    ]);
-    if (pErr) throw new HttpError(500, pErr.message);
+    // Một truy vấn Supabase duy nhất, dùng quan hệ khóa ngoại để lấy dữ liệu nhiều bảng.
+    const rows = must(await db.from("products").select(`
+      pro_id,
+      name,
+      base_price,
+      description,
+      is_active,
+      cat_id,
+      categories ( name ),
+      product_variants ( variant_id, pro_id, price, stock_quantity, material, gemstone, size, is_active ),
+      product_images ( pro_id, image_url, is_primary )
+    `).order("pro_id", { ascending: false }));
 
-    const catMap = {};
-    for (const c of categories || []) catMap[c.cat_id] = c.name;
-
-    const varMap = {};
-    for (const v of variants || []) {
-      (varMap[v.pro_id] ||= []).push(v);
-    }
-
-    const imgMap = {};
-    for (const im of images || []) {
-      if (!imgMap[im.pro_id] || im.is_primary) imgMap[im.pro_id] = im.image_url;
-    }
-
-    const result = (products || []).map((p) => {
-      const vars = varMap[p.pro_id] || [];
+    const result = (rows || []).map((p) => {
+      const vars = [...(p.product_variants || [])].sort(
+        (a, b) => Number(a.variant_id) - Number(b.variant_id)
+      );
       const totalStock = vars.reduce((s, v) => s + (Number(v.stock_quantity) || 0), 0);
       const displayPrice = vars.length > 0 && vars[0].price ? Number(vars[0].price) : Number(p.base_price || 0);
+      const images = p.product_images || [];
+      const primaryImage = images.find((im) => im.is_primary) || images[0];
       return {
         id: p.pro_id,
         name: p.name,
-        category: catMap[p.cat_id] || "Trang sức",
+        category: p.categories?.name || "Trang sức",
         categoryId: p.cat_id,
         price: displayPrice,
         stock: totalStock,
         description: p.description || "",
-        image: imgMap[p.pro_id] || "../shared/images/product-item1.jpg",
+        image: primaryImage?.image_url || "../shared/images/product-item1.jpg",
         status: !p.is_active ? "Tạm ngừng kinh doanh" : totalStock <= 0 ? "Hết hàng tạm thời" : "Đang mở bán",
         isActive: Boolean(p.is_active),
         variants: vars,

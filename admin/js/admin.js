@@ -513,7 +513,7 @@
     staff: [],
     customers: [],
     products: [],
-    categories: [],
+    productMap: null,
     invoices: [],
     promotions: [],
     orders: [],
@@ -1129,40 +1129,185 @@
       }).join("");
   }
 
-  async function loadProducts(forOverview = false) {
-    try {
-      const [products, cats] = await Promise.all([
-        api("/products"),
-        api("/categories"),
-      ]);
-      state.products = products;
-      state.categories = cats;
+  // ---------- TÌM KIẾM NÂNG CAO: MAP + LỌC AND/OR TRÊN FRONTEND ----------
+  function setProducts(products) {
+    state.products = products || [];
+    state.productMap = window.JewelsAdvancedSearch.toRecordMap(state.products);
+    fillProductFilterOptions();
+  }
 
-      // Cập nhật select danh mục trong form
-      const catSelect = document.getElementById("productCategorySelect");
-      if (catSelect && cats.length > 0) {
-        catSelect.innerHTML = cats.map((c) => `<option value="${c.cat_id}">${c.name}</option>`).join("");
-      }
+  function fillProductFilterOptions() {
+    const products = state.products || [];
+    const cats = [];
+    const seenCats = new Set();
+    for (const p of products) {
+      if (p.categoryId == null || seenCats.has(String(p.categoryId))) continue;
+      seenCats.add(String(p.categoryId));
+      cats.push({ id: p.categoryId, name: p.category || String(p.categoryId) });
+    }
+    cats.sort((a, b) => Number(a.id) - Number(b.id));
+
+    const catSel = document.getElementById("productFilterCategory");
+    if (catSel) {
+      const prev = catSel.value;
+      catSel.innerHTML =
+        '<option value="">Tất cả danh mục</option>' +
+        cats.map((c) => `<option value="${c.id}">${c.name}</option>`).join("");
+      if (Array.from(catSel.options).some((o) => o.value === prev)) catSel.value = prev;
+    }
+
+    // Select danh mục trong form thêm/sửa dùng chung dữ liệu đã tải, không gọi thêm API.
+    const formCatSel = document.getElementById("productCategorySelect");
+    if (formCatSel && cats.length > 0) {
+      const prev = formCatSel.value;
+      formCatSel.innerHTML = cats
+        .map((c) => `<option value="${c.id}">${c.name}</option>`)
+        .join("");
+      if (Array.from(formCatSel.options).some((o) => o.value === prev)) formCatSel.value = prev;
+    }
+
+    const matSel = document.getElementById("productFilterMaterial");
+    if (matSel) {
+      const prev = matSel.value;
+      const materials = [...new Set(
+        products.flatMap((p) =>
+          (p.variants || []).map((v) => v.material).filter(Boolean)
+        )
+      )].sort((a, b) => String(a).localeCompare(String(b), "vi"));
+      matSel.innerHTML =
+        '<option value="">Tất cả chất liệu</option>' +
+        materials.map((m) => `<option value="${m}">${m}</option>`).join("");
+      if (Array.from(matSel.options).some((o) => o.value === prev)) matSel.value = prev;
+    }
+  }
+
+  function readProductFilters() {
+    const val = (id) => document.getElementById(id)?.value ?? "";
+    return {
+      keyword: val("productSearch"),
+      categoryId: val("productFilterCategory"),
+      material: val("productFilterMaterial"),
+      priceMax: val("productFilterPrice").replace(/\D/g, ""),
+      stockStatus: val("productFilterStock"),
+      status: val("productFilterStatus"),
+    };
+  }
+
+  function readProductLogic() {
+    const checked = document.querySelector('input[name="productLogic"]:checked');
+    return checked?.value === "OR" ? "OR" : "AND";
+  }
+
+  // Chưa tải xong dữ liệu thì không cho tìm kiếm (tránh kết quả sai trên Map rỗng/cũ).
+  function setProductSearchReady(ready) {
+    const form = document.getElementById("productAdvSearch");
+    if (!form) return;
+    form.querySelectorAll("input, select, button").forEach((el) => {
+      el.disabled = !ready;
+    });
+    const info = document.getElementById("productSearchInfo");
+    if (info && !ready) info.textContent = "Đang tải dữ liệu...";
+  }
+
+  async function loadProducts(forOverview = false) {
+    setProductSearchReady(false);
+    try {
+      // Một request dữ liệu duy nhất: sản phẩm + danh mục + biến thể + ảnh đã join sẵn.
+      const products = await api("/products");
+      setProducts(products);
 
       if (forOverview) {
         renderOverviewProducts();
       } else {
-        renderProductsTable(document.getElementById("productSearch")?.value || "");
+        renderProductsTable();
         renderOverviewProducts();
       }
     } catch (err) {
       toast("Lỗi tải sản phẩm: " + err.message, "error");
+    } finally {
+      setProductSearchReady(true);
     }
   }
 
-  function renderProductsTable(keyword = "") {
+  const PRODUCT_STOCK_FILTER_LABELS = { in: "Còn hàng", low: "Sắp hết", out: "Hết hàng" };
+
+  function productFilterChips(filters) {
+    const chips = [];
+    if (filters.keyword) chips.push({ key: "keyword", text: `Từ khóa: "${filters.keyword}"` });
+    if (filters.categoryId) {
+      const catSel = document.getElementById("productFilterCategory");
+      const catLabel = catSel?.selectedOptions?.[0]?.textContent?.trim() || filters.categoryId;
+      chips.push({ key: "categoryId", text: `Danh mục: ${catLabel}` });
+    }
+    if (filters.material) chips.push({ key: "material", text: `Chất liệu: ${filters.material}` });
+    if (filters.priceMax) chips.push({ key: "priceMax", text: `Giá ≤ ${formatMoney(filters.priceMax)}` });
+    if (filters.stockStatus) {
+      const stockLabel = PRODUCT_STOCK_FILTER_LABELS[filters.stockStatus] || filters.stockStatus;
+      chips.push({ key: "stockStatus", text: `Tồn kho: ${stockLabel}` });
+    }
+    if (filters.status) chips.push({ key: "status", text: `Trạng thái: ${filters.status}` });
+    return chips;
+  }
+
+  function renderProductFilterChips(filters) {
+    const box = document.getElementById("productFilterChips");
+    if (!box) return 0;
+    const chips = productFilterChips(filters);
+    box.textContent = "";
+    chips.forEach((chip) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "adv-chip";
+      btn.dataset.filter = chip.key;
+      btn.setAttribute("aria-label", `Bỏ lọc ${chip.text}`);
+      btn.append(chip.text);
+      const x = document.createElement("span");
+      x.className = "adv-chip-remove";
+      x.setAttribute("aria-hidden", "true");
+      x.textContent = "×";
+      btn.append(x);
+      box.append(btn);
+    });
+    return chips.length;
+  }
+
+  function clearProductFilter(key) {
+    const fieldId = {
+      keyword: "productSearch",
+      categoryId: "productFilterCategory",
+      material: "productFilterMaterial",
+      priceMax: "productFilterPrice",
+      stockStatus: "productFilterStock",
+      status: "productFilterStatus",
+    }[key];
+    const field = fieldId && document.getElementById(fieldId);
+    if (!field) return;
+    field.value = "";
+    renderProductsTable();
+  }
+
+  function renderProductsTable() {
     const table = document.getElementById("productsTable");
     if (!table) return;
-    const filter = String(keyword || "").toLowerCase();
-    const rows = state.products.filter((p) =>
-      p.name.toLowerCase().includes(filter) ||
-      p.category.toLowerCase().includes(filter)
+    const total = state.productMap ? state.productMap.size : 0;
+    const filters = readProductFilters();
+    const mode = readProductLogic();
+    const rows = window.JewelsAdvancedSearch.filterRecords(
+      state.productMap ? state.productMap.values() : [],
+      filters,
+      mode
     );
+
+    const info = document.getElementById("productSearchInfo");
+    if (info) {
+      info.textContent = rows.length === 0
+        ? `Không có sản phẩm phù hợp (0/${total})`
+        : `Tìm thấy ${rows.length}/${total} sản phẩm`;
+    }
+
+    const chipCount = renderProductFilterChips(filters);
+    const clearBtn = document.getElementById("productClearFilters");
+    if (clearBtn) clearBtn.hidden = chipCount === 0 && mode === "AND";
 
     // Sắp xếp trạng thái hiện hữu (Đang mở bán) xếp từ trên xuống dưới
     rows.sort((a, b) => {
@@ -1187,18 +1332,23 @@
       "productsTable",
       rows,
       "sản phẩm",
-      () => renderProductsTable(document.getElementById("productSearch")?.value || ""),
-      filter
+      renderProductsTable,
+      JSON.stringify(filters) + mode
     );
 
     const grid = "60px minmax(160px, 1.6fr) minmax(110px, 1.1fr) minmax(110px, 1fr) minmax(85px, 0.8fr) minmax(110px, 1.1fr) minmax(100px, 1fr)";
     table.innerHTML = buildRowHeader(["Hình ảnh", "Tên sản phẩm", "Danh mục", "Giá niêm yết", "Tồn kho", "Trạng thái", "Thao tác"], grid) +
-      pageRows.map((item) => `
+      pageRows.map((item) => {
+        const variantLabel = [...new Set(
+          (item.variants || []).flatMap((v) => [v.material, v.gemstone]).filter(Boolean)
+        )].join(" · ");
+        return `
         <div class="admin-row" style="grid-template-columns: ${grid};">
           <img src="${item.image}" alt="" class="table-thumb">
           <div>
             <strong>${item.name}</strong>
             <small style="display:block; color:#888;">Mã: #PRO-${item.id}</small>
+            ${variantLabel ? `<small style="display:block; color:#888;">${variantLabel}</small>` : ""}
           </div>
           <span>${item.category}</span>
           <strong style="color:var(--admin-gold);">${formatMoney(item.price)}</strong>
@@ -1209,7 +1359,8 @@
             <button type="button" class="mini-btn danger" onclick="deleteProduct(${item.id})">Ẩn</button>
           </div>
         </div>
-      `).join("");
+      `;
+      }).join("");
   }
 
   window.editProduct = (id) => {
@@ -1629,7 +1780,7 @@
         api("/products").catch(() => []),
       ]);
       state.promotions = data;
-      state.products = products;
+      setProducts(products);
 
       // Đổ danh sách sản phẩm vào select của modal
       const prodSelect = document.getElementById("promoProductSelect");
@@ -2270,7 +2421,7 @@
       ]);
       state.stock = receipts;
       state.suppliers = suppliers;
-      state.products = products;
+      setProducts(products);
 
       const select = document.getElementById("stockSupplierSelect");
       if (select) {
@@ -4784,7 +4935,7 @@
     ["accountSearch", (val) => renderAccountsTable(val)],
     ["staffSearch", (val) => renderStaffTable(val)],
     ["customerSearch", (val) => renderCustomersTable(val)],
-    ["productSearch", (val) => renderProductsTable(val)],
+    ["productSearch", () => renderProductsTable()],
     ["invoiceSearch", (val) => renderInvoicesTable(val)],
     ["promotionSearch", (val) => renderPromotionsTable(val)],
     ["orderSearch", (val) => renderOrdersTable(val)],
@@ -4805,6 +4956,35 @@
       input.addEventListener("input", (e) => debounced(e.target.value));
     }
   });
+
+  // Tìm kiếm nâng cao sản phẩm: lọc tức thì, chip bỏ lọc, đổi AND/OR áp dụng lại ngay.
+  const productAdvForm = document.getElementById("productAdvSearch");
+  if (productAdvForm) {
+    productAdvForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      renderProductsTable();
+    });
+    document.getElementById("productClearFilters")?.addEventListener("click", () => {
+      productAdvForm.reset();
+      renderProductsTable();
+    });
+    document.getElementById("productFilterChips")?.addEventListener("click", (e) => {
+      const chip = e.target.closest(".adv-chip");
+      if (chip?.dataset.filter) clearProductFilter(chip.dataset.filter);
+    });
+    // Giá: chỉ giữ chữ số và chèn dấu chấm hàng nghìn ngay khi gõ (VD: 1.000.000).
+    document.getElementById("productFilterPrice")?.addEventListener("input", (e) => {
+      const digits = e.target.value.replace(/\D/g, "");
+      e.target.value = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    });
+    document.querySelectorAll('input[name="productLogic"]').forEach((radio) => {
+      radio.addEventListener("change", () => renderProductsTable());
+    });
+    ["productFilterCategory", "productFilterMaterial", "productFilterPrice", "productFilterStock", "productFilterStatus"]
+      .forEach((id) => {
+        document.getElementById(id)?.addEventListener("change", () => renderProductsTable());
+      });
+  }
 
   // Nút Thêm mới (reset form và mở khung modal)
   document.querySelectorAll("[data-add]").forEach((btn) => {

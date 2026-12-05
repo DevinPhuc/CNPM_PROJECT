@@ -14,7 +14,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="css/admin.css?v=20261204_1" />
+  <link rel="stylesheet" href="css/admin.css?v=20261206_1" />
   <script>
     (function () {
       try {
@@ -518,12 +518,64 @@
               <h2>Quản lý sản phẩm</h2>
             </div>
             <div class="admin-module-actions">
-              <input id="productSearch" class="admin-search" type="search" placeholder="Tìm sản phẩm, chất liệu..." />
               <button type="button" class="admin-primary-btn" data-add="products">
                 + Thêm sản phẩm
               </button>
             </div>
           </div>
+
+          <!-- TÌM KIẾM NÂNG CAO AND/OR (LỌC TRỰC TIẾP TRÊN MAP, KHÔNG GỌI LẠI API) -->
+          <form class="admin-adv-search" id="productAdvSearch" autocomplete="off">
+            <div class="adv-grid">
+              <label class="adv-field adv-field--keyword">Từ khóa
+                <input id="productSearch" class="admin-search" type="search"
+                  placeholder="Tên, mô tả, chất liệu, đá quý..." />
+              </label>
+              <label class="adv-field">Danh mục
+                <select id="productFilterCategory">
+                  <option value="">Tất cả danh mục</option>
+                </select>
+              </label>
+              <label class="adv-field">Chất liệu
+                <select id="productFilterMaterial">
+                  <option value="">Tất cả chất liệu</option>
+                </select>
+              </label>
+              <label class="adv-field">Trạng thái
+                <select id="productFilterStatus">
+                  <option value="">Tất cả</option>
+                  <option value="Đang mở bán">Đang mở bán</option>
+                  <option value="Hết hàng tạm thời">Hết hàng tạm thời</option>
+                  <option value="Tạm ngừng kinh doanh">Tạm ngừng kinh doanh</option>
+                </select>
+              </label>
+              <label class="adv-field">Giá tối đa (VNĐ)
+                <input id="productFilterPrice" type="text" inputmode="numeric" autocomplete="off"
+                  placeholder="VD: 20.000.000" />
+              </label>
+              <label class="adv-field">Mức tồn kho
+                <select id="productFilterStock">
+                  <option value="">Tất cả</option>
+                  <option value="in">Còn hàng (&gt; 5)</option>
+                  <option value="low">Sắp hết (1 - 5)</option>
+                  <option value="out">Hết hàng (0)</option>
+                </select>
+              </label>
+              <div class="adv-logic" role="radiogroup" aria-label="Cách kết hợp điều kiện">
+                <span class="adv-logic-label">Cách kết hợp</span>
+                <label><input type="radio" name="productLogic" value="AND" checked /> Khớp tất cả</label>
+                <label><input type="radio" name="productLogic" value="OR" /> Khớp bất kỳ</label>
+              </div>
+            </div>
+            <div class="adv-actions">
+              <div class="adv-chips" id="productFilterChips"></div>
+              <span class="adv-result-info" id="productSearchInfo" role="status" aria-live="polite"></span>
+              <button type="button" class="admin-secondary-btn adv-clear" id="productClearFilters" hidden>
+                Xóa bộ lọc
+              </button>
+            </div>
+          </form>
+
           <div class="admin-management-layout">
             <div class="admin-table-wrap">
               <div class="admin-list" id="productsTable"></div>
@@ -1290,7 +1342,8 @@
   <script src="../shared/js/vendor/bootstrap.bundle.min.js"></script>
   <!-- xlsx-js-style 1.2.0 (nhánh SheetJS 0.18.5 có hỗ trợ định dạng ô: font/fill/border) -->
   <script src="../shared/js/vendor/xlsx.full.min.js"></script>
-  <script src="js/admin.js?v=20261205_1"></script>
+  <script src="js/advanced-search.js?v=20261206_2"></script>
+  <script src="js/admin.js?v=20261206_2"></script>
 </body>
 
 </html>
