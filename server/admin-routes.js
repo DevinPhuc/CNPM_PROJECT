@@ -890,7 +890,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       name: fullName(u) || u.email,
       email: u.email,
       phone: u.phone || "",
-      roles: (u.roles || ["CUSTOMER"]).map((r) => r === "ADMIN" ? "Quản trị viên" : r === "SALES_STAFF" ? "Nhân viên" : "Khách hàng"),
+      roles: (u.roles || ["CUSTOMER"]).map((r) => r === "ADMIN" ? "Quản trị viên" : r === "WAREHOUSE_STAFF" ? "Nhân viên kho" : r === "SALES_STAFF" ? "Nhân viên" : "Khách hàng"),
       status: u.is_active ? "Hoạt động" : "Khóa",
       isActive: Boolean(u.is_active),
       createdAt: u.created_at,
@@ -905,7 +905,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     if (existing) throw new HttpError(400, "Email này đã tồn tại trong hệ thống.");
 
     const roleName = String(role || "CUSTOMER").toUpperCase();
-    const rolesArray = roleName.includes("ADMIN") ? ["ADMIN", "SALES_STAFF"] : roleName.includes("STAFF") || roleName.includes("NHÂN VIÊN") || roleName.includes("QUẢN LÝ") ? ["SALES_STAFF"] : ["CUSTOMER"];
+    const rolesArray = roleName.includes("ADMIN") ? ["ADMIN", "SALES_STAFF"] : roleName.includes("WAREHOUSE") || roleName.includes("KHO") ? ["WAREHOUSE_STAFF"] : roleName.includes("STAFF") || roleName.includes("NHÂN VIÊN") || roleName.includes("QUẢN LÝ") ? ["SALES_STAFF"] : ["CUSTOMER"];
     const hash = await bcrypt.hash(password || "12345678", 10);
     const user = one(must(await db.from("users").insert({
       email: mail,
@@ -916,7 +916,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       ...splitName(name),
     }).select("id")));
 
-    if (rolesArray.includes("ADMIN") || rolesArray.includes("SALES_STAFF")) {
+    if (rolesArray.includes("ADMIN") || rolesArray.includes("SALES_STAFF") || rolesArray.includes("WAREHOUSE_STAFF")) {
       const emp = one(must(await db.from("employees").select("user_id").eq("user_id", user.id).limit(1)));
       if (!emp) await db.from("employees").insert({ user_id: user.id, address: "Trụ sở Jewels" });
     } else {
@@ -948,9 +948,9 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     }
     if (role) {
       const r = String(role).toUpperCase();
-      const rolesArray = r.includes("ADMIN") ? ["ADMIN", "SALES_STAFF"] : r.includes("STAFF") || r.includes("QUẢN LÝ") ? ["SALES_STAFF"] : ["CUSTOMER"];
+      const rolesArray = r.includes("ADMIN") ? ["ADMIN", "SALES_STAFF"] : r.includes("WAREHOUSE") || r.includes("KHO") ? ["WAREHOUSE_STAFF"] : r.includes("STAFF") || r.includes("QUẢN LÝ") ? ["SALES_STAFF"] : ["CUSTOMER"];
       must(await db.rpc("app_set_user_roles", { p_user_id: id, p_roles: rolesArray }));
-      if (rolesArray.includes("ADMIN") || rolesArray.includes("SALES_STAFF")) {
+      if (rolesArray.includes("ADMIN") || rolesArray.includes("SALES_STAFF") || rolesArray.includes("WAREHOUSE_STAFF")) {
         const emp = one(must(await db.from("employees").select("user_id").eq("user_id", id).limit(1)));
         if (!emp) await db.from("employees").insert({ user_id: id, address: "Trụ sở Jewels" });
       }
@@ -987,7 +987,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
         name: fullName(e.users) || e.users.email,
         email: e.users.email,
         phone: e.users.phone || "",
-        position: e.users.roles?.includes("ADMIN") ? "Quản trị viên" : "Nhân viên bán hàng",
+        position: e.users.roles?.includes("ADMIN") ? "Quản trị viên" : e.users.roles?.includes("WAREHOUSE_STAFF") ? "Nhân viên kho" : "Nhân viên bán hàng",
         address: e.address || "Văn phòng Jewels",
         status: e.users.is_active ? "Làm việc" : "Nghỉ việc",
         isActive: Boolean(e.users.is_active),
@@ -1012,7 +1012,8 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     if (existing) throw new HttpError(400, "Email nhân viên đã tồn tại.");
 
     const isAdm = String(position || "").toLowerCase().includes("quản trị");
-    const roles = isAdm ? ["ADMIN", "SALES_STAFF"] : ["SALES_STAFF"];
+    const isWh = String(position || "").toLowerCase().includes("kho");
+    const roles = isAdm ? ["ADMIN", "SALES_STAFF"] : isWh ? ["WAREHOUSE_STAFF"] : ["SALES_STAFF"];
     const hash = await bcrypt.hash(password || "Admin@123", 10);
     const user = one(must(await db.from("users").insert({
       email: mail,
@@ -1049,7 +1050,8 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     }
     if (position) {
       const isAdm = position.toLowerCase().includes("quản trị");
-      const rolesArray = isAdm ? ["ADMIN", "SALES_STAFF"] : ["SALES_STAFF"];
+      const isWh = position.toLowerCase().includes("kho");
+      const rolesArray = isAdm ? ["ADMIN", "SALES_STAFF"] : isWh ? ["WAREHOUSE_STAFF"] : ["SALES_STAFF"];
       must(await db.rpc("app_set_user_roles", { p_user_id: id, p_roles: rolesArray }));
     }
 

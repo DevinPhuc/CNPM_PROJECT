@@ -819,9 +819,10 @@
           <span>
             ${(item.roles || []).map((r) => {
         const isAdm = r === "ADMIN" || r === "Quản trị viên";
+        const isWh = r === "WAREHOUSE_STAFF" || r === "Nhân viên kho";
         const isStf = r === "SALES_STAFF" || r === "Nhân viên";
-        const cls = isAdm ? "tag-admin" : isStf ? "tag-staff" : "tag-customer";
-        const lbl = isAdm ? "Quản trị viên" : isStf ? "Nhân viên" : "Khách hàng";
+        const cls = isAdm ? "tag-admin" : isWh || isStf ? "tag-staff" : "tag-customer";
+        const lbl = isAdm ? "Quản trị viên" : isWh ? "Nhân viên kho" : isStf ? "Nhân viên" : "Khách hàng";
         return `<span class="table-tag ${cls}">${lbl}</span>`;
       }).join(" ")}
           </span>
@@ -851,6 +852,7 @@
     const roleSelect = form.querySelector('[name="role"]');
     if (roleSelect) {
       if (item.roles?.includes("ADMIN") || item.roles?.includes("Quản trị viên")) roleSelect.value = "ADMIN";
+      else if (item.roles?.includes("WAREHOUSE_STAFF") || item.roles?.includes("Nhân viên kho")) roleSelect.value = "WAREHOUSE_STAFF";
       else if (item.roles?.includes("SALES_STAFF") || item.roles?.includes("Nhân viên")) roleSelect.value = "SALES_STAFF";
       else roleSelect.value = "CUSTOMER";
     }
