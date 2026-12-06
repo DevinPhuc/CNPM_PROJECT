@@ -1,0 +1,86 @@
+{
+  "23": {
+    "description": "test",
+    "beginDateTime": "2026-12-06T00:00",
+    "endDateTime": "2027-03-06T23:59",
+    "productConfig": {
+      "discountType": "percent",
+      "discountValue": 10,
+      "maxDiscount": null,
+      "usageLimit": 8
+    },
+    "invoiceTiersConfig": [
+      {
+        "minTotalPrice": 0,
+        "maxTotalPrice": null,
+        "discountType": "percent",
+        "discountValue": 10,
+        "maxDiscount": null,
+        "usageLimit": null,
+        "conditionType": "at_least"
+      }
+    ],
+    "voucherConfig": {
+      "discountType": "percent",
+      "discountValue": 10,
+      "maxDiscount": null,
+      "minOrderAmount": 0
+    },
+    "voucherGrants": [
+      {
+        "customerId": "b4f5564f-b5aa-4a77-a06b-2c8dec65d752",
+        "name": "Quang",
+        "email": "biplam1@gmail.com",
+        "issuedAt": "2026-12-06T09:58:59.347Z"
+      },
+      {
+        "customerId": "e79979c4-fcd3-48c9-b882-16f8f6ffbe2e",
+        "name": "Nguyễn Văn A",
+        "email": "vana@gmail.com",
+        "issuedAt": "2026-12-06T09:58:59.347Z"
+      },
+      {
+        "customerId": "cb479cb0-862b-4dfe-aa9e-67e69deebbca",
+        "name": "Test User",
+        "email": "cust_check_test@gmail.com",
+        "issuedAt": "2026-12-06T09:58:59.347Z"
+      },
+      {
+        "customerId": "7a9746b7-c975-4675-91fe-d9c4d9156636",
+        "name": "Nguyễn Văn Một",
+        "email": "mot1@gmail.com",
+        "issuedAt": "2026-12-06T09:58:59.347Z"
+      },
+      {
+        "customerId": "ad921b6a-e089-4d0c-af61-b6aea97db9a5",
+        "name": "Đỗ Trọng Tín",
+        "email": "trongtin@gmail.com",
+        "issuedAt": "2026-12-06T09:58:59.347Z"
+      },
+      {
+        "customerId": "625791e9-269c-4f97-ba78-a94c4a3474df",
+        "name": "Phạm Nhật Phương",
+        "email": "nhatphuong@gmail.c",
+        "issuedAt": "2026-12-06T09:58:59.347Z"
+      },
+      {
+        "customerId": "1b9f4d7d-e8d1-4822-bd64-eb2c30929c6b",
+        "name": "Trương Hồng Vân",
+        "email": "hongvan@gmail.com",
+        "issuedAt": "2026-12-06T09:58:59.347Z"
+      },
+      {
+        "customerId": "ad4c5472-2bc7-4c21-b8fe-19c06af2459a",
+        "name": "Nguyen Phan Thanh Tuan",
+        "email": "thanhtuan@gmail.com",
+        "issuedAt": "2026-12-06T09:58:59.347Z"
+      },
+      {
+        "customerId": "49266a6a-f89c-4ae4-8db4-0dcdc9ea1f98",
+        "name": "Phạm Thị Khách",
+        "email": "cust_417756@gmail.com",
+        "issuedAt": "2026-12-06T09:58:59.347Z"
+      }
+    ]
+  }
+}

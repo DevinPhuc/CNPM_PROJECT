@@ -4,6 +4,31 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const { buildQuarterBuckets } = require("./utils/reportBuckets");
+const permissions = require("./bll/permissions");
+const roleMgmt = require("./bll/role-management.bll");
+const { createRbac } = require("./presentation/middlewares/rbac.middleware");
+
+const PROMO_META_FILE = path.join(__dirname, "data", "promo-meta.json");
+
+function readPromoMeta() {
+  try {
+    if (!fs.existsSync(PROMO_META_FILE)) return {};
+    const raw = fs.readFileSync(PROMO_META_FILE, "utf8");
+    const parsed = JSON.parse(raw || "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writePromoMeta(meta) {
+  try {
+    fs.mkdirSync(path.dirname(PROMO_META_FILE), { recursive: true });
+    fs.writeFileSync(PROMO_META_FILE, JSON.stringify(meta || {}, null, 2), "utf8");
+  } catch (err) {
+    console.warn("Không thể ghi promo-meta.json:", err.message);
+  }
+}
 
 function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName, bcrypt, jwt, JWT_SECRET, broadcastRealtime = () => { }, SERVER_INSTANCE_ID }) {
   const router = express.Router();
@@ -2228,7 +2253,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     writePromoMeta(meta);
   }
 
-  router.post("/promotions", wrap(async (req, res) => {
+  router.post("/promotions", guardFor("promotions"), wrap(async (req, res) => {
     const {
       type = "voucher",
       hasProduct,
@@ -2323,7 +2348,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.status(201).json({ id: disc.discount_id, code: finalCode, ok: true });
   }));
 
-  router.put("/promotions/:id", wrap(async (req, res) => {
+  router.put("/promotions/:id", guardFor("promotions"), wrap(async (req, res) => {
     const { id } = req.params;
     const { name, code, discount, status, endDate, minInvoiceAmount } = req.body || {};
 
@@ -2405,7 +2430,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json({ ok: true });
   }));
 
-  router.post("/promotions/:id/issue-voucher", wrap(async (req, res) => {
+  router.post("/promotions/:id/issue-voucher", guardFor("promotions"), wrap(async (req, res) => {
     const id = Number(req.params.id);
     const rawIds = Array.isArray(req.body?.customerIds) ? req.body.customerIds : [];
     const customerIds = [...new Set(rawIds.map((x) => String(x || "").trim()).filter(Boolean))];
@@ -2449,7 +2474,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json({ ok: true, addedCount, totalIssued: existingGrants.length });
   }));
 
-  router.delete("/promotions/:id", wrap(async (req, res) => {
+  router.delete("/promotions/:id", guardFor("promotions"), wrap(async (req, res) => {
     const { id } = req.params;
     must(await db.from("discounts").update({ is_active: false, updated_at: new Date().toISOString() }).eq("discount_id", id));
     broadcastRealtime("PROMOTION_CHANGED", { action: "deleted", id });
