@@ -1124,7 +1124,7 @@
         <div class="card-price-row">
           <div class="card-price-box">
             <span class="price ${p.hasDiscount ? "price-sale" : ""}">${range}</span>
-            <span class="price-orig">${p.hasDiscount && p.originalPrice > p.price ? origRange : "&nbsp;"}</span>
+            <span class="price-orig ${p.hasDiscount && p.originalPrice > p.price ? "" : "is-empty"}">${p.hasDiscount && p.originalPrice > p.price ? origRange : "&nbsp;"}</span>
           </div>
           <span class="card-explore">Khám phá →</span>
         </div>

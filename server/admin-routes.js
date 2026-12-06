@@ -1,10 +1,9 @@
 "use strict";
 // Router API quản trị Jewels - kết nối trực tiếp với Supabase
 const express = require("express");
+const fs = require("fs");
+const path = require("path");
 const { buildQuarterBuckets } = require("./utils/reportBuckets");
-const permissions = require("./bll/permissions");
-const roleMgmt = require("./bll/role-management.bll");
-const { createRbac } = require("./presentation/middlewares/rbac.middleware");
 
 function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName, bcrypt, jwt, JWT_SECRET, broadcastRealtime = () => { }, SERVER_INSTANCE_ID }) {
   const router = express.Router();
@@ -1616,7 +1615,10 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       { data: productDiscounts },
       { data: productsList },
       { data: variantsList },
+      { data: productImagesList },
       { data: categoriesList },
+      { data: promoOrders },
+      { data: usersList },
     ] = await Promise.all([
       db.from("discounts").select("*").order("discount_id", { ascending: false }),
       safeQuery(db.from("discount_by_voucher").select("*")),
@@ -1624,15 +1626,26 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       safeQuery(db.from("discount_by_product").select("*")),
       safeQuery(db.from("products").select("pro_id,cat_id,name,base_price")),
       safeQuery(db.from("product_variants").select("variant_id,pro_id,price")),
-      safeQuery(db.from("categories").select("cat_id,name")),
+      safeQuery(db.from("product_images").select("pro_id,image_url,is_primary")),
+      safeQuery(db.from("categories").select("cat_id,name,parent_cat_id")),
+      safeQuery(db.from("orders").select("order_id,discount_id,customer_id,status,order_date,cus_name")),
+      safeQuery(db.from("users").select("id,first_name,last_name,email,phone")),
     ]);
     if (dErr) throw new HttpError(500, dErr.message);
+
+    const promoMeta = readPromoMeta();
 
     const vMap = {};
     for (const v of vouchers || []) vMap[v.discount_id] = v;
 
     const invMap = {};
-    for (const inv of invoices || []) invMap[inv.discount_id] = inv;
+    for (const inv of invoices || []) {
+      if (!invMap[inv.discount_id]) invMap[inv.discount_id] = [];
+      invMap[inv.discount_id].push(inv);
+    }
+    Object.values(invMap).forEach((arr) =>
+      arr.sort((a, b) => Number(a.min_total_price || 0) - Number(b.min_total_price || 0))
+    );
 
     const prodDiscMap = {};
     for (const pd of productDiscounts || []) {
@@ -1644,219 +1657,626 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     for (const p of productsList || []) prodMap[p.pro_id] = p;
 
     const varMap = {};
-    for (const va of variantsList || []) varMap[va.variant_id] = va;
+    const prodMinPriceMap = {};
+    for (const va of variantsList || []) {
+      varMap[va.variant_id] = va;
+      const vp = Number(va.price || 0);
+      if (vp > 0 && (!prodMinPriceMap[va.pro_id] || vp < prodMinPriceMap[va.pro_id])) {
+        prodMinPriceMap[va.pro_id] = vp;
+      }
+    }
+
+    const prodImgMap = {};
+    for (const im of productImagesList || []) {
+      if (!prodImgMap[im.pro_id] || im.is_primary) {
+        prodImgMap[im.pro_id] = im.image_url;
+      }
+    }
 
     const catMap = {};
     for (const c of categoriesList || []) catMap[c.cat_id] = c.name;
 
-    const now = new Date();
-    const promoList = (discounts || []).map((d) => {
-      const v = vMap[d.discount_id];
-      const inv = invMap[d.discount_id];
-      const pds = prodDiscMap[d.discount_id] || [];
-      const pd = pds[0];
+    const userMap = {};
+    for (const u of usersList || []) {
+      userMap[String(u.id)] = {
+        id: u.id,
+        name: fullName(u) || u.email || "Khách hàng",
+        email: u.email || "",
+        phone: u.phone || "",
+      };
+    }
 
-      // Tìm sản phẩm và tên sản phẩm áp dụng chính xác
+    const ordersByDiscount = {};
+    for (const o of promoOrders || []) {
+      if (!o.discount_id || o.status === "cancelled") continue;
+      if (!ordersByDiscount[o.discount_id]) ordersByDiscount[o.discount_id] = [];
+      ordersByDiscount[o.discount_id].push(o);
+    }
+
+    const fmtMoneyShort = (n) => `${Math.round(Number(n || 0)).toLocaleString("vi-VN")} đ`;
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    const promoList = (discounts || []).map((d) => {
+      const v = vMap[d.discount_id] || null;
+      const invs = invMap[d.discount_id] || [];
+      const inv = invs[0] || null;
+      const pds = prodDiscMap[d.discount_id] || [];
+      const pd = pds[0] || null;
+      const metaEntry = promoMeta[String(d.discount_id)] || {};
+      const usedOrders = ordersByDiscount[d.discount_id] || [];
+
+      // Tổng hợp danh sách sản phẩm áp dụng kèm ảnh & giá trước/sau giảm
+      const productItemsMap = new Map();
+      const catIds = new Set();
       let targetProduct = null;
-      let resolvedProductName = null;
-      if (pds.length) {
-        const pNames = [];
-        const catIds = new Set();
-        pds.forEach((item) => {
-          const matchedVar = item.variant_id ? varMap[item.variant_id] : null;
-          const pId = item.pro_id || matchedVar?.pro_id;
-          const p = pId ? prodMap[pId] : null;
-          if (p) {
-            targetProduct = p;
-            if (!pNames.includes(p.name)) pNames.push(p.name);
-            if (p.cat_id) catIds.add(p.cat_id);
+
+      pds.forEach((item) => {
+        const matchedVar = item.variant_id ? varMap[item.variant_id] : null;
+        const pId = item.pro_id || matchedVar?.pro_id;
+        const p = pId ? prodMap[pId] : null;
+        if (p) {
+          targetProduct = p;
+          if (p.cat_id) catIds.add(p.cat_id);
+          if (!productItemsMap.has(p.pro_id)) {
+            const pct = Number(item.discount_percentage || 0);
+            const origPrice = Number(matchedVar?.price || prodMinPriceMap[p.pro_id] || p.base_price || 0);
+            const discPrice = Math.max(0, Math.round(origPrice * (1 - pct / 100)));
+            productItemsMap.set(p.pro_id, {
+              id: p.pro_id,
+              name: p.name,
+              categoryId: p.cat_id,
+              categoryName: catMap[p.cat_id] || "Trang sức",
+              imageUrl: prodImgMap[p.pro_id] || "../shared/images/product-item1.jpg",
+              originalPrice: origPrice,
+              discountedPrice: discPrice,
+              discountPercentage: pct,
+            });
           }
-        });
-        if (pNames.length === 1) {
-          resolvedProductName = pNames[0];
-        } else if (pNames.length > 1 && catIds.size === 1) {
-          const catName = catMap[Array.from(catIds)[0]];
-          resolvedProductName = catName ? `Toàn bộ ${catName}` : pNames.join(", ");
-        } else if (pNames.length > 1) {
-          resolvedProductName = pNames.join(", ");
         }
+      });
+
+      const appliedProducts = Array.from(productItemsMap.values());
+      const pNames = appliedProducts.map((p) => p.name);
+      let resolvedProductName = null;
+      if (pNames.length === 1) {
+        resolvedProductName = pNames[0];
+      } else if (pNames.length > 1 && catIds.size === 1) {
+        const catName = catMap[Array.from(catIds)[0]];
+        resolvedProductName = catName ? `Toàn bộ ${catName}` : pNames.join(", ");
+      } else if (pNames.length > 1) {
+        resolvedProductName = pNames.join(", ");
       }
 
+      // Xác định các loại áp dụng (có thể đồng thời nhiều loại: Sản phẩm + Hóa đơn + Voucher)
+      const hasProduct = pds.length > 0;
+      const hasInvoice = invs.length > 0;
+      const hasVoucherGrants = Array.isArray(metaEntry.voucherGrants) && metaEntry.voucherGrants.length > 0;
+      const hasVoucher = Boolean(
+        v && (Number(v.discount_percentage) > 0 || (!hasProduct && !hasInvoice) || hasVoucherGrants)
+      );
+
+      const applyTypes = [];
+      if (hasProduct) applyTypes.push("product");
+      if (hasInvoice) applyTypes.push("invoice");
+      if (hasVoucher) applyTypes.push("voucher");
+      if (applyTypes.length === 0) applyTypes.push("voucher");
+
+      // Phân loại legacy để tương thích
       let type = "voucher";
       let typeLabel = "Theo voucher";
       let discountVal = 10;
       let invoiceDiscountVal = null;
       let minInvoiceAmount = null;
 
-      if (pd && inv) {
+      if (applyTypes.length > 1) {
         type = "combo";
-        typeLabel = "Chương trình kết hợp (Sản phẩm + Hóa đơn)";
-        discountVal = Number(pd.discount_percentage || 10);
-        invoiceDiscountVal = Number(inv.discount_percentage || 5);
-        minInvoiceAmount = Number(inv.min_total_price || 20000000);
-      } else if (pd) {
+        typeLabel = "Chương trình kết hợp";
+        discountVal = hasProduct
+          ? Number(pd.discount_percentage || 10)
+          : hasInvoice
+            ? Number(inv.discount_percentage || 5)
+            : Number(v?.discount_percentage || 10);
+        invoiceDiscountVal = hasInvoice ? Number(inv.discount_percentage || 5) : null;
+        minInvoiceAmount = hasInvoice ? Number(inv.min_total_price || 10000000) : null;
+      } else if (hasProduct) {
         type = "product";
         typeLabel = "Theo sản phẩm";
         discountVal = Number(pd.discount_percentage || 15);
-      } else if (inv) {
+      } else if (hasInvoice) {
         type = "invoice";
         typeLabel = "Theo hóa đơn";
         discountVal = Number(inv.discount_percentage || 10);
         minInvoiceAmount = Number(inv.min_total_price || 10000000);
-      } else if (v) {
+      } else {
         type = "voucher";
         typeLabel = "Theo voucher";
-        discountVal = Number(v.discount_percentage || 10);
-      } else {
-        const lowerName = String(d.name || "").toLowerCase();
-        const lowerCode = String(d.code || "").toLowerCase();
-        if (lowerName.includes("sản phẩm") || lowerCode.startsWith("sp")) {
-          type = "product";
-          typeLabel = "Theo sản phẩm";
-          discountVal = 15;
-          targetProduct = productsList && productsList[0] ? productsList[0] : null;
-        } else if (lowerName.includes("hóa đơn") || lowerName.includes("đơn hàng") || lowerCode.startsWith("bill") || lowerCode.startsWith("hd")) {
-          type = "invoice";
-          typeLabel = "Theo hóa đơn";
-          discountVal = 8;
-          minInvoiceAmount = 10000000;
-        } else {
-          type = "voucher";
-          typeLabel = "Theo voucher";
-          discountVal = 10;
-        }
+        discountVal = Number(v?.discount_percentage || 10);
       }
 
-      const isExpired = d.end_date && new Date(d.end_date) < now;
+      // Trạng thái lịch chạy: active / upcoming / expired / paused
+      const beginStr = d.begin_date ? String(d.begin_date).slice(0, 10) : null;
+      const endStr = d.end_date ? String(d.end_date).slice(0, 10) : null;
+      const isExpired = Boolean(endStr && endStr < todayStr);
+      const isUpcoming = Boolean(beginStr && beginStr > todayStr);
+
+      let scheduleStatus = "active";
+      let scheduleLabel = "Đang diễn ra";
+      if (!d.is_active) {
+        scheduleStatus = "paused";
+        scheduleLabel = "Ngưng áp dụng";
+      } else if (isExpired) {
+        scheduleStatus = "expired";
+        scheduleLabel = "Đã hết hạn";
+      } else if (isUpcoming) {
+        scheduleStatus = "upcoming";
+        scheduleLabel = "Sắp diễn ra";
+      }
+
+      // Xây dựng danh sách khách hàng phát/dùng voucher
+      const usedCustomerMap = new Map();
+      usedOrders.forEach((o) => {
+        const cid = String(o.customer_id || "");
+        if (!cid) return;
+        if (!usedCustomerMap.has(cid)) {
+          usedCustomerMap.set(cid, o.order_date || null);
+        }
+      });
+
+      const recipientsMap = new Map();
+      (metaEntry.voucherGrants || []).forEach((g) => {
+        const cid = String(g.customerId || "");
+        if (!cid) return;
+        const u = userMap[cid];
+        const usedAt = usedCustomerMap.get(cid) || null;
+        recipientsMap.set(cid, {
+          customerId: cid,
+          name: u?.name || g.name || "Khách hàng",
+          email: u?.email || g.email || "",
+          issuedAt: g.issuedAt || null,
+          usedAt,
+          status: usedAt ? "used" : "unused",
+        });
+      });
+
+      usedOrders.forEach((o) => {
+        const cid = String(o.customer_id || "");
+        if (!cid || recipientsMap.has(cid)) return;
+        const u = userMap[cid];
+        recipientsMap.set(cid, {
+          customerId: cid,
+          name: u?.name || o.cus_name || "Khách hàng",
+          email: u?.email || "",
+          issuedAt: null,
+          usedAt: o.order_date || null,
+          status: "used",
+        });
+      });
+
+      const recipients = Array.from(recipientsMap.values());
+      const realTimesUsed = Math.max(Number(v?.times_used || 0), usedOrders.length);
+      const issuedCount = Math.max(recipients.length, (metaEntry.voucherGrants || []).length);
+      const usedRecipientCount = recipients.filter((r) => r.status === "used").length;
+
+      // Mô tả chương trình tự động hoặc tùy chỉnh
+      const prodCfg = metaEntry.productConfig || {};
+      const vouchCfg = metaEntry.voucherConfig || {};
+      const invTiersMeta = Array.isArray(metaEntry.invoiceTiersConfig) ? metaEntry.invoiceTiersConfig : [];
+
+      const prodDiscType = prodCfg.discountType || "percent";
+      const prodDiscVal = prodCfg.discountValue != null ? Number(prodCfg.discountValue) : Number(pd?.discount_percentage || 0);
+      const prodMaxDisc = prodCfg.maxDiscount != null && prodCfg.maxDiscount !== "" ? Number(prodCfg.maxDiscount) : null;
+      const prodUsageLimit = prodCfg.usageLimit != null && prodCfg.usageLimit !== "" ? Number(prodCfg.usageLimit) : (v?.usage_limit || null);
+
+      // Tính lại giá sau giảm của từng sản phẩm theo loại giảm (% + tối đa hoặc số tiền cố định)
+      const enrichedAppliedProducts = appliedProducts.map((p) => {
+        const orig = Number(p.originalPrice || 0);
+        let discAmt = 0;
+        if (prodDiscType === "fixed") {
+          discAmt = prodDiscVal;
+        } else {
+          discAmt = Math.round((orig * prodDiscVal) / 100);
+          if (prodMaxDisc != null && prodMaxDisc > 0) discAmt = Math.min(discAmt, prodMaxDisc);
+        }
+        const finalPrice = Math.max(0, orig - discAmt);
+        return {
+          ...p,
+          discountPercentage: prodDiscType === "percent" ? prodDiscVal : (orig > 0 ? Math.round((discAmt / orig) * 100) : 0),
+          discountedPrice: finalPrice,
+        };
+      });
+
+      const vouchDiscType = vouchCfg.discountType || "percent";
+      const vouchDiscVal = vouchCfg.discountValue != null ? Number(vouchCfg.discountValue) : Number(v?.discount_percentage || discountVal || 0);
+      const vouchMaxDisc = vouchCfg.maxDiscount != null && vouchCfg.maxDiscount !== "" ? Number(vouchCfg.maxDiscount) : null;
+      const vouchMinOrder = vouchCfg.minOrderAmount != null && vouchCfg.minOrderAmount !== "" ? Number(vouchCfg.minOrderAmount) : 0;
+
+      const invoiceTiers = (invTiersMeta.length > 0 ? invTiersMeta : invs.map((t) => ({
+        minTotalPrice: Number(t.min_total_price || 0),
+        maxTotalPrice: null,
+        discountType: "percent",
+        discountValue: Number(t.discount_percentage || 0),
+        maxDiscount: null,
+        usageLimit: v?.usage_limit || null,
+        conditionType: t.condition_type || "at_least",
+      }))).map((t) => ({
+        minTotalPrice: Number(t.minTotalPrice ?? t.min_total_price ?? 0),
+        maxTotalPrice: t.maxTotalPrice != null && t.maxTotalPrice !== "" ? Number(t.maxTotalPrice) : null,
+        discountType: t.discountType || "percent",
+        discountValue: Number(t.discountValue ?? t.discountPercentage ?? t.discount_percentage ?? 0),
+        discountPercentage: Number(t.discountValue ?? t.discountPercentage ?? t.discount_percentage ?? 0),
+        maxDiscount: t.maxDiscount != null && t.maxDiscount !== "" ? Number(t.maxDiscount) : null,
+        usageLimit: t.usageLimit != null && t.usageLimit !== "" ? Number(t.usageLimit) : null,
+        conditionType: t.conditionType || "at_least",
+        timesUsed: usedOrders.length,
+      }));
+
+      const summaryParts = [];
+      if (hasProduct) {
+        const valText = prodDiscType === "fixed" ? fmtMoneyShort(prodDiscVal) : `${prodDiscVal}%`;
+        summaryParts.push(
+          `giảm ${valText} cho ${enrichedAppliedProducts.length > 1
+            ? `${enrichedAppliedProducts.length} sản phẩm áp dụng`
+            : (resolvedProductName || "sản phẩm chỉ định")
+          }`
+        );
+      }
+      if (hasInvoice && invoiceTiers.length) {
+        const invDesc = invoiceTiers
+          .map((t) => {
+            const vTxt = t.discountType === "fixed" ? fmtMoneyShort(t.discountValue) : `${t.discountValue}%`;
+            return `giảm ${vTxt} cho hóa đơn từ ${fmtMoneyShort(t.minTotalPrice)}`;
+          })
+          .join(", ");
+        summaryParts.push(invDesc);
+      }
+      if (hasVoucher) {
+        const vTxt = vouchDiscType === "fixed" ? fmtMoneyShort(vouchDiscVal) : `${vouchDiscVal}%`;
+        summaryParts.push(
+          `voucher thêm ${vTxt} (${d.code || "mã ưu đãi"}) cho khách hàng được phát`
+        );
+      }
+      const autoDesc = summaryParts.length
+        ? summaryParts[0].charAt(0).toUpperCase() + summaryParts[0].slice(1) +
+        (summaryParts.length > 1 ? ", " + summaryParts.slice(1).join(" và ") : "") + "."
+        : "Chương trình ưu đãi dành cho khách hàng Jewels.";
+
+      const productRule = hasProduct
+        ? {
+          discountType: prodDiscType,
+          discountValue: prodDiscVal,
+          discountPercentage: prodDiscVal,
+          maxDiscount: prodMaxDisc,
+          usageLimit: prodUsageLimit,
+          timesUsed: usedOrders.length,
+          categoryId: catIds.size === 1 ? Array.from(catIds)[0] : null,
+          productIds: enrichedAppliedProducts.map((p) => p.id),
+          products: enrichedAppliedProducts,
+        }
+        : null;
+
+      const voucherRule = hasVoucher
+        ? {
+          voucherName: v?.voucher_name || d.name,
+          code: d.code,
+          discountType: vouchDiscType,
+          discountValue: vouchDiscVal,
+          discountPercentage: vouchDiscVal,
+          maxDiscount: vouchMaxDisc,
+          minOrderAmount: vouchMinOrder,
+          usageLimit: v?.usage_limit != null ? Number(v.usage_limit) : null,
+          timesUsed: realTimesUsed,
+          limitPerCus: v?.limit_per_cus != null ? Number(v.limit_per_cus) : 1,
+          issuedCount,
+          usedCount: Math.max(usedRecipientCount, realTimesUsed),
+          recipients,
+        }
+        : null;
+
       return {
         id: d.discount_id,
         name: d.name,
         code: d.code,
+        description: metaEntry.description || autoDesc,
+        customDescription: metaEntry.description || "",
         type,
         typeLabel,
+        applyTypes,
         discount: discountVal,
         invoiceDiscount: invoiceDiscountVal,
+        voucherDiscount: hasVoucher ? vouchDiscVal : null,
         productId: targetProduct?.pro_id || null,
-        productName: resolvedProductName || targetProduct?.name || (type === "product" ? "Sản phẩm áp dụng" : (type === "combo" ? "Sản phẩm chỉ định" : null)),
-        minInvoiceAmount: minInvoiceAmount || (type === "invoice" ? 10000000 : null),
+        productIds: enrichedAppliedProducts.map((p) => p.id),
+        categoryId: catIds.size === 1 ? Array.from(catIds)[0] : null,
+        productName:
+          resolvedProductName ||
+          targetProduct?.name ||
+          (hasProduct ? "Sản phẩm áp dụng" : null),
+        minInvoiceAmount: minInvoiceAmount || (hasInvoice ? Number(inv?.min_total_price || 0) : null),
         usageLimit: v?.usage_limit || 100,
-        timesUsed: v?.times_used || 0,
+        limitPerCus: v?.limit_per_cus || 1,
+        timesUsed: realTimesUsed,
         beginDate: d.begin_date,
         endDate: d.end_date,
-        status: !d.is_active ? "Đã hủy" : isExpired ? "Hết hạn" : "Hoạt động",
+        beginDateTime: metaEntry.beginDateTime || (d.begin_date ? `${String(d.begin_date).slice(0, 10)}T00:00` : null),
+        endDateTime: metaEntry.endDateTime || (d.end_date ? `${String(d.end_date).slice(0, 10)}T23:59` : null),
+        isEnabled: Boolean(d.is_active),
+        scheduleStatus,
+        scheduleLabel,
+        status: !d.is_active ? "Đã ngưng" : isExpired ? "Hết hạn" : "Hoạt động",
         isActive: Boolean(d.is_active) && !isExpired,
+        productRule,
+        invoiceTiers,
+        voucherRule,
       };
     });
 
-    // Mẫu trực quan cho 3 nhóm khuyến mãi nếu thiếu
-    const hasProductPromo = promoList.some((p) => p.type === "product");
-    const hasInvoicePromo = promoList.some((p) => p.type === "invoice");
-    const hasVoucherPromo = promoList.some((p) => p.type === "voucher");
-
-    if (!hasProductPromo && productsList && productsList.length > 0) {
-      const sampleProd = productsList[0];
-      promoList.push({
-        id: 991,
-        name: `Ưu đãi đặc quyền: ${sampleProd.name}`,
-        code: `SP_${sampleProd.pro_id}_15`,
-        type: "product",
-        typeLabel: "Theo sản phẩm",
-        discount: 15,
-        productId: sampleProd.pro_id,
-        productName: sampleProd.name,
-        minInvoiceAmount: null,
-        usageLimit: 200,
-        timesUsed: 14,
-        beginDate: "2026-11-01",
-        endDate: "2026-12-31",
-        status: "Hoạt động",
-        isActive: true,
-      });
-    }
-
-    if (!hasInvoicePromo) {
-      promoList.push({
-        id: 992,
-        name: "Đại tiệc trang sức: Đơn hàng từ 10 Triệu",
-        code: "BILL10M",
-        type: "invoice",
-        typeLabel: "Theo hóa đơn",
-        discount: 8,
-        productId: null,
-        productName: null,
-        minInvoiceAmount: 10000000,
-        usageLimit: 150,
-        timesUsed: 26,
-        beginDate: "2026-11-01",
-        endDate: "2026-12-31",
-        status: "Hoạt động",
-        isActive: true,
-      });
-    }
-
-    if (!hasVoucherPromo) {
-      promoList.push({
-        id: 993,
-        name: "Voucher tri ân khách hàng thân thiết",
-        code: "JEWELS10",
-        type: "voucher",
-        typeLabel: "Theo voucher",
-        discount: 10,
-        productId: null,
-        productName: null,
-        minInvoiceAmount: null,
-        usageLimit: 100,
-        timesUsed: 35,
-        beginDate: "2026-11-01",
-        endDate: "2026-12-31",
-        status: "Hoạt động",
-        isActive: true,
-      });
-    }
-
     promoList.sort((a, b) => {
-      const isActA = Boolean(a.isActive);
-      const isActB = Boolean(b.isActive);
-      if (isActA !== isActB) return isActA ? -1 : 1;
+      const rank = (p) => {
+        if (p.scheduleStatus === "active") return 0;
+        if (p.scheduleStatus === "upcoming") return 1;
+        if (p.scheduleStatus === "expired") return 2;
+        return 3;
+      };
+      const rDiff = rank(a) - rank(b);
+      if (rDiff !== 0) return rDiff;
       return (b.id || 0) - (a.id || 0);
     });
 
     res.json(promoList);
   }));
 
-  router.post("/promotions", guardFor("promotions"), wrap(async (req, res) => {
+  async function resolvePromotionVariantIds({ productIds, productId, categoryId, productScope }) {
+    const cleanProdIds = Array.isArray(productIds)
+      ? productIds.map((x) => Number(x)).filter((x) => Number.isFinite(x) && x > 0)
+      : [];
+    if (productScope !== "category" && cleanProdIds.length > 0) {
+      const { data: vList } = await db.from("product_variants").select("variant_id").in("pro_id", cleanProdIds);
+      return (vList || []).map((v) => v.variant_id);
+    }
+    if (productId) {
+      const { data: vList } = await db.from("product_variants").select("variant_id").eq("pro_id", Number(productId));
+      return (vList || []).map((v) => v.variant_id);
+    }
+    if (categoryId) {
+      const { data: allCats } = await db.from("categories").select("cat_id,parent_cat_id");
+      const targetCatIds = [Number(categoryId)];
+      (allCats || []).forEach((c) => {
+        if (c.parent_cat_id === Number(categoryId)) targetCatIds.push(c.cat_id);
+      });
+      const { data: prods } = await db.from("products").select("pro_id").in("cat_id", targetCatIds);
+      const proIds = (prods || []).map((p) => p.pro_id);
+      if (!proIds.length) return [];
+      const { data: vList } = await db.from("product_variants").select("variant_id").in("pro_id", proIds);
+      return (vList || []).map((v) => v.variant_id);
+    }
+    return [];
+  }
+
+  async function savePromotionRules(discountId, name, payload, preserveTimesUsed = 0) {
+    const {
+      hasProduct,
+      hasInvoice,
+      hasVoucher,
+      type,
+      discount = 10,
+      productDiscount,
+      invoiceDiscount,
+      voucherDiscount,
+      usageLimit = 100,
+      limitPerCus = 1,
+      productId,
+      productIds,
+      categoryId,
+      productScope,
+      minInvoiceAmount,
+      invoiceTiers,
+    } = payload;
+
+    const enableProduct =
+      hasProduct !== undefined ? Boolean(hasProduct) : (type === "product" || type === "combo");
+    const enableInvoice =
+      hasInvoice !== undefined ? Boolean(hasInvoice) : (type === "invoice" || type === "combo");
+    const enableVoucher =
+      hasVoucher !== undefined ? Boolean(hasVoucher) : (!enableProduct && !enableInvoice) || type === "voucher";
+
+    // 1. Ưu đãi sản phẩm
+    if (enableProduct) {
+      const targetVariantIds = await resolvePromotionVariantIds({ productIds, productId, categoryId, productScope });
+      const prodDiscType = payload.productDiscountType || "percent";
+      const rawVal = Number(productDiscount ?? discount ?? 10);
+      const dbPct = prodDiscType === "percent" ? Math.min(100, Math.max(0, rawVal)) : 0;
+      for (const varId of targetVariantIds) {
+        try {
+          await db.from("discount_by_product").insert({
+            discount_id: discountId,
+            variant_id: varId,
+            discount_percentage: dbPct,
+          });
+        } catch (err) {
+          console.warn("Lưu discount_by_product:", err.message);
+        }
+      }
+    }
+
+    // 2. Các bậc hóa đơn
+    if (enableInvoice) {
+      const tiers = Array.isArray(invoiceTiers) && invoiceTiers.length > 0
+        ? invoiceTiers
+          .map((t) => ({
+            minTotalPrice: Number(t.minTotalPrice ?? t.min_total_price ?? 0),
+            discountType: t.discountType || "percent",
+            discountValue: Number(t.discountValue ?? t.discountPercentage ?? t.discount_percentage ?? 0),
+            conditionType: t.conditionType || "at_least",
+          }))
+          .filter((t) => t.minTotalPrice >= 0 && t.discountValue > 0)
+        : [
+          {
+            minTotalPrice: Number(minInvoiceAmount || 10000000),
+            discountType: "percent",
+            discountValue: Number(invoiceDiscount ?? discount ?? 5),
+            conditionType: "at_least",
+          },
+        ];
+
+      for (const tier of tiers) {
+        try {
+          await db.from("discount_by_invoice").insert({
+            discount_id: discountId,
+            min_total_price: tier.minTotalPrice,
+            discount_percentage: tier.discountType === "percent" ? Math.min(100, Math.max(0, tier.discountValue)) : 0,
+            condition_type: tier.conditionType || "at_least",
+          });
+        } catch (err) {
+          console.warn("Lưu discount_by_invoice:", err.message);
+        }
+      }
+    }
+
+    // 3. Voucher khách hàng
+    if (enableVoucher) {
+      const vouchDiscType = payload.voucherDiscountType || "percent";
+      const rawVVal = Number(voucherDiscount ?? discount ?? 10);
+      const dbVPct = vouchDiscType === "percent" ? Math.min(100, Math.max(0, rawVVal)) : 0;
+      try {
+        await db.from("discount_by_voucher").insert({
+          discount_id: discountId,
+          voucher_name: String(name).trim(),
+          discount_percentage: dbVPct,
+          usage_limit: usageLimit ? Number(usageLimit) : 100,
+          times_used: Number(preserveTimesUsed || 0),
+          limit_per_cus: limitPerCus ? Number(limitPerCus) : 1,
+        });
+      } catch (err) {
+        console.warn("Lưu discount_by_voucher:", err.message);
+      }
+    }
+  }
+
+  async function savePromotionMetaConfig(discountId, payload) {
+    const meta = readPromoMeta();
+    const prev = meta[String(discountId)] || {};
+    const next = { ...prev };
+
+    if (payload.description !== undefined) {
+      next.description = String(payload.description || "").trim();
+    }
+    if (payload.beginDateTime !== undefined) {
+      next.beginDateTime = payload.beginDateTime || null;
+    }
+    if (payload.endDateTime !== undefined) {
+      next.endDateTime = payload.endDateTime || null;
+    }
+    if (payload.hasProduct !== undefined) {
+      next.productConfig = payload.hasProduct
+        ? {
+          discountType: payload.productDiscountType || "percent",
+          discountValue: Number(payload.productDiscount ?? 10),
+          maxDiscount: payload.productMaxDiscount !== "" && payload.productMaxDiscount != null ? Number(payload.productMaxDiscount) : null,
+          usageLimit: payload.productUsageLimit !== "" && payload.productUsageLimit != null ? Number(payload.productUsageLimit) : null,
+        }
+        : null;
+    }
+    if (payload.hasInvoice !== undefined) {
+      next.invoiceTiersConfig = payload.hasInvoice && Array.isArray(payload.invoiceTiers)
+        ? payload.invoiceTiers.map((t) => ({
+          minTotalPrice: Number(t.minTotalPrice ?? 0),
+          maxTotalPrice: t.maxTotalPrice !== "" && t.maxTotalPrice != null ? Number(t.maxTotalPrice) : null,
+          discountType: t.discountType || "percent",
+          discountValue: Number(t.discountValue ?? t.discountPercentage ?? 0),
+          maxDiscount: t.maxDiscount !== "" && t.maxDiscount != null ? Number(t.maxDiscount) : null,
+          usageLimit: t.usageLimit !== "" && t.usageLimit != null ? Number(t.usageLimit) : null,
+          conditionType: t.conditionType || "at_least",
+        }))
+        : [];
+    }
+    if (payload.hasVoucher !== undefined) {
+      next.voucherConfig = payload.hasVoucher
+        ? {
+          discountType: payload.voucherDiscountType || "percent",
+          discountValue: Number(payload.voucherDiscount ?? 10),
+          maxDiscount: payload.voucherMaxDiscount !== "" && payload.voucherMaxDiscount != null ? Number(payload.voucherMaxDiscount) : null,
+          minOrderAmount: payload.voucherMinOrderAmount !== "" && payload.voucherMinOrderAmount != null ? Number(payload.voucherMinOrderAmount) : 0,
+        }
+        : null;
+    }
+
+    // Nếu admin chọn phát sẵn voucher cho khách hàng ngay trong modal tạo/sửa
+    if (Array.isArray(payload.voucherCustomerIds) && payload.voucherCustomerIds.length > 0) {
+      const cleanIds = [...new Set(payload.voucherCustomerIds.map((x) => String(x || "").trim()).filter(Boolean))];
+      if (cleanIds.length) {
+        const { data: users } = await db.from("users").select("id,first_name,last_name,email").in("id", cleanIds);
+        const existingGrants = Array.isArray(next.voucherGrants) ? next.voucherGrants : [];
+        const existingSet = new Set(existingGrants.map((g) => String(g.customerId)));
+        const nowIso = new Date().toISOString();
+        (users || []).forEach((u) => {
+          const uid = String(u.id);
+          if (!existingSet.has(uid)) {
+            existingGrants.unshift({
+              customerId: uid,
+              name: fullName(u) || u.email || "Khách hàng",
+              email: u.email || "",
+              issuedAt: nowIso,
+            });
+            existingSet.add(uid);
+          }
+        });
+        next.voucherGrants = existingGrants;
+      }
+    }
+
+    meta[String(discountId)] = next;
+    writePromoMeta(meta);
+  }
+
+  router.post("/promotions", wrap(async (req, res) => {
     const {
       type = "voucher",
+      hasProduct,
+      hasInvoice,
+      hasVoucher,
       name,
       code,
+      description,
       discount = 10,
-      invoiceDiscount = 5,
+      productDiscount,
+      voucherDiscount,
       beginDate,
       endDate,
-      usageLimit = 100,
       productId,
       categoryId,
       minInvoiceAmount,
-    } = req.body || {};
+      status,
+      isActive,
+    } = payload;
 
-    if (!name) throw new HttpError(400, "Vui lòng nhập tên chương trình khuyến mãi.");
+    if (!name || !String(name).trim()) {
+      throw new HttpError(400, "Vui lòng nhập tên chương trình khuyến mãi.");
+    }
+
+    const enableProduct = hasProduct !== undefined ? Boolean(hasProduct) : (type === "product" || type === "combo");
+    const enableInvoice = hasInvoice !== undefined ? Boolean(hasInvoice) : (type === "invoice" || type === "combo");
+    const enableVoucher = hasVoucher !== undefined ? Boolean(hasVoucher) : (!enableProduct && !enableInvoice) || type === "voucher";
+    if (!enableProduct && !enableInvoice && !enableVoucher) {
+      throw new HttpError(400, "Vui lòng chọn ít nhất một loại áp dụng (Sản phẩm, Hóa đơn hoặc Voucher).");
+    }
 
     let finalCode = "";
     if (code && String(code).trim()) {
-      finalCode = String(code).trim().toUpperCase();
+      finalCode = String(code).trim().toUpperCase().replace(/\s+/g, "");
       const { data: dupCheck } = await db.from("discounts")
         .select("discount_id,name,is_active")
         .ilike("code", finalCode)
         .limit(1);
       if (dupCheck && dupCheck.length > 0) {
-        throw new HttpError(400, `Mã khuyến mãi "${finalCode}" đã tồn tại trên hệ thống (thuộc chương trình: "${dupCheck[0].name}"). Vui lòng chọn một mã khác (ví dụ: ${finalCode}2026)!`);
+        throw new HttpError(400, `Mã khuyến mãi "${finalCode}" đã tồn tại trên hệ thống (thuộc chương trình: "${dupCheck[0].name}"). Vui lòng chọn mã khác!`);
       }
     } else {
+      const ruleCount = [enableProduct, enableInvoice, enableVoucher].filter(Boolean).length;
       let baseCode = "";
-      if (type === "product") baseCode = "SP" + (productId || (categoryId ? "CAT" + categoryId : "SALE")) + "_" + Math.round(discount);
-      else if (type === "invoice") baseCode = "BILL" + Math.round((Number(minInvoiceAmount || 10000000)) / 1000000) + "M";
-      else if (type === "combo") baseCode = "COMBO" + Math.round(discount);
-      else baseCode = "VOUCHER" + Math.round(discount);
+      if (ruleCount > 1) baseCode = "COMBO" + Math.round(Number(productDiscount ?? voucherDiscount ?? discount ?? 10));
+      else if (enableProduct) baseCode = "SP" + (productId || (categoryId ? "CAT" + categoryId : "SALE")) + "_" + Math.round(Number(productDiscount ?? discount ?? 10));
+      else if (enableInvoice) baseCode = "BILL" + Math.round(Number(minInvoiceAmount || 10000000) / 1000000) + "M";
+      else baseCode = "VOUCHER" + Math.round(Number(voucherDiscount ?? discount ?? 10));
 
       let candidate = baseCode;
       let counter = 1;
@@ -1871,144 +2291,69 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       }
     }
 
+    const activeFlag =
+      isActive !== undefined
+        ? Boolean(isActive)
+        : status !== undefined
+          ? (status === "Hoạt động" || status === "Kích hoạt")
+          : true;
+
     let disc;
     try {
+      const cleanBegin = (payload.beginDateTime || beginDate || new Date().toISOString()).slice(0, 10);
+      const cleanEnd = (payload.endDateTime || endDate) ? String(payload.endDateTime || endDate).slice(0, 10) : null;
       disc = one(must(await db.from("discounts").insert({
         name: String(name).trim(),
         code: finalCode,
-        begin_date: beginDate || new Date().toISOString().split("T")[0],
-        end_date: endDate || null,
-        is_active: true,
+        begin_date: cleanBegin,
+        end_date: cleanEnd,
+        is_active: activeFlag,
       }).select("discount_id")));
     } catch (err) {
       if (err.message && err.message.includes("discounts_code_key")) {
-        throw new HttpError(400, `Mã khuyến mãi "${finalCode}" đã được sử dụng. Vui lòng chọn một mã khác!`);
+        throw new HttpError(400, `Mã khuyến mãi "${finalCode}" đã được sử dụng. Vui lòng chọn mã khác!`);
       }
       throw err;
     }
 
-    // Lấy danh sách variantIds áp dụng (theo sản phẩm hoặc theo toàn bộ danh mục)
-    let targetVariantIds = [];
-    if (productId) {
-      try {
-        const { data: vList } = await db.from("product_variants").select("variant_id").eq("pro_id", productId);
-        if (vList && vList.length) targetVariantIds = vList.map((v) => v.variant_id);
-      } catch {}
-    } else if (categoryId) {
-      try {
-        const { data: allCats } = await db.from("categories").select("cat_id,parent_cat_id");
-        const targetCatIds = [Number(categoryId)];
-        (allCats || []).forEach((c) => {
-          if (c.parent_cat_id === Number(categoryId)) targetCatIds.push(c.cat_id);
-        });
-        const { data: prods } = await db.from("products").select("pro_id").in("cat_id", targetCatIds);
-        const proIds = (prods || []).map((p) => p.pro_id);
-        if (proIds.length) {
-          const { data: vList } = await db.from("product_variants").select("variant_id").in("pro_id", proIds);
-          if (vList && vList.length) targetVariantIds = vList.map((v) => v.variant_id);
-        }
-      } catch {}
-    }
-
-    if (type === "combo") {
-      // 1. Giảm theo sản phẩm / danh mục
-      if (targetVariantIds.length) {
-        for (const varId of targetVariantIds) {
-          try {
-            await db.from("discount_by_product").insert({
-              discount_id: disc.discount_id,
-              variant_id: varId,
-              discount_percentage: Number(discount || 10),
-            });
-          } catch {}
-        }
-      }
-      // 2. Giảm theo hóa đơn
-      try {
-        await db.from("discount_by_invoice").insert({
-          discount_id: disc.discount_id,
-          min_total_price: Number(minInvoiceAmount || 20000000),
-          discount_percentage: Number(invoiceDiscount || discount || 5),
-          condition_type: "at_least",
-        });
-      } catch (err) {
-        console.warn("Lưu discount_by_invoice cho combo:", err.message);
-      }
-      // 3. Voucher record
-      try {
-        await db.from("discount_by_voucher").insert({
-          discount_id: disc.discount_id,
-          voucher_name: String(name).trim(),
-          discount_percentage: 0,
-          usage_limit: Number(usageLimit || 100),
-          times_used: 0,
-          limit_per_cus: 1,
-        });
-      } catch {}
-    } else if (type === "product") {
-      if (targetVariantIds.length) {
-        for (const varId of targetVariantIds) {
-          try {
-            await db.from("discount_by_product").insert({
-              discount_id: disc.discount_id,
-              variant_id: varId,
-              discount_percentage: Number(discount),
-            });
-          } catch (err) {
-            console.warn("Lưu discount_by_product:", err.message);
-          }
-        }
-      }
-    } else if (type === "invoice") {
-      try {
-        await db.from("discount_by_invoice").insert({
-          discount_id: disc.discount_id,
-          min_total_price: Number(minInvoiceAmount || 10000000),
-          discount_percentage: Number(discount),
-          condition_type: "at_least",
-        });
-      } catch (err) {
-        console.warn("Lưu discount_by_invoice:", err.message);
-      }
-    } else {
-      try {
-        await db.from("discount_by_voucher").insert({
-          discount_id: disc.discount_id,
-          voucher_name: String(name).trim(),
-          discount_percentage: Number(discount || 10),
-          usage_limit: Number(usageLimit || 100),
-          times_used: 0,
-          limit_per_cus: 1,
-        });
-      } catch (err) {
-        console.warn("Lưu discount_by_voucher:", err.message);
-      }
-    }
+    await savePromotionRules(disc.discount_id, name, payload, 0);
+    await savePromotionMetaConfig(disc.discount_id, payload);
 
     broadcastRealtime("PROMOTION_CHANGED", { action: "created", id: disc.discount_id });
-    res.status(201).json({ id: disc.discount_id, ok: true });
+    res.status(201).json({ id: disc.discount_id, code: finalCode, ok: true });
   }));
 
-  router.put("/promotions/:id", guardFor("promotions"), wrap(async (req, res) => {
+  router.put("/promotions/:id", wrap(async (req, res) => {
     const { id } = req.params;
     const { name, code, discount, status, endDate, minInvoiceAmount } = req.body || {};
 
     const updates = {};
     if (name) updates.name = String(name).trim();
     if (code) {
-      const cleanCode = String(code).trim().toUpperCase();
+      const cleanCode = String(code).trim().toUpperCase().replace(/\s+/g, "");
       const { data: dupCheck } = await db.from("discounts")
         .select("discount_id,name")
         .ilike("code", cleanCode)
         .neq("discount_id", id)
         .limit(1);
       if (dupCheck && dupCheck.length > 0) {
-        throw new HttpError(400, `Mã khuyến mãi "${cleanCode}" đã trùng với chương trình: "${dupCheck[0].name}". Vui lòng chọn một mã khác!`);
+        throw new HttpError(400, `Mã khuyến mãi "${cleanCode}" đã trùng với chương trình: "${dupCheck[0].name}". Vui lòng chọn mã khác!`);
       }
       updates.code = cleanCode;
     }
-    if (endDate !== undefined) updates.end_date = endDate || null;
-    if (status !== undefined) updates.is_active = status === "Hoạt động";
+    if (payload.beginDateTime !== undefined || beginDate !== undefined) {
+      const rawBegin = payload.beginDateTime || beginDate;
+      updates.begin_date = rawBegin ? String(rawBegin).slice(0, 10) : null;
+    }
+    if (payload.endDateTime !== undefined || endDate !== undefined) {
+      const rawEnd = payload.endDateTime || endDate;
+      updates.end_date = rawEnd ? String(rawEnd).slice(0, 10) : null;
+    }
+    if (isActive !== undefined) {
+      updates.is_active = Boolean(isActive);
+    } else if (status !== undefined) {
+      updates.is_active = status === "Hoạt động" || status === "Kích hoạt";
+    }
     updates.updated_at = new Date().toISOString();
 
     try {
@@ -2020,35 +2365,95 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       throw err;
     }
 
-    if (discount !== undefined) {
-      try {
-        await db.from("discount_by_voucher").update({
-          discount_percentage: Number(discount),
-        }).eq("discount_id", id);
-      } catch {}
+    // Nếu gửi đầy đủ cấu hình đa quy tắc (hasProduct/hasInvoice/hasVoucher) thì cập nhật lại quy tắc & metadata
+    const isFullRuleEdit =
+      hasProduct !== undefined || hasInvoice !== undefined || hasVoucher !== undefined;
 
-      try {
-        await db.from("discount_by_product").update({
-          discount_percentage: Number(discount),
-        }).eq("discount_id", id);
-      } catch {}
+    if (isFullRuleEdit || description !== undefined || payload.beginDateTime !== undefined || payload.endDateTime !== undefined) {
+      await savePromotionMetaConfig(id, payload);
+    }
 
+    if (isFullRuleEdit) {
+      const { data: existingV } = await db
+        .from("discount_by_voucher")
+        .select("times_used")
+        .eq("discount_id", id)
+        .limit(1);
+      const prevTimesUsed = existingV?.[0]?.times_used || 0;
+
+      await db.from("discount_by_product").delete().eq("discount_id", id);
+      await db.from("discount_by_invoice").delete().eq("discount_id", id);
+      await db.from("discount_by_voucher").delete().eq("discount_id", id);
+
+      await savePromotionRules(id, name || "Chương trình ưu đãi", payload, prevTimesUsed);
+    } else if (discount !== undefined) {
+      // Tương thích ngược nếu chỉ cập nhật mức giảm đơn giản
+      try {
+        await db.from("discount_by_voucher").update({ discount_percentage: Number(discount) }).eq("discount_id", id);
+      } catch { }
+      try {
+        await db.from("discount_by_product").update({ discount_percentage: Number(discount) }).eq("discount_id", id);
+      } catch { }
       try {
         const invUpdates = { discount_percentage: Number(discount) };
         if (minInvoiceAmount !== undefined) invUpdates.min_total_price = Number(minInvoiceAmount);
         await db.from("discount_by_invoice").update(invUpdates).eq("discount_id", id);
-      } catch {}
+      } catch { }
     }
 
     broadcastRealtime("PROMOTION_CHANGED", { action: "updated", id });
     res.json({ ok: true });
   }));
 
-  router.delete("/promotions/:id", guardFor("promotions"), wrap(async (req, res) => {
+  router.post("/promotions/:id/issue-voucher", wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const rawIds = Array.isArray(req.body?.customerIds) ? req.body.customerIds : [];
+    const customerIds = [...new Set(rawIds.map((x) => String(x || "").trim()).filter(Boolean))];
+    if (!customerIds.length) {
+      throw new HttpError(400, "Vui lòng chọn ít nhất 1 khách hàng để phát voucher.");
+    }
+
+    const disc = one(must(await db.from("discounts").select("discount_id,name,code").eq("discount_id", id).limit(1)));
+    if (!disc) throw new HttpError(404, "Không tìm thấy chương trình khuyến mãi.");
+
+    const { data: users } = await db
+      .from("users")
+      .select("id,first_name,last_name,email")
+      .in("id", customerIds);
+
+    const meta = readPromoMeta();
+    const entry = meta[String(id)] || {};
+    const existingGrants = Array.isArray(entry.voucherGrants) ? entry.voucherGrants : [];
+    const existingSet = new Set(existingGrants.map((g) => String(g.customerId)));
+
+    const nowIso = new Date().toISOString();
+    let addedCount = 0;
+    (users || []).forEach((u) => {
+      const uid = String(u.id);
+      if (!existingSet.has(uid)) {
+        existingGrants.unshift({
+          customerId: uid,
+          name: fullName(u) || u.email || "Khách hàng",
+          email: u.email || "",
+          issuedAt: nowIso,
+        });
+        existingSet.add(uid);
+        addedCount++;
+      }
+    });
+
+    meta[String(id)] = { ...entry, voucherGrants: existingGrants };
+    writePromoMeta(meta);
+
+    broadcastRealtime("PROMOTION_CHANGED", { action: "voucher_issued", id });
+    res.json({ ok: true, addedCount, totalIssued: existingGrants.length });
+  }));
+
+  router.delete("/promotions/:id", wrap(async (req, res) => {
     const { id } = req.params;
     must(await db.from("discounts").update({ is_active: false, updated_at: new Date().toISOString() }).eq("discount_id", id));
     broadcastRealtime("PROMOTION_CHANGED", { action: "deleted", id });
-    res.json({ ok: true });
+    res.json({ ok: true, softDeleted: false });
   }));
 
   router.get("/orders", guardFor("orders"), wrap(async (_req, res) => {
@@ -2232,7 +2637,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
 
     // 6. Khi đơn bị Hủy (cancelled) hoặc Hoàn hàng (returned): Tự động hoàn tồn kho cho từng sản phẩm
     if ((targetDbStatus === "cancelled" || targetDbStatus === "returned") &&
-        currentDbStatus !== "cancelled" && currentDbStatus !== "returned") {
+      currentDbStatus !== "cancelled" && currentDbStatus !== "returned") {
       if (currentOrder.order_items && currentOrder.order_items.length > 0) {
         for (const it of currentOrder.order_items) {
           if (it.variant_id && it.quantity > 0) {
@@ -2260,7 +2665,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     });
   }));
 
-    // ---------- 8. QUẢN LÝ NHẬP HÀNG ----------
+  // ---------- 8. QUẢN LÝ NHẬP HÀNG ----------
   router.get("/receipts", guardFor("stock"), wrap(async (_req, res) => {
     const receipts = must(await db.from("goods_receipt")
       .select("gr_id,sup_id,receipt_date,total_amount,note,receipt_type,suppliers(name),gr_details(gr_detail_id,quantity,unit_cost,subtotal,variant_id,product_variants(pro_id,products(name)))")
