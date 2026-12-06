@@ -1508,16 +1508,8 @@
     if (rows.length === 0) {
       removePaginationBar("invoicesTable");
       table.innerHTML = '<div class="admin-empty">Không tìm thấy hóa đơn nào</div>';
-      const panel = document.getElementById("invoiceDetailPanel");
-      if (panel) {
-        panel.innerHTML = `
-          <div class="admin-detail-placeholder">
-            <span style="font-size:36px; display:block; margin-bottom:12px;">🧾</span>
-            <h4>Không có hóa đơn</h4>
-            <p>Không tìm thấy hóa đơn phù hợp với điều kiện tìm kiếm.</p>
-          </div>
-        `;
-      }
+      state.selectedInvoiceId = null;
+      renderInvoiceDetailPanel(null);
       return;
     }
 
@@ -1529,9 +1521,9 @@
       filter
     );
 
-    // Tự động chọn hóa đơn đầu tiên trên trang nếu chưa chọn hoặc không thuộc trang hiện tại
-    if (!state.selectedInvoiceId || !pageRows.some((r) => r.id === state.selectedInvoiceId)) {
-      state.selectedInvoiceId = pageRows[0].id;
+    // Không tự mở subform khi chưa chọn; nếu hóa đơn đang mở không thuộc trang hiện tại thì ẩn subform
+    if (state.selectedInvoiceId && !pageRows.some((r) => r.id === state.selectedInvoiceId)) {
+      state.selectedInvoiceId = null;
     }
 
     const grid = "minmax(95px, 1fr) minmax(125px, 1.2fr) minmax(110px, 1fr) minmax(125px, 1.15fr)";
@@ -1551,8 +1543,15 @@
     renderInvoiceDetailPanel(state.selectedInvoiceId);
   }
 
+  const INV_SESSION_KEY = "jewels_admin_inv_" + String(session?.token || "").slice(-12);
+  try {
+    const savedInvId = sessionStorage.getItem(INV_SESSION_KEY);
+    if (savedInvId) state.selectedInvoiceId = Number(savedInvId) || null;
+  } catch { }
+
   window.selectInvoiceRow = (id) => {
     state.selectedInvoiceId = id;
+    try { sessionStorage.setItem(INV_SESSION_KEY, String(id)); } catch { }
     const allRows = document.querySelectorAll("#invoicesTable .admin-row");
     allRows.forEach((r) => r.classList.remove("selected-row"));
     const activeRow = document.getElementById(`invoice-row-${id}`);
@@ -1562,18 +1561,17 @@
 
   window.renderInvoiceDetailPanel = (id) => {
     const panel = document.getElementById("invoiceDetailPanel");
+    const layout = document.getElementById("invoiceSplitLayout");
     if (!panel) return;
-    const inv = state.invoices.find((i) => i.id === id);
+    const inv = id ? state.invoices.find((i) => i.id === id) : null;
     if (!inv) {
-      panel.innerHTML = `
-        <div class="admin-detail-placeholder">
-          <span style="font-size:36px; display:block; margin-bottom:12px;">🧾</span>
-          <h4>Chi tiết hóa đơn</h4>
-          <p>Nhấp vào một dòng trong bảng bên cạnh để xem toàn bộ thông tin chi tiết hóa đơn.</p>
-        </div>
-      `;
+      panel.hidden = true;
+      panel.innerHTML = "";
+      if (layout) layout.classList.add("no-detail");
       return;
     }
+    panel.hidden = false;
+    if (layout) layout.classList.remove("no-detail");
 
     const items = inv.items || [];
     const totalQuantity = items.reduce((acc, it) => acc + (Number(it.quantity) || 1), 0);

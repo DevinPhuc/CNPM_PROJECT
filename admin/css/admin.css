@@ -819,11 +819,19 @@ h6 {
   overflow-y: auto;
 }
 
+#invoiceSplitLayout.no-detail {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 #invoiceDetailPanel {
   padding: 15px 16px;
   top: 76px;
   max-height: none;
   overflow: visible;
+}
+
+#invoiceDetailPanel[hidden] {
+  display: none !important;
 }
 
 .admin-detail-placeholder {
