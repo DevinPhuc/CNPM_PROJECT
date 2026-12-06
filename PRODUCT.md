@@ -9,7 +9,7 @@ web
 ## Users
 
 - **Khách hàng mua lẻ trang sức trực tuyến (Client Storefront):** Người dùng tìm kiếm, tra cứu thông số kim hoàn (chất liệu vàng 14K/18K/24K, bạc 925, kim cương tự nhiên, ngọc trai Akoya, kích thước, mã kiểm định GIA), đặt mua sản phẩm, áp mã khuyến mãi, thanh toán và theo dõi hóa đơn điện tử / tiến trình giao hàng.
-- **Quản trị viên & Nhân viên vận hành cửa hàng (Admin ERP/POS):** Người dùng nội bộ quản lý toàn diện quy trình nghiệp vụ cửa hàng: danh mục sản phẩm & biến thể, tồn kho, phiếu nhập hàng, nhà cung cấp, đơn đặt hàng, hóa đơn GTGT, chương trình khuyến mãi, hồ sơ nhân sự/khách hàng, phân quyền tài khoản, xử lý yêu cầu mở khóa tài khoản và xem báo cáo thống kê doanh thu.
+- **Quản trị viên & Nhân viên vận hành cửa hàng (Admin ERP/POS):** Người dùng nội bộ quản lý toàn diện quy trình nghiệp vụ cửa hàng: danh mục sản phẩm & biến thể, tồn kho, phiếu nhập hàng, nhà cung cấp, đơn đặt hàng, hóa đơn GTGT, chương trình khuyến mãi, hồ sơ nhân sự/khách hàng, phân quyền tài khoản và xem báo cáo thống kê doanh thu.
 
 ## Product Purpose
 
@@ -25,7 +25,7 @@ Hệ thống thương mại điện tử kim hoàn tích hợp đầy đủ quy 
 
 - **Phân hệ Khách hàng (`client/`):** Duyệt danh mục và bộ lọc khoảng giá, xem chi tiết biến thể và chứng thư kiểm định, quản lý giỏ hàng, thanh toán đa phương thức (COD, VietQR, Ví điện tử MoMo/VNPay/ZaloPay, Thẻ quốc tế Visa/MasterCard/JCB), quản lý sổ địa chỉ, theo dõi tiến trình đơn hàng 4 bước (`pending` → `processing` → `shipped` → `delivered`), hủy đơn khi chờ xác nhận và xem/in hóa đơn GTGT điện tử.
 - **Phân hệ Quản trị (`admin/`):** Vận hành trên bảng điều khiển 11 phân mục nghiệp vụ: Tổng quan (`#overview`), Quản lý tài khoản & vai trò (`#accounts`), Hồ sơ nhân viên (`#staff`), Hồ sơ khách hàng (`#customers`), Danh sách sản phẩm (`#products`), Danh sách hóa đơn (`#invoices`), Khuyến mãi (`#promotions`), Đơn đặt hàng (`#orders`), Nhập hàng (`#stock`), Nhà cung cấp (`#suppliers`), và Thống kê & Báo cáo (`#analytics`).
-- **Tương tác liên phân hệ thời gian thực:** Khi quản trị viên khóa tài khoản, duyệt yêu cầu mở khóa, cập nhật sản phẩm hoặc thay đổi trạng thái đơn hàng/hoàn tiền, phân hệ khách hàng nhận sự kiện qua SSE (`/api/realtime`) để cập nhật giao diện hoặc thu hồi phiên đăng nhập ngay lập tức.
+- **Tương tác liên phân hệ thời gian thực:** Khi quản trị viên khóa tài khoản, cập nhật sản phẩm hoặc thay đổi trạng thái đơn hàng/hoàn tiền, phân hệ khách hàng nhận sự kiện qua SSE (`/api/realtime`) để cập nhật giao diện hoặc thu hồi phiên đăng nhập ngay lập tức.
 
 ## Capabilities and Constraints
 
@@ -40,7 +40,7 @@ Hệ thống thương mại điện tử kim hoàn tích hợp đầy đủ quy 
   - Phí vận chuyển: Mặc định `30.000đ`, miễn phí vận chuyển (`0đ`) cho đơn hàng có giá trị từ `10.000.000đ` trở lên.
 - **Quy tắc nghiệp vụ & bảo mật tài khoản:**
   - Email đăng ký tài khoản khách hàng bắt buộc theo cú pháp `@gmail.com`; mật khẩu tối thiểu 6 ký tự; độ tuổi khách hàng chuẩn hóa từ đủ 18 tuổi trở lên.
-  - Tài khoản bị khóa bởi quản trị viên sẽ bị chặn thao tác tức thời và chỉ được gửi tối đa 1 yêu cầu xin mở khóa cho mỗi lần bị khóa.
+  - Tài khoản bị khóa bởi quản trị viên sẽ bị chặn thao tác tức thời và cần liên hệ ban quản trị để được hỗ trợ.
   - Phiên làm việc gắn với `SERVER_INSTANCE_ID` để kiểm soát tính toàn vẹn phiên khi khởi động lại máy chủ.
 
 ## Brand Commitments

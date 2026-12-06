@@ -1,12 +1,8 @@
 (async () => {
-  const { api, $, $$, money, esc, toast, variantLabel, requireLogin, refreshCartCount, productCard, navigate } = Jewels;
+  const { api, $, $$, money, esc, toast, variantLabel, requireLogin, refreshCartCount, productCard, navigate, continueShopping } = Jewels;
   const id = new URLSearchParams(location.search).get("id");
   const root = $("#productRoot");
   if (!root) return;
-  $("#productBackBtn")?.addEventListener("click", () => {
-    if (history.state?.jewelsSpa) history.back();
-    else navigate("shop.html");
-  });
   if (!id) {
     root.innerHTML = '<div class="empty"><h3>Thiếu mã sản phẩm</h3><a class="btn" href="shop.html">Về cửa hàng</a></div>';
     document.dispatchEvent(new Event("jewels:page-content-ready"));
@@ -82,6 +78,7 @@
             <div class="qty" aria-label="Số lượng"><button type="button" data-q="-1" aria-label="Giảm">−</button><input type="number" id="qtyVal" class="qty-field" value="${qty}" min="1" max="${variant?.stock || 99}" aria-label="Số lượng"><button type="button" data-q="1" aria-label="Tăng">+</button></div>
             <button class="btn gold" id="addBtn" ${canBuy ? "" : "disabled"}>Thêm vào giỏ hàng</button>
             <button class="btn outline" id="buyBtn" ${canBuy ? "" : "disabled"}>Mua ngay</button>
+            <button type="button" class="btn outline" id="continueShopBtn">Tiếp tục mua sắm</button>
           </div>
           <div style="margin-top:24px;padding:16px 20px;background:var(--gold-wash);border-radius:12px;border:1px solid #ebd9b5;display:grid;gap:8px;font-size:0.88rem;color:#5a3f14">
             <div>✨ <b>Cam kết chính hãng:</b> Đầy đủ chứng thư kiểm định kèm theo kiện hàng</div>
@@ -123,6 +120,10 @@
     }
     else if (t.id === "addBtn") addToCart(false);
     else if (t.id === "buyBtn") addToCart(true);
+    else if (t.id === "continueShopBtn") {
+      if (typeof continueShopping === "function") continueShopping(e);
+      else navigate("shop.html");
+    }
   });
 
   root.addEventListener("input", (e) => {

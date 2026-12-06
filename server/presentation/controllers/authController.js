@@ -13,16 +13,6 @@ class AuthController {
     const result = await authBll.login(req.body || {});
     res.json(result);
   });
-
-  requestUnlock = wrap(async (req, res) => {
-    const result = await authBll.requestUnlock(req.body || {});
-    res.json(result);
-  });
-
-  getUnlockStatus = wrap(async (req, res) => {
-    const result = await authBll.getUnlockStatus(req.query?.email);
-    res.json(result);
-  });
 }
 
 module.exports = new AuthController();

@@ -15,8 +15,6 @@ const orderController = require("../controllers/orderController");
 // ---------- Xác thực ----------
 router.post("/auth/register", authController.register);
 router.post("/auth/login", authController.login);
-router.post("/auth/request-unlock", authController.requestUnlock);
-router.get("/auth/unlock-status", authController.getUnlockStatus);
 
 // ---------- Thông tin cá nhân ----------
 router.get("/me", auth, userController.getMe);

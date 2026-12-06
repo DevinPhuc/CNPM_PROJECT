@@ -19,24 +19,110 @@
     return;
   }
 
-  // Cập nhật thông tin profile trên sidebar và topbar
-  const profileNameEl = document.getElementById("adminProfileName");
-  const profileEmailEl = document.getElementById("adminProfileEmail");
-  const dropdownEmailEl = document.getElementById("dropdownEmail");
-  const dropdownNameEl = document.getElementById("dropdownName");
-  const topbarUserName = document.getElementById("topbarUserName");
-  const topbarDropName = document.getElementById("topbarDropName");
-  const topbarDropEmail = document.getElementById("topbarDropEmail");
+  // ---------- RBAC STATE ----------
+  const ROLE_LABELS = {
+    ADMIN: "Quản trị viên",
+    SALES_STAFF: "Nhân viên bán hàng",
+    WAREHOUSE_STAFF: "Nhân viên kho",
+    CUSTOMER: "Khách hàng",
+  };
+  let permissions = Array.isArray(session.permissions) ? session.permissions : [];
+  let scopes = session.scopes || {};
 
-  const adminName = session.name || "Quản trị viên";
-  const adminEmail = session.email || "admin@jewels.vn";
-  if (profileNameEl) profileNameEl.textContent = adminName;
-  if (profileEmailEl) profileEmailEl.textContent = adminEmail;
-  if (dropdownNameEl) dropdownNameEl.textContent = adminName;
-  if (dropdownEmailEl) dropdownEmailEl.textContent = adminEmail;
-  if (topbarUserName) topbarUserName.textContent = adminName;
-  if (topbarDropName) topbarDropName.textContent = adminName;
-  if (topbarDropEmail) topbarDropEmail.textContent = adminEmail;
+  const roleLabel = () => ROLE_LABELS[(session.roles || [])[0]] || "Quản trị viên";
+
+  function saveSession() {
+    try {
+      sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(session));
+      localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(session));
+    } catch { }
+  }
+
+  function logoutNow() {
+    sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    localStorage.removeItem(ADMIN_SESSION_KEY);
+    window.location.replace("login.html");
+  }
+
+  function applyIdentity() {
+    const name = session.name || "Quản trị viên";
+    const email = session.email || "admin@jewels.vn";
+    const label = roleLabel();
+    const nameEls = [
+      "adminProfileName", "dropdownName", "topbarUserName", "topbarDropName",
+    ];
+    nameEls.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = name;
+    });
+    ["adminProfileEmail", "dropdownEmail", "topbarDropEmail"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = email;
+    });
+    const topbarRole = document.getElementById("topbarUserRole");
+    if (topbarRole) topbarRole.textContent = label;
+    const dropRole = document.getElementById("topbarDropRole");
+    if (dropRole) dropRole.textContent = label;
+  }
+
+  // Fetches the live roles/permissions/scopes from the DB. Returns false when access is gone.
+  async function refreshSession() {
+    try {
+      const res = await fetch("/api/admin/auth/me", {
+        headers: { Authorization: "Bearer " + session.token },
+      });
+      if (res.status === 401 || res.status === 403) {
+        logoutNow();
+        return false;
+      }
+      if (!res.ok) return false;
+      const data = await res.json();
+      session.roles = data.roles || [];
+      session.permissions = data.permissions || [];
+      session.scopes = data.scopes || {};
+      if (data.user?.name) session.name = data.user.name;
+      if (data.user?.email) session.email = data.user.email;
+      permissions = session.permissions;
+      scopes = session.scopes;
+      saveSession();
+      applyIdentity();
+      applyPermissions();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // Removes unauthorized nav items and module nodes; applies role scopes to the UI.
+  function applyPermissions() {
+    permissions = Array.isArray(session.permissions) ? session.permissions : [];
+    scopes = session.scopes || {};
+
+    document.querySelectorAll(".admin-nav-item").forEach((item) => {
+      const key = (item.getAttribute("href") || "").replace("#", "");
+      if (!permissions.includes(key)) item.remove();
+    });
+    document.querySelectorAll(".admin-module").forEach((m) => {
+      if (!permissions.includes(m.getAttribute("data-module"))) m.remove();
+    });
+
+    if (scopes.staffSelfOnly) {
+      document.querySelector('[data-add="staff"]')?.remove();
+      ["email", "position", "status"].forEach((field) => {
+        const el = document.querySelector(`#staffForm [name="${field}"]`);
+        if (el) el.disabled = true;
+      });
+    }
+    if (scopes.productStockOnly) {
+      document.querySelector('[data-add="products"]')?.remove();
+      document.querySelectorAll("#productForm input, #productForm select, #productForm textarea").forEach((el) => {
+        if (el.name !== "stock" && el.name !== "id") el.disabled = true;
+      });
+    }
+  }
+
+  // Cập nhật thông tin profile trên sidebar và topbar
+  applyIdentity();
 
   // 3. Xử lý nhấp vào avatar của admin để hiển thị menu đăng xuất & giao diện
   const setupAvatarDropdown = (triggerId, dropdownId, logoutBtnId) => {
@@ -332,7 +418,7 @@
   });
   window.addEventListener("resize", () => syncAllSegmentedPillSliders(true));
   if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(() => syncAllSegmentedPillSliders(true)).catch(() => {});
+    document.fonts.ready.then(() => syncAllSegmentedPillSliders(true)).catch(() => { });
   }
 
   // Hiệu ứng tách từ (split-word reveal) cho tiêu đề Topbar
@@ -368,10 +454,7 @@
 
   // ---------- TIỆN ÍCH API & TOAST ----------
   async function api(path, { method = "GET", body } = {}) {
-    const headers = {
-      "Content-Type": "application/json",
-      "x-admin-key": "jewels-admin-dev",
-    };
+    const headers = { "Content-Type": "application/json" };
     if (session?.token) {
       headers["Authorization"] = "Bearer " + session.token;
     }
@@ -383,12 +466,17 @@
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       if (res.status === 401) {
-        sessionStorage.removeItem(ADMIN_SESSION_KEY);
-        localStorage.removeItem(ADMIN_SESSION_KEY);
-        window.location.replace("login.html");
+        logoutNow();
         return;
       }
-      throw new Error(data.error || "Có lỗi xảy ra trên máy chủ.");
+      if (res.status === 403) {
+        // Re-check live access; redirects to login if the role was revoked or the account locked.
+        const stillAllowed = await refreshSession();
+        if (!stillAllowed) return;
+      }
+      const err = new Error(data.error || "Có lỗi xảy ra trên máy chủ.");
+      err.code = data.code;
+      throw err;
     }
     return data;
   }
@@ -513,7 +601,7 @@
     staff: [],
     customers: [],
     products: [],
-    categories: [],
+    productMap: null,
     invoices: [],
     promotions: [],
     orders: [],
@@ -524,14 +612,13 @@
     selectedSupplierId: null,
     analytics: null,
     reports: null,
-    unlockRequests: [],
   };
 
   // ---------- PHÂN TRANG DÙNG CHUNG (TỐI ĐA 10 DÒNG/TRANG - TRỪ THỐNG KÊ & BÁO CÁO) ----------
   const paginationState = {};
 
   function getPaginationAnchor(tableEl) {
-    const wrap = tableEl.closest(".admin-table-wrap") || tableEl;
+    const wrap = tableEl.closest(".admin-table-wrap, .promo-table-scroll") || tableEl;
     const parent = wrap.parentElement;
     if (parent && parent.classList.contains("split-layout")) {
       let col = wrap.closest(".admin-table-col");
@@ -619,10 +706,10 @@
         <div class="admin-page-btns">
           <button type="button" class="admin-page-btn is-nav" data-page="prev" ${st.page <= 1 ? "disabled" : ""} aria-label="Trang trước">‹</button>
           ${pageItems.map((p) =>
-            p === "..."
-              ? `<span class="admin-page-ellipsis">…</span>`
-              : `<button type="button" class="admin-page-btn ${p === st.page ? "is-active" : ""}" data-page="${p}">${p}</button>`
-          ).join("")}
+      p === "..."
+        ? `<span class="admin-page-ellipsis">…</span>`
+        : `<button type="button" class="admin-page-btn ${p === st.page ? "is-active" : ""}" data-page="${p}">${p}</button>`
+    ).join("")}
           <button type="button" class="admin-page-btn is-nav" data-page="next" ${st.page >= totalPages ? "disabled" : ""} aria-label="Trang sau">›</button>
         </div>
       </div>
@@ -769,7 +856,6 @@
       const data = await api("/accounts");
       state.accounts = data;
       renderAccountsTable(keyword);
-      loadUnlockRequests();
     } catch (err) {
       toast("Lỗi tải tài khoản: " + err.message, "error");
     }
@@ -787,11 +873,13 @@
       )
     );
 
-    // Sắp xếp trạng thái hiện hữu (Hoạt động) xếp từ trên xuống dưới
+    // Sắp xếp: tài khoản mới (ID lớn) lên trên, sau trạng thái Hoạt động
     rows.sort((a, b) => {
       const isActA = Boolean(a.isActive || a.status === "Hoạt động" || a.status === "Đang hoạt động");
       const isActB = Boolean(b.isActive || b.status === "Hoạt động" || b.status === "Đang hoạt động");
       if (isActA !== isActB) return isActA ? -1 : 1;
+      // Mới hơn = ID lớn hơn, sắp xếp giảm dần
+      if (a.id !== b.id) return Number(b.id) - Number(a.id);
       return String(a.name || "").localeCompare(String(b.name || ""));
     });
 
@@ -821,24 +909,22 @@
           <span>
             ${(item.roles || []).map((r) => {
         const isAdm = r === "ADMIN" || r === "Quản trị viên";
+        const isWh = r === "WAREHOUSE_STAFF" || r === "Nhân viên kho";
         const isStf = r === "SALES_STAFF" || r === "Nhân viên";
-        const cls = isAdm ? "tag-admin" : isStf ? "tag-staff" : "tag-customer";
-        const lbl = isAdm ? "Quản trị viên" : isStf ? "Nhân viên" : "Khách hàng";
+        const cls = isAdm ? "tag-admin" : isWh || isStf ? "tag-staff" : "tag-customer";
+        const lbl = isAdm ? "Quản trị viên" : isWh ? "Nhân viên kho" : isStf ? "Nhân viên" : "Khách hàng";
         return `<span class="table-tag ${cls}">${lbl}</span>`;
       }).join(" ")}
           </span>
           <span>
             ${renderStatusBadge(item.status)}
-            ${item.hasUnlockRequest ? '<span class="table-tag" style="background:#fee2e2; color:#b91c1c; font-weight:700; font-size:11px; margin-left:4px; display:inline-block;" title="Khách hàng đang gửi yêu cầu xin mở lại tài khoản">📩 Xin mở</span>' : ''}
           </span>
           <div class="table-actions">
             <button type="button" class="mini-btn" onclick="editAccount('${item.id}')">Sửa</button>
+            ${item.role === "ADMIN" ? "" : `
             <button type="button" class="mini-btn ${item.isActive ? "danger" : "success"}" style="${!item.isActive ? "background:#059669; color:#fff; border:none;" : ""}" onclick="toggleAccount('${item.id}')">
               ${item.isActive ? "Khóa" : "Mở"}
-            </button>
-            ${(item.roles || []).some(r => r.includes("Quản trị") || r === "ADMIN" || r.includes("Nhân viên") || r === "SALES_STAFF") ? `
-              <button type="button" class="mini-btn danger" onclick="deleteAccount('${item.id}')">Xóa</button>
-            ` : ''}
+            </button>`}
           </div>
         </div>
       `).join("");
@@ -856,12 +942,14 @@
     form.querySelector('[name="password"]').value = "";
     const roleSelect = form.querySelector('[name="role"]');
     if (roleSelect) {
-      if (item.roles?.includes("ADMIN") || item.roles?.includes("Quản trị viên")) roleSelect.value = "ADMIN";
-      else if (item.roles?.includes("SALES_STAFF") || item.roles?.includes("Nhân viên")) roleSelect.value = "SALES_STAFF";
-      else roleSelect.value = "CUSTOMER";
+      roleSelect.value = item.role || "SALES_STAFF";
+      roleSelect.disabled = item.role === "CUSTOMER";
     }
     const statusSelect = form.querySelector('[name="status"]');
-    if (statusSelect) statusSelect.value = item.status;
+    if (statusSelect) {
+      statusSelect.value = item.status;
+      statusSelect.disabled = item.role === "CUSTOMER";
+    }
     document.getElementById("accountFormTitle").textContent = "Cập nhật tài khoản";
     openFormModal("accountsModal");
   };
@@ -874,211 +962,9 @@
       toast("Đã cập nhật trạng thái tài khoản!");
       loadAccounts();
       loadCustomers();
-      loadUnlockRequests();
     } catch (err) {
       toast("Lỗi: " + err.message, "error");
     }
-  };
-
-  window.deleteAccount = async (id) => {
-    const item = state.accounts.find((a) => a.id === id);
-    const isCustomer = item && !(item.roles || []).some(r => r.includes("Quản trị") || r === "ADMIN" || r.includes("Nhân viên") || r === "SALES_STAFF");
-    if (isCustomer) {
-      toast("Không được phép xóa tài khoản khách hàng! Bạn chỉ có quyền Thêm, Sửa hoặc Khóa/Mở.", "error");
-      return;
-    }
-    if (!confirm("Bạn có chắc chắn muốn xóa tài khoản này khỏi hệ thống?")) return;
-    try {
-      await api(`/accounts/${id}`, { method: "DELETE" });
-      toast("Đã xóa tài khoản thành công!");
-      loadAccounts();
-      loadStaff();
-    } catch (err) {
-      toast("Lỗi: " + err.message, "error");
-    }
-  };
-
-  // ---------- YÊU CẦU MỞ KHÓA TÀI KHOẢN ----------
-  async function loadUnlockRequests() {
-    try {
-      const data = await api("/unlock-requests");
-      state.unlockRequests = data.requests || [];
-      const pendingCount = data.pendingCount || 0;
-
-      // Cập nhật huy hiệu topbar & nav
-      const topBadge = document.getElementById("unlockBadge");
-      if (topBadge) {
-        topBadge.textContent = pendingCount;
-        topBadge.style.display = pendingCount > 0 ? "inline-block" : "none";
-      }
-      const navBadge = document.getElementById("navUnlockBadge");
-      if (navBadge) {
-        navBadge.textContent = pendingCount;
-        navBadge.style.display = pendingCount > 0 ? "inline-block" : "none";
-      }
-      const pendingBadge = document.getElementById("pendingUnlockCountBadge");
-      if (pendingBadge) {
-        pendingBadge.textContent = `${pendingCount} chờ xử lý`;
-      }
-
-      renderUnlockRequestsTable();
-    } catch (err) {
-      console.warn("Lỗi tải yêu cầu mở khóa:", err.message);
-    }
-  }
-
-  function renderUnlockRequestsTable() {
-    const table = document.getElementById("unlockRequestsTable");
-    if (!table) return;
-
-    const list = (state.unlockRequests || []).slice().sort((a, b) => {
-      const prioA = a.status === "pending" ? 1 : 2;
-      const prioB = b.status === "pending" ? 1 : 2;
-      if (prioA !== prioB) return prioA - prioB;
-      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
-    });
-    if (list.length === 0) {
-      removePaginationBar("unlockRequestsTable");
-      table.innerHTML = '<div class="admin-empty" style="padding:16px;">Hiện chưa có yêu cầu xin mở lại tài khoản nào.</div>';
-      return;
-    }
-
-    const pageRows = paginateList("unlockRequestsTable", list, "yêu cầu", renderUnlockRequestsTable);
-
-    const grid = "minmax(140px, 1.3fr) minmax(130px, 1.2fr) minmax(160px, 1.8fr) minmax(110px, 1fr) minmax(105px, 1fr) minmax(130px, 1.2fr)";
-    table.innerHTML = buildRowHeader(["Khách hàng", "Liên hệ", "Lý do / Lời nhắn", "Thời gian", "Trạng thái", "Thao tác"], grid) +
-      pageRows.map((item) => {
-        const isPending = item.status === "pending";
-        const isApproved = item.status === "approved";
-        const statusBadge = isPending
-          ? '<span class="table-tag" style="background:#fef3c7; color:#b45309; font-weight:700;">⏳ Chờ mở lại</span>'
-          : isApproved
-            ? '<span class="table-tag" style="background:#dcfce7; color:#15803d; font-weight:700;">✅ Đã mở khóa</span>'
-            : '<span class="table-tag" style="background:#fee2e2; color:#b91c1c; font-weight:700;">❌ Từ chối</span>';
-
-        const actionButtons = isPending
-          ? `
-            <button type="button" class="mini-btn success" style="background:#059669; color:#fff; border:none; font-weight:600;" onclick="approveUnlock('${item.id}')">
-              Mở khóa ngay
-            </button>
-            <button type="button" class="mini-btn danger" onclick="rejectUnlock('${item.id}')">
-              Từ chối
-            </button>
-          `
-          : `<small style="color:#777;">Xử lý bởi: <strong>${item.resolvedBy || "Admin"}</strong></small>`;
-
-        return `
-          <div class="admin-row" style="grid-template-columns: ${grid}; align-items:center;">
-            <div>
-              <strong>${item.name || item.email}</strong>
-              ${!item.isUserActive ? '<span class="table-tag" style="background:#ffe4e6; color:#e11d48; font-size:10px; margin-left:4px;">Đang bị khóa</span>' : '<span class="table-tag" style="background:#dcfce7; color:#16a34a; font-size:10px; margin-left:4px;">Đã mở</span>'}
-            </div>
-            <div>
-              <span style="display:block;">${item.email}</span>
-              <small style="color:#777;">${item.phone || "--"}</small>
-            </div>
-            <div style="font-size:12px; color:#444; line-height:1.4; word-break:break-word;">
-              ${item.reason || "Xin mở lại tài khoản"}
-            </div>
-            <span style="font-size:12px; color:#666;">${item.createdAt ? formatDate(item.createdAt) : "--"}</span>
-            <span>${statusBadge}</span>
-            <div class="table-actions">
-              ${actionButtons}
-            </div>
-          </div>
-        `;
-      }).join("");
-  }
-
-  window.approveUnlock = async (id) => {
-    try {
-      const res = await api(`/unlock-requests/${id}/approve`, { method: "POST" });
-      toast(res.message || "Đã mở khóa tài khoản thành công!", "success");
-      loadUnlockRequests();
-      loadAccounts();
-      loadCustomers();
-      const modalBackdrop = document.getElementById("detailModal");
-      if (modalBackdrop && !modalBackdrop.hidden) {
-        showUnlockRequestsModal();
-      }
-    } catch (err) {
-      toast("Lỗi mở khóa: " + err.message, "error");
-    }
-  };
-
-  window.rejectUnlock = async (id) => {
-    const note = prompt("Nhập lý do từ chối (tùy chọn):", "Yêu cầu không được phê duyệt.");
-    if (note === null) return;
-    try {
-      const res = await api(`/unlock-requests/${id}/reject`, { method: "POST", body: { note } });
-      toast(res.message || "Đã từ chối yêu cầu.", "info");
-      loadUnlockRequests();
-      const modalBackdrop = document.getElementById("detailModal");
-      if (modalBackdrop && !modalBackdrop.hidden) {
-        showUnlockRequestsModal();
-      }
-    } catch (err) {
-      toast("Lỗi: " + err.message, "error");
-    }
-  };
-
-  window.showUnlockRequestsModal = () => {
-    const list = state.unlockRequests || [];
-    const pendingList = list.filter((r) => r.status === "pending");
-
-    let html = `
-      <div style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">
-        <span style="font-size:13px; color:#555;">Tổng cộng <strong>${list.length}</strong> yêu cầu, <strong>${pendingList.length}</strong> đang chờ duyệt</span>
-        <button type="button" class="mini-btn" onclick="refreshUnlockModal()">Làm mới</button>
-      </div>
-    `;
-
-    if (list.length === 0) {
-      html += '<div class="admin-empty">Không có yêu cầu mở khóa nào trong hệ thống.</div>';
-    } else {
-      html += '<div style="max-height:60vh; overflow-y:auto; display:flex; flex-direction:column; gap:10px;">';
-      list.forEach((item) => {
-        const isPending = item.status === "pending";
-        const isApproved = item.status === "approved";
-        html += `
-          <div style="border:1px solid ${isPending ? "#fdba74" : "#e5e7eb"}; background:${isPending ? "#fffaf5" : "#fafafa"}; border-radius:10px; padding:12px 16px;">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
-              <div>
-                <strong style="font-size:14px;">${item.name || item.email}</strong>
-                <span style="color:#666; font-size:12px; margin-left:6px;">(${item.email} - ${item.phone || "Không có SĐT"})</span>
-              </div>
-              <span class="table-tag" style="${isPending ? "background:#fef3c7; color:#b45309;" : isApproved ? "background:#dcfce7; color:#15803d;" : "background:#fee2e2; color:#b91c1c;"}">
-                ${isPending ? "Chờ duyệt" : isApproved ? "Đã mở khóa" : "Từ chối"}
-              </span>
-            </div>
-            <p style="margin:4px 0 8px; font-size:13px; color:#444;">
-              <strong>Lời nhắn:</strong> ${item.reason || "Không có ghi chú"}
-            </p>
-            <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#777;">
-              <span>Gửi lúc: ${item.createdAt ? formatDate(item.createdAt) : "--"}</span>
-              <div>
-                ${isPending ? `
-                  <button type="button" class="mini-btn success" style="background:#059669; color:#fff; border:none; margin-right:6px;" onclick="approveUnlock('${item.id}')">
-                    Mở khóa ngay
-                  </button>
-                  <button type="button" class="mini-btn danger" onclick="rejectUnlock('${item.id}')">
-                    Từ chối
-                  </button>
-                ` : `<span style="color:#666;">Xử lý bởi: ${item.resolvedBy || "Admin"}</span>`}
-              </div>
-            </div>
-          </div>
-        `;
-      });
-      html += '</div>';
-    }
-
-    showModal("Danh sách yêu cầu mở khóa tài khoản", html);
-  };
-
-  window.refreshUnlockModal = async () => {
-    await loadUnlockRequests();
-    showUnlockRequestsModal();
   };
 
   // ---------- 2. QUẢN LÝ NHÂN VIÊN ----------
@@ -1140,7 +1026,7 @@
           <span>${renderStatusBadge(item.status)}</span>
           <div class="table-actions">
             <button type="button" class="mini-btn" onclick="editStaff('${item.id}')">Sửa</button>
-            <button type="button" class="mini-btn danger" onclick="deleteStaff('${item.id}')">Xóa</button>
+            ${scopes.staffSelfOnly || (session.roles && session.roles[0] === "ADMIN") ? "" : `<button type="button" class="mini-btn danger" onclick="deleteStaff('${item.id}')">Xóa</button>`}
           </div>
         </div>
       `).join("");
@@ -1156,8 +1042,10 @@
     form.querySelector('[name="phone"]').value = item.phone || "";
     form.querySelector('[name="address"]').value = item.address || "";
     form.querySelector('[name="position"]').value = item.position || "Nhân viên bán hàng";
-    form.querySelector('[name="status"]').value = item.status;
-    document.getElementById("staffFormTitle").textContent = "Cập nhật nhân viên";
+    const statusSel = form.querySelector('[name="status"]');
+    statusSel.disabled = Boolean(scopes.staffSelfOnly);
+    statusSel.value = item.status;
+    document.getElementById("staffFormTitle").textContent = "Cập nhật hồ sơ nhân viên";
     openFormModal("staffModal");
   };
 
@@ -1216,8 +1104,8 @@
       filter
     );
 
-    const grid = "minmax(140px, 1.5fr) minmax(100px, 1fr) minmax(90px, 0.9fr) minmax(105px, 1.1fr) minmax(80px, 0.8fr) minmax(95px, 0.9fr) minmax(80px, 0.8fr)";
-    table.innerHTML = buildRowHeader(["Khách hàng", "Số điện thoại", "Phân hạng", "Chi tiêu", "Đơn hàng", "Trạng thái", "Thao tác"], grid) +
+    const grid = "minmax(140px, 1.5fr) minmax(100px, 1fr) minmax(105px, 1.1fr) minmax(80px, 0.8fr) minmax(95px, 0.9fr) minmax(80px, 0.8fr)";
+    table.innerHTML = buildRowHeader(["Khách hàng", "Số điện thoại", "Chi tiêu", "Đơn hàng", "Trạng thái", "Thao tác"], grid) +
       pageRows.map((item) => `
         <div class="admin-row" style="grid-template-columns: ${grid};">
           <div>
@@ -1225,12 +1113,10 @@
             <small style="display:block; color:#777;">${item.email}</small>
           </div>
           <span>${item.phone || "--"}</span>
-          <span><span class="table-tag tag-${(item.segment || "").toLowerCase()}">${item.segment}</span></span>
           <strong style="color:var(--admin-green);">${formatMoney(item.totalSpent)}</strong>
           <span>${item.orderCount || 0} đơn</span>
           <span>
             ${renderStatusBadge(item.status)}
-            ${item.hasUnlockRequest ? '<span class="table-tag" style="background:#fee2e2; color:#b91c1c; font-weight:700; font-size:11px; margin-left:4px; display:inline-block; cursor:pointer;" onclick="showUnlockRequestsModal()" title="Khách hàng đang gửi yêu cầu xin mở lại tài khoản (bấm để xem & duyệt)">📩 Xin mở</span>' : ''}
           </span>
           <div class="table-actions">
             <button type="button" class="mini-btn" onclick="editCustomer('${item.id}')">Sửa</button>
@@ -1250,7 +1136,6 @@
       toast("Đã cập nhật trạng thái khách hàng!");
       loadCustomers();
       loadAccounts();
-      loadUnlockRequests();
     } catch (err) {
       toast("Lỗi: " + err.message, "error");
     }
@@ -1277,8 +1162,10 @@
       dobInput.value = dobVal;
     }
     form.querySelector('[name="address"]').value = item.address || "";
-    form.querySelector('[name="status"]').value = item.status;
-    document.getElementById("customerFormTitle").textContent = "Cập nhật khách hàng";
+    const statusSel = form.querySelector('[name="status"]');
+    statusSel.disabled = false;
+    statusSel.value = item.status;
+    document.getElementById("customerFormTitle").textContent = "Cập nhật hồ sơ khách hàng";
     openFormModal("customersModal");
   };
 
@@ -1336,40 +1223,185 @@
       }).join("");
   }
 
-  async function loadProducts(forOverview = false) {
-    try {
-      const [products, cats] = await Promise.all([
-        api("/products"),
-        api("/categories"),
-      ]);
-      state.products = products;
-      state.categories = cats;
+  // ---------- TÌM KIẾM NÂNG CAO: MAP + LỌC AND/OR TRÊN FRONTEND ----------
+  function setProducts(products) {
+    state.products = products || [];
+    state.productMap = window.JewelsAdvancedSearch.toRecordMap(state.products);
+    fillProductFilterOptions();
+  }
 
-      // Cập nhật select danh mục trong form
-      const catSelect = document.getElementById("productCategorySelect");
-      if (catSelect && cats.length > 0) {
-        catSelect.innerHTML = cats.map((c) => `<option value="${c.cat_id}">${c.name}</option>`).join("");
-      }
+  function fillProductFilterOptions() {
+    const products = state.products || [];
+    const cats = [];
+    const seenCats = new Set();
+    for (const p of products) {
+      if (p.categoryId == null || seenCats.has(String(p.categoryId))) continue;
+      seenCats.add(String(p.categoryId));
+      cats.push({ id: p.categoryId, name: p.category || String(p.categoryId) });
+    }
+    cats.sort((a, b) => Number(a.id) - Number(b.id));
+
+    const catSel = document.getElementById("productFilterCategory");
+    if (catSel) {
+      const prev = catSel.value;
+      catSel.innerHTML =
+        '<option value="">Tất cả danh mục</option>' +
+        cats.map((c) => `<option value="${c.id}">${c.name}</option>`).join("");
+      if (Array.from(catSel.options).some((o) => o.value === prev)) catSel.value = prev;
+    }
+
+    // Select danh mục trong form thêm/sửa dùng chung dữ liệu đã tải, không gọi thêm API.
+    const formCatSel = document.getElementById("productCategorySelect");
+    if (formCatSel && cats.length > 0) {
+      const prev = formCatSel.value;
+      formCatSel.innerHTML = cats
+        .map((c) => `<option value="${c.id}">${c.name}</option>`)
+        .join("");
+      if (Array.from(formCatSel.options).some((o) => o.value === prev)) formCatSel.value = prev;
+    }
+
+    const matSel = document.getElementById("productFilterMaterial");
+    if (matSel) {
+      const prev = matSel.value;
+      const materials = [...new Set(
+        products.flatMap((p) =>
+          (p.variants || []).map((v) => v.material).filter(Boolean)
+        )
+      )].sort((a, b) => String(a).localeCompare(String(b), "vi"));
+      matSel.innerHTML =
+        '<option value="">Tất cả chất liệu</option>' +
+        materials.map((m) => `<option value="${m}">${m}</option>`).join("");
+      if (Array.from(matSel.options).some((o) => o.value === prev)) matSel.value = prev;
+    }
+  }
+
+  function readProductFilters() {
+    const val = (id) => document.getElementById(id)?.value ?? "";
+    return {
+      keyword: val("productSearch"),
+      categoryId: val("productFilterCategory"),
+      material: val("productFilterMaterial"),
+      priceMax: val("productFilterPrice").replace(/\D/g, ""),
+      stockStatus: val("productFilterStock"),
+      status: val("productFilterStatus"),
+    };
+  }
+
+  function readProductLogic() {
+    const checked = document.querySelector('input[name="productLogic"]:checked');
+    return checked?.value === "OR" ? "OR" : "AND";
+  }
+
+  // Chưa tải xong dữ liệu thì không cho tìm kiếm (tránh kết quả sai trên Map rỗng/cũ).
+  function setProductSearchReady(ready) {
+    const form = document.getElementById("productAdvSearch");
+    if (!form) return;
+    form.querySelectorAll("input, select, button").forEach((el) => {
+      el.disabled = !ready;
+    });
+    const info = document.getElementById("productSearchInfo");
+    if (info && !ready) info.textContent = "Đang tải dữ liệu...";
+  }
+
+  async function loadProducts(forOverview = false) {
+    setProductSearchReady(false);
+    try {
+      // Một request dữ liệu duy nhất: sản phẩm + danh mục + biến thể + ảnh đã join sẵn.
+      const products = await api("/products");
+      setProducts(products);
 
       if (forOverview) {
         renderOverviewProducts();
       } else {
-        renderProductsTable(document.getElementById("productSearch")?.value || "");
+        renderProductsTable();
         renderOverviewProducts();
       }
     } catch (err) {
       toast("Lỗi tải sản phẩm: " + err.message, "error");
+    } finally {
+      setProductSearchReady(true);
     }
   }
 
-  function renderProductsTable(keyword = "") {
+  const PRODUCT_STOCK_FILTER_LABELS = { in: "Còn hàng", low: "Sắp hết", out: "Hết hàng" };
+
+  function productFilterChips(filters) {
+    const chips = [];
+    if (filters.keyword) chips.push({ key: "keyword", text: `Từ khóa: "${filters.keyword}"` });
+    if (filters.categoryId) {
+      const catSel = document.getElementById("productFilterCategory");
+      const catLabel = catSel?.selectedOptions?.[0]?.textContent?.trim() || filters.categoryId;
+      chips.push({ key: "categoryId", text: `Danh mục: ${catLabel}` });
+    }
+    if (filters.material) chips.push({ key: "material", text: `Chất liệu: ${filters.material}` });
+    if (filters.priceMax) chips.push({ key: "priceMax", text: `Giá ≤ ${formatMoney(filters.priceMax)}` });
+    if (filters.stockStatus) {
+      const stockLabel = PRODUCT_STOCK_FILTER_LABELS[filters.stockStatus] || filters.stockStatus;
+      chips.push({ key: "stockStatus", text: `Tồn kho: ${stockLabel}` });
+    }
+    if (filters.status) chips.push({ key: "status", text: `Trạng thái: ${filters.status}` });
+    return chips;
+  }
+
+  function renderProductFilterChips(filters) {
+    const box = document.getElementById("productFilterChips");
+    if (!box) return 0;
+    const chips = productFilterChips(filters);
+    box.textContent = "";
+    chips.forEach((chip) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "adv-chip";
+      btn.dataset.filter = chip.key;
+      btn.setAttribute("aria-label", `Bỏ lọc ${chip.text}`);
+      btn.append(chip.text);
+      const x = document.createElement("span");
+      x.className = "adv-chip-remove";
+      x.setAttribute("aria-hidden", "true");
+      x.textContent = "×";
+      btn.append(x);
+      box.append(btn);
+    });
+    return chips.length;
+  }
+
+  function clearProductFilter(key) {
+    const fieldId = {
+      keyword: "productSearch",
+      categoryId: "productFilterCategory",
+      material: "productFilterMaterial",
+      priceMax: "productFilterPrice",
+      stockStatus: "productFilterStock",
+      status: "productFilterStatus",
+    }[key];
+    const field = fieldId && document.getElementById(fieldId);
+    if (!field) return;
+    field.value = "";
+    renderProductsTable();
+  }
+
+  function renderProductsTable() {
     const table = document.getElementById("productsTable");
     if (!table) return;
-    const filter = String(keyword || "").toLowerCase();
-    const rows = state.products.filter((p) =>
-      p.name.toLowerCase().includes(filter) ||
-      p.category.toLowerCase().includes(filter)
+    const total = state.productMap ? state.productMap.size : 0;
+    const filters = readProductFilters();
+    const mode = readProductLogic();
+    const rows = window.JewelsAdvancedSearch.filterRecords(
+      state.productMap ? state.productMap.values() : [],
+      filters,
+      mode
     );
+
+    const info = document.getElementById("productSearchInfo");
+    if (info) {
+      info.textContent = rows.length === 0
+        ? `Không có sản phẩm phù hợp (0/${total})`
+        : `Tìm thấy ${rows.length}/${total} sản phẩm`;
+    }
+
+    const chipCount = renderProductFilterChips(filters);
+    const clearBtn = document.getElementById("productClearFilters");
+    if (clearBtn) clearBtn.hidden = chipCount === 0 && mode === "AND";
 
     // Sắp xếp trạng thái hiện hữu (Đang mở bán) xếp từ trên xuống dưới
     rows.sort((a, b) => {
@@ -1394,18 +1426,23 @@
       "productsTable",
       rows,
       "sản phẩm",
-      () => renderProductsTable(document.getElementById("productSearch")?.value || ""),
-      filter
+      renderProductsTable,
+      JSON.stringify(filters) + mode
     );
 
-    const grid = "60px minmax(160px, 1.6fr) minmax(110px, 1.1fr) minmax(110px, 1fr) minmax(85px, 0.8fr) minmax(110px, 1.1fr) minmax(100px, 1fr)";
+    const grid = "60px minmax(160px, 1.6fr) minmax(110px, 1.1fr) minmax(110px, 1fr) minmax(85px, 0.8fr) minmax(130px, 1.1fr) minmax(100px, 1fr)";
     table.innerHTML = buildRowHeader(["Hình ảnh", "Tên sản phẩm", "Danh mục", "Giá niêm yết", "Tồn kho", "Trạng thái", "Thao tác"], grid) +
-      pageRows.map((item) => `
+      pageRows.map((item) => {
+        const variantLabel = [...new Set(
+          (item.variants || []).flatMap((v) => [v.material, v.gemstone]).filter(Boolean)
+        )].join(" · ");
+        return `
         <div class="admin-row" style="grid-template-columns: ${grid};">
           <img src="${item.image}" alt="" class="table-thumb">
           <div>
             <strong>${item.name}</strong>
             <small style="display:block; color:#888;">Mã: #PRO-${item.id}</small>
+            ${variantLabel ? `<small style="display:block; color:#888;">${variantLabel}</small>` : ""}
           </div>
           <span>${item.category}</span>
           <strong style="color:var(--admin-gold);">${formatMoney(item.price)}</strong>
@@ -1413,10 +1450,11 @@
           <span>${renderStatusBadge(item.status)}</span>
           <div class="table-actions">
             <button type="button" class="mini-btn" onclick="editProduct(${item.id})">Sửa</button>
-            <button type="button" class="mini-btn danger" onclick="deleteProduct(${item.id})">Ẩn</button>
+            ${scopes.productStockOnly ? "" : `<button type="button" class="mini-btn danger" onclick="deleteProduct(${item.id})">Ẩn</button>`}
           </div>
         </div>
-      `).join("");
+      `;
+      }).join("");
   }
 
   window.editProduct = (id) => {
@@ -1539,130 +1577,126 @@
 
     const items = inv.items || [];
     const totalQuantity = items.reduce((acc, it) => acc + (Number(it.quantity) || 1), 0);
+    const isVoid = Boolean(inv.isVoided || String(inv.status).includes("thu hồi") || String(inv.status).includes("Hoàn tiền"));
+
+    const resolveInvItemImg = (it) => {
+      let url = it.image_url;
+      if (!url && Array.isArray(state.products)) {
+        const found = state.products.find((p) => String(p.name || "").trim().toLowerCase() === String(it.product_name || "").trim().toLowerCase());
+        if (found?.image) url = found.image;
+      }
+      if (!url) return "../shared/images/product-item1.jpg";
+      if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:") || url.startsWith("/") || url.startsWith("../")) {
+        return url;
+      }
+      return "../" + url.replace(/^\.?\//, "");
+    };
+
+    const itemsHtml = items.length > 0
+      ? items.map((it) => {
+          const subtotalNum = it.subtotal || (it.quantity * (it.unit_price || 0));
+          const specs = [];
+          if (it.material) specs.push(it.material);
+          if (it.gemstone) specs.push(it.gemstone);
+          if (it.size != null && it.size !== "") specs.push(`Size ${it.size}`);
+          const specsHtml = specs.length
+            ? `<div class="inv-doc-item-specs">${specs.map((s) => `<span class="inv-doc-spec-chip">${escPromoHtml(s)}</span>`).join("")}</div>`
+            : "";
+
+          return `
+            <div class="inv-doc-item">
+              <img class="inv-doc-item-thumb" src="${escPromoHtml(resolveInvItemImg(it))}" alt="${escPromoHtml(it.product_name || "Trang sức")}" onerror="this.src='../shared/images/product-item1.jpg'" />
+              <div class="inv-doc-item-main">
+                <span class="inv-doc-item-name">${escPromoHtml(it.product_name || "Trang sức cao cấp")}</span>
+                ${specsHtml}
+                <div class="inv-doc-item-calc">
+                  <span class="inv-doc-sl-badge">SL: ${it.quantity}</span>
+                  ${it.unit_price ? `<span>Đơn giá: <strong>${formatMoney(it.unit_price)}</strong></span>` : ""}
+                </div>
+              </div>
+              <div class="inv-doc-item-total">
+                <span class="inv-doc-item-total-lbl">Thành tiền</span>
+                <span class="inv-doc-item-total-val">${formatMoney(subtotalNum)}</span>
+              </div>
+            </div>
+          `;
+        }).join("")
+      : `<div style="color:#64748b; font-size:12.5px; font-style:italic; padding:12px; text-align:center; background:#faf8f3; border-radius:10px; border:1px dashed #e2dfd6;">Hóa đơn dịch vụ / Mua sắm lẻ tại quầy</div>`;
 
     panel.innerHTML = `
-      <div class="side-detail-content">
-        ${inv.isVoided || String(inv.status).includes("thu hồi") || String(inv.status).includes("Hoàn tiền") ? `
-          <div style="background:#fff1f2; border:1.5px solid #fecdd3; border-left:4px solid #e11d48; border-radius:8px; padding:10px 14px; margin-bottom:12px; color:#9f1239; font-size:12px; line-height:1.5;">
-            <strong>⚠️ HÓA ĐƠN ĐÃ THU HỒI / HỦY BỎ</strong><br>
-            Đơn hàng này đã được khách hàng trả lại sản phẩm. Hóa đơn không còn giá trị lưu hành và đã hoàn tiền cho khách.
+      <div class="inv-doc">
+        ${isVoid ? `
+          <div class="inv-doc-void-banner">
+            <strong>⚠️ HÓA ĐƠN ĐÃ THU HỒI / HỦY BỎ</strong> — Đơn hàng đã hoàn trả và hoàn tiền cho khách.
           </div>
-        ` : ''}
-        <div class="side-detail-header" style="align-items: flex-start; margin-bottom: 12px;">
+        ` : ""}
+
+        <div class="inv-doc-header">
           <div>
-            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
-              <span class="detail-badge" style="background:${inv.isVoided ? '#fee2e2' : '#fef3c7'}; color:${inv.isVoided ? '#991b1b' : '#92400e'}; font-weight:700;">
-                ${inv.isVoided ? 'HÓA ĐƠN ĐÃ THU HỒI' : 'HÓA ĐƠN BÁN HÀNG'}
+            <div class="inv-doc-eyebrow-row">
+              <span class="inv-doc-type-badge ${isVoid ? "is-void" : ""}">
+                ${isVoid ? "HÓA ĐƠN ĐÃ THU HỒI" : "HÓA ĐƠN BÁN HÀNG"}
               </span>
-              <span style="font-weight: 700; color: #64748b; font-size: 13px;">${inv.code}</span>
+              ${inv.orderCode ? `<span style="font-size:11.5px; font-weight:700; color:#7c857e;">${escPromoHtml(inv.orderCode)}</span>` : ""}
             </div>
-            <!-- Số tiền đầu tiên to rõ nhất ngay tại đầu hóa đơn -->
-            <div style="font-size: 28px; font-weight: 900; color:${inv.isVoided ? '#991b1b' : '#047857'}; letter-spacing:-0.5px; line-height: 1.15; margin: 4px 0 2px 0;">
-              ${formatMoney(inv.amount)}
-            </div>
-            <small style="color: #64748b; font-size: 12px; display:block; margin-top:2px;">Ngày tạo: <strong>${formatDateTime(inv.date)}</strong></small>
+            <h3 class="inv-doc-code">${escPromoHtml(inv.code)}</h3>
+            <p class="inv-doc-meta">Ngày xuất: <strong>${formatDateTime(inv.date)}</strong></p>
           </div>
-          ${inv.isVoided || String(inv.status).includes("thu hồi") ? `
-            <span class="table-tag" style="background:#f3e8ff; color:#7c3aed; font-size:12px; font-weight:800; padding:5px 10px; border-radius:6px; border:1px solid #ddd6fe;">
-              ↩️ Đã hoàn tiền
-            </span>
-          ` : `
-            <span class="table-tag" style="background:#ecfdf5; color:#047857; font-size:12px; font-weight:700; padding:5px 10px; border-radius:6px; border:1px solid #a7f3d0;">
-              ✓ Đã thanh toán
-            </span>
-          `}
+          <span class="inv-doc-status ${isVoid ? "is-void" : "is-paid"}">
+            ${isVoid ? "↩️ Đã hoàn tiền" : "✓ Đã thanh toán"}
+          </span>
         </div>
 
-        <div style="margin-bottom: 16px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <h4 class="inv-items-heading" style="margin:0; font-size:12.5px; font-weight:800; text-transform:uppercase; color:#334155; letter-spacing:0.5px;">
-              Chi tiết mặt hàng (${items.length} món)
-            </h4>
-            <span style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; font-weight:700; font-size:11.5px; padding:3px 9px; border-radius:12px;">
-              Tổng: ${totalQuantity} sản phẩm
-            </span>
+        <div class="inv-doc-customer">
+          <div class="inv-doc-customer-top">
+            <span class="inv-doc-cust-name">👤 ${escPromoHtml(inv.customer)}</span>
+            <span class="inv-doc-cust-phone">${escPromoHtml(inv.phone || "Không có SĐT")}</span>
           </div>
-
-          <div style="display:grid; gap:8px;">
-            ${(items.length > 0) ? items.map((it) => {
-              const subtotalNum = it.subtotal || (it.quantity * (it.unit_price || 0));
-              return `
-                <div class="inv-item-card" style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
-                  <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px; gap:10px;">
-                    <strong class="inv-item-name" style="font-size:13.5px; color:#0f172a; line-height:1.4; flex:1;">${it.product_name || "Trang sức cao cấp"}</strong>
-                    <div style="text-align:right; flex-shrink:0;">
-                      <span style="font-size:11px; color:#64748b; margin-right:4px;">Thành tiền:</span>
-                      <strong style="font-size:15px; font-weight:800; color:#b45309; letter-spacing:0.2px;">${formatMoney(subtotalNum)}</strong>
-                    </div>
-                  </div>
-                  <div class="inv-item-meta-pill" style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; padding:6px 10px; border-radius:6px; border:1px solid #f1f5f9; font-size:12px;">
-                    <div style="display:flex; align-items:center; gap:8px;">
-                      <span style="display:inline-flex; align-items:center; background:#ecfdf5; color:#065f46; border:1px solid #10b981; font-weight:800; font-size:11.5px; padding:2px 8px; border-radius:4px;">
-                        SL: ${it.quantity}
-                      </span>
-                      ${it.unit_price ? `
-                        <span style="color:#475569;">
-                          Đơn giá: <strong style="color:#0f172a; font-weight:700;">${formatMoney(it.unit_price)}</strong>
-                        </span>
-                      ` : ''}
-                    </div>
-                    <span style="font-size:11px; color:#64748b; font-style:italic;">Chính hãng Jewels</span>
-                  </div>
-                </div>
-              `;
-            }).join('') : `
-              <div style="color: #475569; font-size: 12px; font-style: italic; padding: 12px; text-align: center; background:#f8fafc; border-radius:8px;">
-                Hóa đơn dịch vụ / Mua sắm lẻ tại quầy
-              </div>
-            `}
-          </div>
+          <span class="inv-doc-cust-addr">📍 ${escPromoHtml(inv.address || "Mua trực tiếp tại showroom")}</span>
         </div>
 
-        <div class="inv-customer-box" style="margin-bottom: 16px; padding: 12px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
-          <h4 class="inv-customer-title" style="margin: 0 0 8px 0; font-size: 12px; font-weight: 700; text-transform: uppercase; color: #0f172a; letter-spacing: 0.5px;">Thông tin khách hàng</h4>
-          <div style="display: grid; gap: 5px; font-size: 13px;">
-            <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Khách hàng:</span> <strong style="color:#0f172a;">${inv.customer}</strong></div>
-            <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Điện thoại:</span> <strong style="color:#0f172a;">${inv.phone || "Không có SĐT"}</strong></div>
-            <div style="display:flex; justify-content:space-between; gap:12px;"><span style="color:#475569; flex-shrink:0;">Địa chỉ:</span> <span style="color:#1e293b; text-align:right; word-break:break-word;">${inv.address || "Mua trực tiếp tại showroom"}</span></div>
+        <div class="inv-doc-products-wrap">
+          <div class="inv-doc-section-head">
+            <h4 class="inv-doc-section-title">Sản phẩm đã mua (${items.length} món)</h4>
+            <span class="inv-doc-qty-pill">Tổng: ${totalQuantity} SP</span>
           </div>
+          <div class="inv-doc-items-list">${itemsHtml}</div>
         </div>
 
-        <div class="inv-summary-section" style="display:grid; gap:7px; font-size:13px; padding-top:12px; border-top:1px solid #e2e8f0;">
-          <div class="inv-summary-line" style="display:flex; justify-content:space-between; color:#475569;">
-            <span class="inv-summary-label">Tạm tính tiền hàng:</span>
-            <strong class="inv-summary-val" style="color:#0f172a; font-size:13.5px;">${formatMoney(inv.subtotal)}</strong>
+        <div class="inv-doc-summary">
+          <div class="inv-doc-sum-row">
+            <span>Tạm tính tiền hàng</span>
+            <strong>${formatMoney(inv.subtotal)}</strong>
           </div>
           ${inv.discountAmount > 0 ? `
-            <div style="display:flex; justify-content:space-between; color:#15803d;">
-              <span>Chiết khấu Voucher:</span>
-              <strong style="font-size:13.5px; color:#15803d;">-${formatMoney(inv.discountAmount)}</strong>
+            <div class="inv-doc-sum-row is-discount">
+              <span>Chiết khấu khuyến mãi</span>
+              <strong>-${formatMoney(inv.discountAmount)}</strong>
             </div>
-          ` : ''}
-          
-          <div class="inv-summary-line" style="display:flex; justify-content:space-between; color:#475569;">
-            <span class="inv-summary-label">Phí vận chuyển:</span>
-            <strong class="${inv.shippingFee > 0 ? 'inv-summary-val' : ''}" style="color:${inv.shippingFee > 0 ? '#0f172a' : '#15803d'}; font-size:13.5px;">
-              ${inv.shippingFee > 0 ? formatMoney(inv.shippingFee) : 'Miễn phí'}
+          ` : ""}
+          <div class="inv-doc-sum-row">
+            <span>Thuế VAT (${inv.vatRate || 8}%)</span>
+            <strong>${formatMoney(inv.vatAmount)}</strong>
+          </div>
+          <div class="inv-doc-sum-row">
+            <span>Phí vận chuyển</span>
+            <strong style="color:${inv.shippingFee > 0 ? "" : "#15803d"};">
+              ${inv.shippingFee > 0 ? formatMoney(inv.shippingFee) : "Miễn phí"}
             </strong>
           </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; background:linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%); border:1.5px solid #10b981; border-radius:8px; padding:11px 14px; margin-top:6px; box-shadow:0 1px 3px rgba(16,185,129,0.1);">
-            <span style="font-size:13px; font-weight:800; color:#065f46; text-transform:uppercase; letter-spacing:0.5px;">
-              Tổng cộng thanh toán:
-            </span>
-            <strong style="font-size:19px; font-weight:900; color:#047857;">
-              ${formatMoney(inv.amount)}
-            </strong>
-          </div>
-          <div class="inv-vat-note" style="text-align:right; font-size:11.5px; color:#64748b; font-style:italic; margin-top:4px;">
-            (Đã bao gồm thuế VAT)
+
+          <div class="inv-doc-grand-total">
+            <div>
+              <span class="inv-doc-grand-lbl">Tổng cộng thanh toán</span>
+              <span class="inv-doc-grand-sub">Đã gồm VAT · ${escPromoHtml(inv.paymentMethod || "Đã thanh toán")}</span>
+            </div>
+            <strong class="inv-doc-grand-val">${formatMoney(inv.amount)}</strong>
           </div>
         </div>
 
-        <div style="margin-top: 18px; display: flex; gap: 8px;">
-          <button type="button" class="admin-primary-btn" style="flex: 1; padding: 10px 14px; font-size: 13px; font-weight:700; justify-content: center; gap: 6px; box-shadow:0 2px 4px rgba(34,76,48,0.2);" onclick="printInvoiceDetail(${inv.id})">
-            🖨️ In hóa đơn điện tử
-          </button>
-        </div>
+        <button type="button" class="inv-doc-print-btn" onclick="printInvoiceDetail(${inv.id})">
+          🖨️ In hóa đơn điện tử
+        </button>
       </div>
     `;
   };
@@ -1767,67 +1801,458 @@
     selectInvoiceRow(id);
   };
 
-  // ---------- 6. QUẢN LÝ KHUYẾN MÃI (3 LOẠI: THEO SẢN PHẨM, THEO VOUCHER, THEO HÓA ĐƠN) ----------
+  // ---------- 6. QUẢN LÝ KHUYẾN MÃI (MASTER-DETAIL GIỐNG MẪU: HOVER XEM NHANH, CLICK ĐỂ GHIM) ----------
   state.currentPromoType = "all";
+  state.currentPromoStatus = "all";
+  state.promoPinnedId = null;
+  state.promoPreviewId = null;
+  state.promoSelectedIds = new Set();
+  state.promoPickedProductIds = new Set();
+  state.promoPickerFilter = "";
+  state.issueSelectedCustomerIds = new Set();
+
+  const PROMO_ICONS = {
+    edit: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    pause: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="10" y1="9" x2="10" y2="15"/><line x1="14" y1="9" x2="14" y2="15"/></svg>',
+    play: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>',
+    trash: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+    pin: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>',
+    close: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    cube: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
+    invoice: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2"/><path d="M3 10h18"/><path d="M7 15h4"/></svg>',
+    voucher: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>',
+  };
+
+  function escPromoHtml(str) {
+    return String(str ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function formatPromoShortDate(dateStr, isEnd = false) {
+    if (!dateStr) return isEnd ? "Không giới hạn" : "--";
+    const raw = String(dateStr).trim();
+    const dtMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})/);
+    if (dtMatch) {
+      return `${dtMatch[4]}:${dtMatch[5]} ${parseInt(dtMatch[3], 10)}/${parseInt(dtMatch[2], 10)}/${dtMatch[1].slice(2)}`;
+    }
+    const s = raw.slice(0, 10);
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return formatDate(dateStr);
+    const yy = m[1].slice(2);
+    const mm = parseInt(m[2], 10);
+    const dd = parseInt(m[3], 10);
+    return `${isEnd ? "23:59" : "00:00"} ${dd}/${mm}/${yy}`;
+  }
+
+  function formatPromoDiscountVal(type, value) {
+    const val = Number(value || 0);
+    return type === "fixed" ? formatMoney(val) : `${val}%`;
+  }
+
+  function resolvePromoImg(url) {
+    if (!url) return "../shared/images/product-item1.jpg";
+    if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:") || url.startsWith("/") || url.startsWith("../")) {
+      return url;
+    }
+    return "../" + url.replace(/^\.?\//, "");
+  }
 
   window.filterPromotionType = (type) => {
     state.currentPromoType = type;
     document.querySelectorAll(".promo-filter-btn").forEach((btn) => {
-      if (btn.getAttribute("data-promo-type") === type) btn.classList.add("active");
-      else btn.classList.remove("active");
+      btn.classList.toggle("active", btn.getAttribute("data-promo-type") === type);
     });
     const searchVal = document.getElementById("promotionSearch")?.value || "";
     renderPromotionsTable(searchVal);
   };
 
+  const promoStatusSel = document.getElementById("promotionStatusFilter");
+  if (promoStatusSel) {
+    promoStatusSel.addEventListener("change", () => {
+      state.promoStatusFromKpi = false;
+      state.currentPromoStatus = promoStatusSel.value || "all";
+      document.querySelectorAll("#promoKpiStrip .promo-kpi-card").forEach((card) => {
+        const k = card.getAttribute("data-kpi-status");
+        card.classList.toggle("is-active", k === state.currentPromoStatus || (k === "paused" && state.currentPromoStatus === "expired"));
+      });
+      renderPromotionsTable(document.getElementById("promotionSearch")?.value || "");
+    });
+  }
+
+  const promoSearchBtn = document.getElementById("promotionSearchBtn");
+  if (promoSearchBtn) {
+    promoSearchBtn.addEventListener("click", () => {
+      renderPromotionsTable(document.getElementById("promotionSearch")?.value || "");
+    });
+  }
+
+  window.togglePromoRuleSection = (kind) => {
+    const map = {
+      product: { cb: "promoEnableProduct", body: "promoFieldProduct", box: "promoRuleBoxProduct" },
+      invoice: { cb: "promoEnableInvoice", body: "promoFieldInvoice", box: "promoRuleBoxInvoice" },
+      voucher: { cb: "promoEnableVoucher", body: "promoFieldVoucher", box: "promoRuleBoxVoucher" },
+    };
+    const cfg = map[kind];
+    if (!cfg) return;
+    const cb = document.getElementById(cfg.cb);
+    const body = document.getElementById(cfg.body);
+    const box = document.getElementById(cfg.box);
+    const enabled = Boolean(cb?.checked);
+    if (body) body.hidden = !enabled;
+    if (box) box.classList.toggle("is-enabled", enabled);
+
+    if (kind === "invoice" && enabled) {
+      const tiersBox = document.getElementById("promoInvoiceTiersList");
+      if (tiersBox && tiersBox.children.length === 0) {
+        addPromoInvoiceTierRow(10000000, 5);
+      }
+    }
+    if (kind === "product" && enabled) {
+      renderPromoProductChecklist(state.promoPickerFilter || "");
+    }
+    if (kind === "voucher" && enabled) {
+      ensureCustomersForPromoModal();
+    }
+  };
+
   window.handlePromoScopeChange = (scope) => {
     const catWrap = document.getElementById("promoCategoryWrap");
     const prodWrap = document.getElementById("promoProductWrap");
-    if (catWrap) catWrap.style.display = scope === "category" ? "block" : "none";
-    if (prodWrap) prodWrap.style.display = scope === "product" ? "block" : "none";
+    if (catWrap) catWrap.hidden = scope !== "category";
+    if (prodWrap) prodWrap.hidden = scope === "category";
   };
 
-  window.handlePromoTypeChange = (type) => {
-    const fieldProd = document.getElementById("promoFieldProduct");
-    const fieldVouch = document.getElementById("promoFieldVoucher");
-    const fieldInv = document.getElementById("promoFieldInvoice");
-    const codeInput = document.getElementById("promoCodeInput");
-    const minInvInput = document.getElementById("promoMinInvoiceInput");
-    const prodSelect = document.getElementById("promoProductSelect");
-    const invDiscWrap = document.getElementById("promoInvoiceDiscountWrap");
-    const generalLabel = document.getElementById("promoDiscountGeneralLabel");
-    const prodDesc = document.getElementById("promoProductDesc");
+  window.filterPromoProductPicker = (q) => {
+    state.promoPickerFilter = q || "";
+    renderPromoProductChecklist(state.promoPickerFilter);
+  };
 
-    if (fieldProd) fieldProd.style.display = (type === "product" || type === "combo") ? "block" : "none";
-    if (fieldVouch) fieldVouch.style.display = (type === "voucher" || type === "combo") ? "block" : "none";
-    if (fieldInv) fieldInv.style.display = (type === "invoice" || type === "combo") ? "block" : "none";
-    if (invDiscWrap) invDiscWrap.style.display = type === "combo" ? "block" : "none";
+  window.togglePromoPickedProduct = (prodId, checked) => {
+    const idNum = Number(prodId);
+    if (checked) state.promoPickedProductIds.add(idNum);
+    else state.promoPickedProductIds.delete(idNum);
+    const cnt = document.getElementById("promoPickedProductsCount");
+    if (cnt) cnt.textContent = String(state.promoPickedProductIds.size);
+  };
 
-    if (prodDesc) {
-      if (type === "combo") {
-        prodDesc.textContent = "Khách hàng nhập mã khuyến mãi sẽ được giảm % cho sản phẩm này trong giỏ hàng.";
-      } else {
-        prodDesc.textContent = "Sản phẩm trong phạm vi này sẽ được giảm % trực tiếp theo thời gian thực trên Cửa hàng (khách không cần nhập mã).";
-      }
+  function renderPromoProductChecklist(query = "") {
+    const box = document.getElementById("promoProductChecklist");
+    const cnt = document.getElementById("promoPickedProductsCount");
+    if (cnt) cnt.textContent = String(state.promoPickedProductIds.size);
+    if (!box) return;
+    const products = state.products || [];
+    const q = String(query || "").trim().toLowerCase();
+    const filtered = products.filter((p) => !q || String(p.name || "").toLowerCase().includes(q) || String(p.category || "").toLowerCase().includes(q));
+    if (!filtered.length) {
+      box.innerHTML = '<div style="padding:14px; text-align:center; font-size:12px; color:#6b7280;">Không tìm thấy sản phẩm phù hợp.</div>';
+      return;
     }
+    box.innerHTML = filtered.map((p) => {
+      const checked = state.promoPickedProductIds.has(Number(p.id)) ? "checked" : "";
+      return `
+        <label class="promo-pick-item">
+          <input type="checkbox" value="${p.id}" ${checked} onchange="togglePromoPickedProduct(${p.id}, this.checked)" />
+          <img class="promo-pick-thumb" src="${escPromoHtml(resolvePromoImg(p.image))}" alt="" onerror="this.src='../shared/images/product-item1.jpg'" />
+          <span class="promo-pick-info">
+            <span class="promo-pick-name">${escPromoHtml(p.name)}</span>
+            <span class="promo-pick-price">${formatMoney(p.price)} · ${escPromoHtml(p.category || "Trang sức")}</span>
+          </span>
+        </label>
+      `;
+    }).join("");
+  }
 
-    if (generalLabel) {
-      if (type === "combo") generalLabel.textContent = "Mức giảm cho sản phẩm (%)";
-      else if (type === "product") generalLabel.textContent = "Mức giảm giá sản phẩm trực tiếp (%)";
-      else if (type === "invoice") generalLabel.textContent = "Mức giảm hóa đơn (%)";
-      else generalLabel.textContent = "Mức giảm voucher (%)";
-    }
+  // ----- BẬC HÓA ĐƠN CHI TIẾT 6 TRƯỜNG (GIỐNG MẪU) -----
+  function refreshPromoTierTitles() {
+    document.querySelectorAll("#promoInvoiceTiersList .promo-tier-card").forEach((card, idx) => {
+      const used = Number(card.dataset.used || 0);
+      const titleEl = card.querySelector(".promo-tier-card-title");
+      if (titleEl) titleEl.textContent = `Bậc ${idx + 1} · Đã dùng ${used}`;
+    });
+  }
 
-    if (codeInput) {
-      if (type === "voucher" || type === "combo") codeInput.setAttribute("required", "required");
-      else codeInput.removeAttribute("required");
-    }
-
-    if (minInvInput) {
-      if (type === "invoice" || type === "combo") minInvInput.setAttribute("required", "required");
-      else minInvInput.removeAttribute("required");
+  window.handlePromoDiscountTypeUI = (scope, triggerEl = null) => {
+    if (scope === "product") {
+      const t = document.getElementById("promoProductDiscountType")?.value || "percent";
+      const valInp = document.getElementById("promoProductDiscountInput");
+      const maxWrap = document.getElementById("promoProductMaxWrap");
+      if (valInp) valInp.placeholder = t === "fixed" ? "50000" : "10";
+      if (maxWrap) maxWrap.style.opacity = t === "fixed" ? "0.5" : "1";
+    } else if (scope === "voucher") {
+      const t = document.getElementById("promoVoucherDiscountType")?.value || "percent";
+      const valInp = document.getElementById("promoVoucherDiscountInput");
+      const maxWrap = document.getElementById("promoVoucherMaxWrap");
+      if (valInp) valInp.placeholder = t === "fixed" ? "20000" : "10";
+      if (maxWrap) maxWrap.style.opacity = t === "fixed" ? "0.5" : "1";
+    } else if (scope === "tier" && triggerEl) {
+      const card = triggerEl.closest(".promo-tier-card");
+      if (!card) return;
+      const t = triggerEl.value || "percent";
+      const valInp = card.querySelector(".promo-tier-val");
+      const maxWrap = card.querySelector(".promo-tier-max-wrap");
+      if (valInp) valInp.placeholder = t === "fixed" ? "50000" : "10";
+      if (maxWrap) maxWrap.style.opacity = t === "fixed" ? "0.5" : "1";
     }
   };
+
+  window.addPromoInvoiceTierRow = (tierData = null) => {
+    const list = document.getElementById("promoInvoiceTiersList");
+    if (!list) return;
+    const d = typeof tierData === "object" && tierData !== null
+      ? tierData
+      : {
+          minTotalPrice: tierData !== null && tierData !== "" ? Number(tierData) : 0,
+          maxTotalPrice: "",
+          discountType: "percent",
+          discountValue: 10,
+          maxDiscount: "",
+          usageLimit: "",
+          timesUsed: 0,
+        };
+    const idx = list.children.length + 1;
+    const card = document.createElement("div");
+    card.className = "promo-tier-card";
+    card.dataset.used = String(d.timesUsed || 0);
+    card.innerHTML = `
+      <div class="promo-tier-card-head">
+        <span class="promo-tier-card-title">Bậc ${idx} · Đã dùng ${d.timesUsed || 0}</span>
+        <button type="button" class="promo-tier-del-btn" title="Xóa bậc" onclick="removePromoInvoiceTierRow(this)">${PROMO_ICONS.trash}</button>
+      </div>
+      <div class="promo-form-grid-2">
+        <label class="promo-field">
+          <span>Từ (đ) <em class="req">*</em></span>
+          <input type="number" class="promo-tier-min" min="0" step="10000" value="${d.minTotalPrice ?? 0}" placeholder="0" />
+        </label>
+        <label class="promo-field">
+          <span>Đến, không bao gồm (đ)</span>
+          <input type="number" class="promo-tier-max" min="0" step="10000" value="${d.maxTotalPrice != null ? d.maxTotalPrice : ""}" placeholder="Không giới hạn" />
+        </label>
+      </div>
+      <div class="promo-form-grid-2">
+        <label class="promo-field">
+          <span>Loại giảm</span>
+          <select class="promo-tier-type" onchange="handlePromoDiscountTypeUI('tier', this)">
+            <option value="percent" ${d.discountType !== "fixed" ? "selected" : ""}>Phần trăm (%)</option>
+            <option value="fixed" ${d.discountType === "fixed" ? "selected" : ""}>Số tiền cố định (đ)</option>
+          </select>
+        </label>
+        <label class="promo-field">
+          <span>Mức giảm <em class="req">*</em></span>
+          <input type="number" class="promo-tier-val" min="1" value="${d.discountValue ?? d.discountPercentage ?? 10}" placeholder="10" />
+        </label>
+      </div>
+      <div class="promo-form-grid-2">
+        <label class="promo-field promo-tier-max-wrap" style="opacity:${d.discountType === "fixed" ? "0.5" : "1"};">
+          <span>Giảm tối đa (đ)</span>
+          <input type="number" class="promo-tier-maxdisc" min="0" step="10000" value="${d.maxDiscount != null ? d.maxDiscount : ""}" placeholder="Không giới hạn" />
+        </label>
+        <label class="promo-field">
+          <span>Giới hạn lượt dùng</span>
+          <input type="number" class="promo-tier-limit" min="1" value="${d.usageLimit != null ? d.usageLimit : ""}" placeholder="Không giới hạn" />
+        </label>
+      </div>
+    `;
+    list.appendChild(card);
+    refreshPromoTierTitles();
+  };
+
+  window.removePromoInvoiceTierRow = (btn) => {
+    const list = document.getElementById("promoInvoiceTiersList");
+    if (!list) return;
+    const card = btn.closest(".promo-tier-card");
+    if (card) card.remove();
+    if (list.children.length === 0) addPromoInvoiceTierRow();
+    else refreshPromoTierTitles();
+  };
+
+  // ----- BỘ CHỌN KHÁCH HÀNG TÍCH HỢP TRONG CARD VOUCHER -----
+  state.promoModalCustSelectedIds = new Set();
+  state.promoModalCustAlreadyIds = new Set();
+  state.promoModalCustSearch = "";
+  state.promoModalCustPage = 1;
+  const PROMO_MODAL_CUST_PAGE_SIZE = 10;
+
+  async function ensureCustomersForPromoModal() {
+    if (!state.customers || state.customers.length === 0) {
+      const box = document.getElementById("promoModalCustomerList");
+      if (box) box.innerHTML = '<div style="padding:14px; text-align:center; font-size:12.5px; color:#6b7280;">Đang tải danh sách khách hàng...</div>';
+      try {
+        const custs = await api("/customers");
+        state.customers = Array.isArray(custs) ? custs : [];
+      } catch {}
+    }
+    renderPromoModalCustomerList();
+  }
+
+  function getFilteredPromoModalCustomers() {
+    const q = String(state.promoModalCustSearch || "").trim().toLowerCase();
+    return (state.customers || []).filter((c) => {
+      if (!q) return true;
+      return (
+        String(c.name || "").toLowerCase().includes(q) ||
+        String(c.email || "").toLowerCase().includes(q) ||
+        String(c.phone || "").toLowerCase().includes(q)
+      );
+    });
+  }
+
+  window.filterPromoModalCustomers = (q) => {
+    state.promoModalCustSearch = q || "";
+    state.promoModalCustPage = 1;
+    renderPromoModalCustomerList();
+  };
+
+  window.togglePromoModalCustomer = (cid, checked) => {
+    const idStr = String(cid);
+    if (state.promoModalCustAlreadyIds.has(idStr)) return;
+    if (checked) state.promoModalCustSelectedIds.add(idStr);
+    else state.promoModalCustSelectedIds.delete(idStr);
+    renderPromoModalCustomerList();
+  };
+
+  window.toggleSelectPagePromoModalCustomers = (checked) => {
+    const filtered = getFilteredPromoModalCustomers();
+    const start = (state.promoModalCustPage - 1) * PROMO_MODAL_CUST_PAGE_SIZE;
+    const pageItems = filtered.slice(start, start + PROMO_MODAL_CUST_PAGE_SIZE);
+    pageItems.forEach((c) => {
+      const cid = String(c.id);
+      if (state.promoModalCustAlreadyIds.has(cid)) return;
+      if (checked) state.promoModalCustSelectedIds.add(cid);
+      else state.promoModalCustSelectedIds.delete(cid);
+    });
+    renderPromoModalCustomerList();
+  };
+
+  window.toggleSelectAllPromoModalCustomers = () => {
+    const eligible = getFilteredPromoModalCustomers().filter((c) => !state.promoModalCustAlreadyIds.has(String(c.id)));
+    const allSelected = eligible.length > 0 && eligible.every((c) => state.promoModalCustSelectedIds.has(String(c.id)));
+    eligible.forEach((c) => {
+      const cid = String(c.id);
+      if (allSelected) state.promoModalCustSelectedIds.delete(cid);
+      else state.promoModalCustSelectedIds.add(cid);
+    });
+    renderPromoModalCustomerList();
+  };
+
+  window.changePromoModalCustPage = (delta) => {
+    const filtered = getFilteredPromoModalCustomers();
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PROMO_MODAL_CUST_PAGE_SIZE));
+    state.promoModalCustPage = Math.max(1, Math.min(totalPages, state.promoModalCustPage + delta));
+    renderPromoModalCustomerList();
+  };
+
+  function renderPromoModalCustomerList() {
+    const listBox = document.getElementById("promoModalCustomerList");
+    const countEl = document.getElementById("promoModalCustSelectedCount");
+    const pageCheck = document.getElementById("promoModalCustPageCheck");
+    const ratioEl = document.getElementById("promoModalCustPageRatio");
+    const pagerEl = document.getElementById("promoModalCustPager");
+    if (countEl) countEl.textContent = String(state.promoModalCustSelectedIds.size);
+    if (!listBox) return;
+
+    const filtered = getFilteredPromoModalCustomers();
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PROMO_MODAL_CUST_PAGE_SIZE));
+    if (state.promoModalCustPage > totalPages) state.promoModalCustPage = totalPages;
+    const start = (state.promoModalCustPage - 1) * PROMO_MODAL_CUST_PAGE_SIZE;
+    const pageItems = filtered.slice(start, start + PROMO_MODAL_CUST_PAGE_SIZE);
+
+    const eligibleOnPage = pageItems.filter((c) => !state.promoModalCustAlreadyIds.has(String(c.id)));
+    const selectedOnPage = eligibleOnPage.filter((c) => state.promoModalCustSelectedIds.has(String(c.id))).length;
+    if (ratioEl) ratioEl.textContent = `${selectedOnPage}/${pageItems.length || 0}`;
+    if (pageCheck) {
+      pageCheck.checked = eligibleOnPage.length > 0 && selectedOnPage === eligibleOnPage.length;
+    }
+
+    if (!pageItems.length) {
+      listBox.innerHTML = '<div style="padding:16px; text-align:center; font-size:12.5px; color:#6b7280;">Không tìm thấy khách hàng nào.</div>';
+    } else {
+      listBox.innerHTML = pageItems.map((c) => {
+        const cid = String(c.id);
+        const already = state.promoModalCustAlreadyIds.has(cid);
+        const checked = state.promoModalCustSelectedIds.has(cid);
+        return `
+          <label class="promo-cust-row">
+            <span class="promo-cust-row-left">
+              <input type="checkbox" class="promo-checkbox" ${already ? "disabled checked" : checked ? "checked" : ""} onchange="togglePromoModalCustomer('${escPromoHtml(cid)}', this.checked)" />
+              <span>
+                <span class="promo-recipient-name">${escPromoHtml(c.name || c.email)}</span>
+                <span class="promo-recipient-email">${escPromoHtml(c.email || "")}${c.phone ? " · " + escPromoHtml(c.phone) : ""}</span>
+              </span>
+            </span>
+            ${already ? '<span class="promo-issue-badge">Đã nhận</span>' : ""}
+          </label>
+        `;
+      }).join("");
+    }
+
+    if (pagerEl) {
+      pagerEl.innerHTML = `
+        <span>Trang ${state.promoModalCustPage}/${totalPages} (${filtered.length} khách hàng)</span>
+        <span class="promo-cust-pager-btns">
+          <button type="button" class="promo-cust-pager-btn" ${state.promoModalCustPage <= 1 ? "disabled" : ""} onclick="changePromoModalCustPage(-1)">Trước</button>
+          <button type="button" class="promo-cust-pager-btn" ${state.promoModalCustPage >= totalPages ? "disabled" : ""} onclick="changePromoModalCustPage(1)">Sau</button>
+        </span>
+      `;
+    }
+  }
+
+  window.initPromotionFormForCreate = () => {
+    const form = document.getElementById("promotionForm");
+    if (!form) return;
+    form.reset();
+    const titleEl = document.getElementById("promotionFormTitle");
+    if (titleEl) titleEl.textContent = "Tạo chương trình khuyến mãi";
+    const idInp = form.querySelector('[name="id"]');
+    if (idInp) idInp.value = "";
+    const today = new Date().toISOString().slice(0, 10);
+    const nextQuarter = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+    const beginInp = document.getElementById("promoBeginDateTime");
+    const endInp = document.getElementById("promoEndDateTime");
+    if (beginInp) beginInp.value = `${today}T00:00`;
+    if (endInp) endInp.value = `${nextQuarter}T23:59`;
+
+    const usageNote = document.getElementById("promoProductUsageNote");
+    if (usageNote) usageNote.textContent = "Đã dùng 0 lượt. Một lượt là một đơn có áp dụng ưu đãi này.";
+
+    state.promoPickedProductIds = new Set();
+    state.promoPickerFilter = "";
+    const pickerSearch = document.getElementById("promoProductPickerSearch");
+    if (pickerSearch) pickerSearch.value = "";
+
+    state.promoModalCustSelectedIds = new Set();
+    state.promoModalCustAlreadyIds = new Set();
+    state.promoModalCustSearch = "";
+    state.promoModalCustPage = 1;
+    const custSearch = document.getElementById("promoModalCustomerSearch");
+    if (custSearch) custSearch.value = "";
+
+    const cbProd = document.getElementById("promoEnableProduct");
+    const cbInv = document.getElementById("promoEnableInvoice");
+    const cbVouch = document.getElementById("promoEnableVoucher");
+    if (cbProd) cbProd.checked = false;
+    if (cbInv) cbInv.checked = false;
+    if (cbVouch) cbVouch.checked = true;
+
+    const scopeSel = document.getElementById("promoScopeSelect");
+    if (scopeSel) scopeSel.value = "products";
+    handlePromoScopeChange("products");
+
+    const tiersList = document.getElementById("promoInvoiceTiersList");
+    if (tiersList) {
+      tiersList.innerHTML = "";
+      addPromoInvoiceTierRow({ minTotalPrice: 0, maxTotalPrice: "", discountType: "percent", discountValue: 10, maxDiscount: "", usageLimit: "", timesUsed: 0 });
+    }
+
+    handlePromoDiscountTypeUI("product");
+    handlePromoDiscountTypeUI("voucher");
+    togglePromoRuleSection("product");
+    togglePromoRuleSection("invoice");
+    togglePromoRuleSection("voucher");
+    renderPromoProductChecklist("");
+    ensureCustomersForPromoModal();
+  };
+
+  // Giữ alias tương thích cũ
+  window.handlePromoTypeChange = () => { };
 
   async function loadPromotions(keyword = "") {
     try {
@@ -1835,304 +2260,626 @@
         api("/promotions"),
         api("/products").catch(() => []),
       ]);
-      state.promotions = data;
-      state.products = products;
-
-      // Đổ danh sách sản phẩm vào select của modal
-      const prodSelect = document.getElementById("promoProductSelect");
-      if (prodSelect && products && products.length > 0) {
-        prodSelect.innerHTML = '<option value="">-- Chọn sản phẩm giảm giá --</option>' +
-          products.map((p) => `<option value="${p.id}">${p.name} (${formatMoney(p.price)})</option>`).join("");
-      }
-
-      renderPromotionsTable(keyword);
+      state.promotions = Array.isArray(data) ? data : [];
+      if (Array.isArray(products) && products.length) setProducts(products);
+      renderPromoProductChecklist(state.promoPickerFilter || "");
+      renderPromotionsTable(keyword || document.getElementById("promotionSearch")?.value || "");
     } catch (err) {
       toast("Lỗi tải khuyến mãi: " + err.message, "error");
     }
+  }
+
+  function updatePromoBulkBar() {
+    const bar = document.getElementById("promoBulkBar");
+    const countEl = document.getElementById("promoSelectedCount");
+    const count = state.promoSelectedIds.size;
+    if (bar) bar.hidden = count === 0;
+    if (countEl) countEl.textContent = `Đã chọn ${count}`;
+  }
+
+  window.togglePromoSelectOne = (id, checked) => {
+    const idNum = Number(id);
+    if (checked) state.promoSelectedIds.add(idNum);
+    else state.promoSelectedIds.delete(idNum);
+    updatePromoBulkBar();
+  };
+
+  window.togglePromoSelectAll = (checked) => {
+    const boxes = document.querySelectorAll('#promotionsTable .promo-row-checkbox');
+    boxes.forEach((cb) => {
+      cb.checked = checked;
+      const idNum = Number(cb.value);
+      if (checked) state.promoSelectedIds.add(idNum);
+      else state.promoSelectedIds.delete(idNum);
+    });
+    updatePromoBulkBar();
+  };
+
+  window.filterPromotionStatus = (status) => {
+    state.promoStatusFromKpi = true;
+    state.currentPromoStatus = status || "all";
+    const sel = document.getElementById("promotionStatusFilter");
+    if (sel && ["all", "active", "upcoming", "expired", "paused"].includes(state.currentPromoStatus)) {
+      sel.value = state.currentPromoStatus;
+    }
+    document.querySelectorAll("#promoKpiStrip .promo-kpi-card").forEach((card) => {
+      const k = card.getAttribute("data-kpi-status");
+      card.classList.toggle("is-active", k === state.currentPromoStatus);
+    });
+    renderPromotionsTable(document.getElementById("promotionSearch")?.value || "");
+  };
+
+  window.clearPromoSelection = () => {
+    state.promoSelectedIds.clear();
+    document.querySelectorAll('#promotionsTable .promo-checkbox').forEach((cb) => { cb.checked = false; });
+    updatePromoBulkBar();
+  };
+
+  window.bulkDeletePromotions = async () => {
+    const ids = Array.from(state.promoSelectedIds);
+    if (!ids.length) return;
+    if (!confirm(`Bạn có chắc muốn xóa ${ids.length} chương trình khuyến mãi đã chọn?`)) return;
+    try {
+      await Promise.all(ids.map((id) => api(`/promotions/${id}`, { method: "DELETE" })));
+      ids.forEach((id) => {
+        if (state.promoPinnedId === id) state.promoPinnedId = null;
+        if (state.promoPreviewId === id) state.promoPreviewId = null;
+      });
+      state.promoSelectedIds.clear();
+      updatePromoBulkBar();
+      toast(`Đã xử lý xóa ${ids.length} chương trình!`);
+      loadPromotions();
+    } catch (err) {
+      toast("Lỗi xóa hàng loạt: " + err.message, "error");
+    }
+  };
+
+  window.copyPromoCode = async (code) => {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(String(code));
+      toast(`Đã sao chép mã "${code}"`);
+    } catch {
+      toast(`Mã chương trình: ${code}`);
+    }
+  };
+
+  window.bulkTogglePromotions = async (enable) => {
+    const ids = Array.from(state.promoSelectedIds);
+    if (!ids.length) return;
+    try {
+      await Promise.all(
+        ids.map((id) =>
+          api(`/promotions/${id}`, {
+            method: "PUT",
+            body: { isActive: enable, status: enable ? "Hoạt động" : "Đã ngưng" },
+          })
+        )
+      );
+      state.promoSelectedIds.clear();
+      updatePromoBulkBar();
+      toast(`Đã ${enable ? "kích hoạt" : "ngưng áp dụng"} ${ids.length} chương trình!`);
+      loadPromotions();
+    } catch (err) {
+      toast("Lỗi cập nhật hàng loạt: " + err.message, "error");
+    }
+  };
+
+  function getFilteredPromotions(keyword = "") {
+    const filter = String(keyword || "").trim().toLowerCase();
+    const typeFilter = state.currentPromoType || "all";
+    const statusFilter = state.currentPromoStatus || "all";
+
+    return (state.promotions || []).filter((p) => {
+      const types = Array.isArray(p.applyTypes) && p.applyTypes.length ? p.applyTypes : [p.type || "voucher"];
+      const matchText =
+        !filter ||
+        String(p.name || "").toLowerCase().includes(filter) ||
+        String(p.code || "").toLowerCase().includes(filter) ||
+        String(p.productName || "").toLowerCase().includes(filter);
+      const matchType = typeFilter === "all" || types.includes(typeFilter);
+      const matchStatus =
+        statusFilter === "all" ||
+        p.scheduleStatus === statusFilter ||
+        (state.promoStatusFromKpi && statusFilter === "paused" && p.scheduleStatus === "expired");
+      return matchText && matchType && matchStatus;
+    });
   }
 
   function renderPromotionsTable(keyword = "") {
     const table = document.getElementById("promotionsTable");
     if (!table) return;
 
-    // Cập nhật số đếm theo từng loại
-    const allCount = state.promotions.length;
-    const prodCount = state.promotions.filter((p) => p.type === "product").length;
-    const vouchCount = state.promotions.filter((p) => p.type === "voucher").length;
-    const invCount = state.promotions.filter((p) => p.type === "invoice").length;
+    const allPromos = state.promotions || [];
+    const countByType = (t) =>
+      allPromos.filter((p) => {
+        const types = Array.isArray(p.applyTypes) && p.applyTypes.length ? p.applyTypes : [p.type || "voucher"];
+        return types.includes(t);
+      }).length;
 
     const elAll = document.getElementById("countPromoAll");
     const elProd = document.getElementById("countPromoProduct");
-    const elVouch = document.getElementById("countPromoVoucher");
     const elInv = document.getElementById("countPromoInvoice");
-    if (elAll) elAll.textContent = allCount;
-    if (elProd) elProd.textContent = prodCount;
-    if (elVouch) elVouch.textContent = vouchCount;
-    if (elInv) elInv.textContent = invCount;
+    const elVouch = document.getElementById("countPromoVoucher");
+    if (elAll) elAll.textContent = allPromos.length;
+    if (elProd) elProd.textContent = countByType("product");
+    if (elInv) elInv.textContent = countByType("invoice");
+    if (elVouch) elVouch.textContent = countByType("voucher");
 
-    const filter = String(keyword || "").toLowerCase();
-    const typeFilter = state.currentPromoType || "all";
+    // Cập nhật 4 thẻ KPI thống kê nhanh
+    const kpiTotal = document.getElementById("promoKpiTotal");
+    const kpiActive = document.getElementById("promoKpiActive");
+    const kpiUpcoming = document.getElementById("promoKpiUpcoming");
+    const kpiStopped = document.getElementById("promoKpiStopped");
+    if (kpiTotal) kpiTotal.textContent = allPromos.length;
+    if (kpiActive) kpiActive.textContent = allPromos.filter((p) => p.scheduleStatus === "active").length;
+    if (kpiUpcoming) kpiUpcoming.textContent = allPromos.filter((p) => p.scheduleStatus === "upcoming").length;
+    if (kpiStopped) kpiStopped.textContent = allPromos.filter((p) => p.scheduleStatus === "paused" || p.scheduleStatus === "expired").length;
 
-    const rows = state.promotions.filter((p) => {
-      const matchText = p.name.toLowerCase().includes(filter) ||
-        (p.code && p.code.toLowerCase().includes(filter)) ||
-        (p.productName && p.productName.toLowerCase().includes(filter));
-      const matchType = typeFilter === "all" || p.type === typeFilter;
-      return matchText && matchType;
-    });
-
-    // Sắp xếp trạng thái hiện hữu (Hoạt động) xếp trước
-    rows.sort((a, b) => {
-      const isActA = Boolean(a.isActive || a.status === "Hoạt động");
-      const isActB = Boolean(b.isActive || b.status === "Hoạt động");
-      if (isActA !== isActB) return isActA ? -1 : 1;
-      return (b.id || 0) - (a.id || 0);
-    });
+    const rows = getFilteredPromotions(keyword);
+    const hintEl = document.getElementById("promoSummaryHint");
+    if (hintEl) {
+      hintEl.textContent = `${rows.length} chương trình · Hover xem nhanh, click để ghim`;
+    }
 
     if (rows.length === 0) {
       removePaginationBar("promotionsTable");
-      table.innerHTML = '<div class="admin-empty">Không tìm thấy chương trình khuyến mãi nào phù hợp</div>';
-      const panel = document.getElementById("promotionDetailPanel");
-      if (panel) {
-        panel.innerHTML = `
-          <div class="admin-detail-placeholder">
-            <span style="font-size:36px; display:block; margin-bottom:12px;">🏷️</span>
-            <h4>Không có chương trình ưu đãi</h4>
-            <p>Không tìm thấy khuyến mãi nào phù hợp với bộ lọc hiện tại.</p>
-          </div>
-        `;
-      }
+      table.innerHTML = '<div class="admin-empty" style="margin:24px 18px;">Không tìm thấy chương trình khuyến mãi nào phù hợp.</div>';
+      renderPromotionDetailPanel(null);
       return;
     }
 
     const pageRows = paginateList(
       "promotionsTable",
       rows,
-      "khuyến mãi",
+      "chương trình",
       () => renderPromotionsTable(document.getElementById("promotionSearch")?.value || ""),
-      `${typeFilter}::${filter}`
+      `${state.currentPromoType}::${state.currentPromoStatus}::${String(keyword || "").toLowerCase()}`
     );
 
-    if (!state.selectedPromotionId || !pageRows.some((r) => r.id === state.selectedPromotionId)) {
-      state.selectedPromotionId = pageRows[0].id;
+    // Tự ghim dòng đầu tiên khi mới vào nếu chưa có mục nào được xem/ghim
+    const existingIds = new Set(allPromos.map((r) => r.id));
+    if (state.promoPinnedId && !existingIds.has(state.promoPinnedId)) {
+      state.promoPinnedId = null;
+    }
+    if (!state.promoPinnedId && !state.promoPreviewId && pageRows.length > 0) {
+      state.promoPinnedId = pageRows[0].id;
+      state.promoPreviewId = pageRows[0].id;
+    } else if (state.promoPinnedId) {
+      state.promoPreviewId = state.promoPinnedId;
     }
 
-    const grid = "minmax(140px, 1.4fr) minmax(110px, 1.1fr) minmax(130px, 1.3fr) minmax(85px, 0.8fr) minmax(130px, 1.2fr) minmax(90px, 0.9fr) minmax(80px, 0.8fr)";
-    table.innerHTML = buildRowHeader(["Chương trình", "Phân loại KM", "Áp dụng cho", "Mức giảm", "Thời gian", "Trạng thái", "Thao tác"], grid) +
-      pageRows.map((item) => {
-        let typeBadge = "";
-        let applyTarget = "";
+    const pagerState = paginationState.promotionsTable;
+    const startIndex = pagerState ? (pagerState.page - 1) * pagerState.pageSize : 0;
+    const allCheckedOnPage = pageRows.length > 0 && pageRows.every((r) => state.promoSelectedIds.has(Number(r.id)));
 
-        if (item.type === "combo") {
-          typeBadge = '<span class="table-tag" style="background:#fffbeb; color:#b45309; font-weight:700; border:1px solid #fde68a;">🎁 Combo (SP + HĐ)</span>';
-          applyTarget = `<span>Mã: <code style="background:#fdf6ec; border:1px solid #e7d6b8; padding:2px 6px; font-weight:700; color:var(--admin-gold);">${item.code}</code> (SP: -${item.discount}%, Đơn: -${item.invoiceDiscount || 5}%)</span>`;
-        } else if (item.type === "product") {
-          typeBadge = '<span class="table-tag" style="background:#f3e8ff; color:#7e22ce; font-weight:700; border:1px solid #d8b4fe;">🏷️ Giảm sốc SP</span>';
-          applyTarget = `<strong style="color:#6b21a8; font-size:12px;">💍 ${item.productName || 'Toàn bộ danh mục'}</strong>`;
-        } else if (item.type === "invoice") {
-          typeBadge = '<span class="table-tag" style="background:#ecfdf5; color:#047857; font-weight:700; border:1px solid #a7f3d0;">🧾 Theo hóa đơn</span>';
-          applyTarget = `<span>Đơn từ <strong>${formatMoney(item.minInvoiceAmount || 10000000)}</strong></span>`;
-        } else {
-          typeBadge = '<span class="table-tag" style="background:#fef3c7; color:#b45309; font-weight:700; border:1px solid #fde68a;">🎟️ Theo voucher</span>';
-          applyTarget = `<span>Mã: <code style="background:#fdf6ec; border:1px solid #e7d6b8; padding:2px 6px; font-weight:700; color:var(--admin-gold);">${item.code}</code></span>`;
-        }
+    const pillLabels = {
+      product: { label: "Sản phẩm", cls: "pill-product" },
+      invoice: { label: "Hóa đơn", cls: "pill-invoice" },
+      voucher: { label: "Voucher", cls: "pill-voucher" },
+    };
 
-        return `
-          <div class="admin-row clickable-row ${state.selectedPromotionId === item.id ? 'selected-row' : ''}"
-               id="promo-row-${item.id}"
-               onclick="selectPromotionRow(${item.id})"
-               style="grid-template-columns: ${grid}; align-items:center;">
-            <div>
-              <strong style="display:block; font-size:13px; color:var(--admin-dark);">${item.name}</strong>
-              <small style="color:#777;">Mã: #KM-${item.id}</small>
-            </div>
-            <div>${typeBadge}</div>
-            <div>${applyTarget}</div>
-            <div><strong style="color:var(--admin-green); font-size:14px; font-weight:800;">Giảm ${item.discount}%</strong></div>
-            <div><small style="color:#555;">${formatDate(item.beginDate)}<br>đến ${formatDate(item.endDate)}</small></div>
-            <div>${renderStatusBadge(item.status)}</div>
-            <div class="table-actions" onclick="event.stopPropagation()">
-              <button type="button" class="mini-btn" onclick="editPromotion(${item.id})">Sửa</button>
-              <button type="button" class="mini-btn ${item.isActive ? 'danger' : 'success'}" style="${!item.isActive ? 'background:#059669; color:#fff; border:none;' : ''}" onclick="togglePromotion(${item.id})">
-                ${item.isActive ? 'Dừng' : 'Bật'}
-              </button>
-            </div>
+    const headHtml = `
+      <div class="promo-grid-row promo-head-row">
+        <div>
+          <input type="checkbox" class="promo-checkbox" ${allCheckedOnPage ? "checked" : ""} onchange="togglePromoSelectAll(this.checked)" aria-label="Chọn tất cả" />
+        </div>
+        <div>STT</div>
+        <div>Tên / Mã chương trình</div>
+        <div>Loại áp dụng</div>
+        <div>Thời gian</div>
+        <div>Trạng thái</div>
+        <div>Thao tác</div>
+      </div>
+    `;
+
+    const rowsHtml = pageRows.map((item, idx) => {
+      const types = Array.isArray(item.applyTypes) && item.applyTypes.length ? item.applyTypes : [item.type || "voucher"];
+      const typesHtml = types
+        .map((t) => {
+          const info = pillLabels[t] || pillLabels.voucher;
+          return `<span class="promo-type-pill ${info.cls}">${info.label}</span>`;
+        })
+        .join("");
+
+      const isEnabled = item.isEnabled !== undefined ? Boolean(item.isEnabled) : Boolean(item.isActive);
+      const schStatus = item.scheduleStatus || (isEnabled ? "active" : "paused");
+      const schLabel = item.scheduleLabel || (isEnabled ? "Đang diễn ra" : "Ngưng áp dụng");
+      const isPinned = state.promoPinnedId === item.id;
+      const isPreviewed = !state.promoPinnedId && state.promoPreviewId === item.id;
+      const isChecked = state.promoSelectedIds.has(Number(item.id));
+
+      return `
+        <div class="promo-grid-row promo-data-row ${isPinned ? "is-pinned" : ""} ${isPreviewed ? "is-previewed" : ""}"
+             id="promo-row-${item.id}"
+             onmouseenter="previewPromotionRow(${item.id})"
+             onclick="selectPromotionRow(${item.id})">
+          <div onclick="event.stopPropagation()">
+            <input type="checkbox" class="promo-checkbox promo-row-checkbox" value="${item.id}" ${isChecked ? "checked" : ""} onchange="togglePromoSelectOne(${item.id}, this.checked)" aria-label="Chọn ${escPromoHtml(item.name)}" />
           </div>
-        `;
-      }).join("");
+          <div class="promo-stt">#${String(startIndex + idx + 1).padStart(2, "0")}</div>
+          <div class="promo-name-cell">
+            <span class="promo-name-title">${escPromoHtml(item.name)}</span>
+            <span class="promo-name-code">${escPromoHtml(item.code || `KM${item.id}`)}</span>
+          </div>
+          <div class="promo-types-stack">${typesHtml}</div>
+          <div class="promo-time-cell">
+            <span class="promo-time-start">${formatPromoShortDate(item.beginDateTime || item.beginDate, false)}</span>
+            <span class="promo-time-end">đến ${formatPromoShortDate(item.endDateTime || item.endDate, true)}</span>
+            <span class="promo-schedule-tag st-${schStatus}">${escPromoHtml(schLabel)}</span>
+          </div>
+          <div>
+            <span class="promo-enable-pill ${isEnabled ? "is-on" : "is-off"}">
+              ${isEnabled ? "Kích<br>hoạt" : "Đã<br>ngưng"}
+            </span>
+          </div>
+          <div class="promo-row-actions" onclick="event.stopPropagation()">
+            <button type="button" class="promo-icon-btn" title="Chỉnh sửa chương trình" onclick="editPromotion(${item.id})">${PROMO_ICONS.edit}</button>
+            <button type="button" class="promo-icon-btn ${isEnabled ? "" : "is-success"}" title="${isEnabled ? "Tạm ngưng chương trình" : "Kích hoạt chương trình"}" onclick="togglePromotion(${item.id})">
+              ${isEnabled ? PROMO_ICONS.pause : PROMO_ICONS.play}
+            </button>
+            <button type="button" class="promo-icon-btn is-danger" title="Xóa chương trình" onclick="deletePromotion(${item.id})">${PROMO_ICONS.trash}</button>
+          </div>
+        </div>
+      `;
+    }).join("");
 
-    renderPromotionDetailPanel(state.selectedPromotionId);
+    table.innerHTML = headHtml + rowsHtml;
+    updatePromoBulkBar();
+    renderPromotionDetailPanel(state.promoPinnedId || state.promoPreviewId);
   }
 
-  window.selectPromotionRow = (id) => {
-    state.selectedPromotionId = id;
-    const allRows = document.querySelectorAll("#promotionsTable .admin-row");
-    allRows.forEach((r) => r.classList.remove("selected-row"));
-    const activeRow = document.getElementById(`promo-row-${id}`);
-    if (activeRow) activeRow.classList.add("selected-row");
+  function syncPromoRowHighlight() {
+    document.querySelectorAll("#promotionsTable .promo-data-row").forEach((row) => {
+      row.classList.remove("is-pinned", "is-previewed");
+    });
+    if (state.promoPinnedId) {
+      const r = document.getElementById(`promo-row-${state.promoPinnedId}`);
+      if (r) r.classList.add("is-pinned");
+    } else if (state.promoPreviewId) {
+      const r = document.getElementById(`promo-row-${state.promoPreviewId}`);
+      if (r) r.classList.add("is-previewed");
+    }
+  }
+
+  window.previewPromotionRow = (id) => {
+    if (state.promoPinnedId) return; // Đã ghim thì di chuột không đổi chương trình
+    if (state.promoPreviewId === id) return;
+    state.promoPreviewId = id;
+    syncPromoRowHighlight();
     renderPromotionDetailPanel(id);
+  };
+
+  window.selectPromotionRow = (id) => {
+    state.promoPinnedId = id;
+    state.promoPreviewId = id;
+    syncPromoRowHighlight();
+    renderPromotionDetailPanel(id);
+  };
+
+  window.togglePromoPin = (id) => {
+    if (state.promoPinnedId === id) {
+      state.promoPinnedId = null;
+      state.promoPreviewId = id;
+    } else {
+      state.promoPinnedId = id;
+      state.promoPreviewId = id;
+    }
+    syncPromoRowHighlight();
+    renderPromotionDetailPanel(id);
+  };
+
+  window.closePromoDetail = () => {
+    state.promoPinnedId = null;
+    state.promoPreviewId = null;
+    syncPromoRowHighlight();
+    renderPromotionDetailPanel(null);
   };
 
   window.renderPromotionDetailPanel = (id) => {
     const panel = document.getElementById("promotionDetailPanel");
     if (!panel) return;
-    const promo = state.promotions.find((p) => p.id === id);
+    const promo = id ? (state.promotions || []).find((p) => p.id === id) : null;
     if (!promo) {
       panel.innerHTML = `
-        <div class="admin-detail-placeholder">
-          <span style="font-size:36px; display:block; margin-bottom:12px;">🏷️</span>
-          <h4>Chi tiết chương trình ưu đãi</h4>
-          <p>Nhấp vào một dòng trong bảng bên cạnh để xem thông số và quản lý chương trình.</p>
+        <div class="promo-detail-empty">
+          <div class="promo-detail-empty-icon">${PROMO_ICONS.voucher}</div>
+          <h4>Chi tiết chương trình</h4>
+          <p>Di chuột qua một dòng bên trái để xem nhanh hoặc nhấp chuột để ghim cố định.</p>
         </div>
       `;
       return;
     }
 
-    let typeTitle = "🎟️ Khuyến mãi theo Voucher";
-    let typeColor = "#b45309";
-    let ruleHtml = "";
+    const isPinned = state.promoPinnedId === promo.id;
+    const pinSubtext = isPinned
+      ? "Đã ghim · Di chuột không đổi chương trình"
+      : "Xem nhanh · Nhấp vào dòng để ghim";
 
-    if (promo.type === "combo") {
-      typeTitle = "🎁 Chương trình kết hợp (Combo)";
-      typeColor = "#b45309";
-      ruleHtml = `
-        <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:12px; margin-bottom:12px;">
-          <strong style="color:#92400e; display:block; font-size:12px; margin-bottom:6px; text-transform:uppercase;">Ưu đãi kết hợp khi áp dụng mã ${promo.code}:</strong>
-          <ul style="margin:0; padding-left:18px; font-size:13px; color:#78350f; line-height:1.6;">
-            <li>Giảm <strong>${promo.discount}%</strong> cho sản phẩm: <strong>${promo.productName || 'Sản phẩm chỉ định'}</strong>.</li>
-            <li>Giảm thêm <strong>${promo.invoiceDiscount || 5}%</strong> cho tổng hóa đơn từ <strong>${formatMoney(promo.minInvoiceAmount || 20000000)}</strong>.</li>
-            <li>Giới hạn: <strong>${promo.timesUsed} / ${promo.usageLimit} lượt dùng</strong>.</li>
-          </ul>
+    // 1. Khối Ưu đãi sản phẩm
+    let productSectionHtml = "";
+    if (promo.productRule) {
+      const pr = promo.productRule;
+      const limitText = pr.usageLimit ? `${pr.timesUsed || 0}/${pr.usageLimit} lượt` : `${pr.timesUsed || 0}/không giới hạn lượt`;
+      const itemsHtml = (pr.products || []).length > 0
+        ? pr.products.map((prod) => `
+            <div class="promo-product-preview-item">
+              <img class="promo-product-thumb" src="${escPromoHtml(resolvePromoImg(prod.imageUrl))}" alt="${escPromoHtml(prod.name)}" onerror="this.src='../shared/images/product-item1.jpg'" />
+              <div class="promo-product-preview-info">
+                <span class="promo-product-preview-name" title="${escPromoHtml(prod.name)}">${escPromoHtml(prod.name)}</span>
+                <div class="promo-product-prices">
+                  <span class="promo-price-old">${formatMoney(prod.originalPrice)}</span>
+                  <span class="promo-price-new">${formatMoney(prod.discountedPrice)}</span>
+                  <span class="promo-save-pill">-${pr.discountPercentage}%</span>
+                </div>
+              </div>
+            </div>
+          `).join("")
+        : `<div class="promo-box-meta">Áp dụng cho: <strong>${escPromoHtml(promo.productName || "Sản phẩm chỉ định")}</strong></div>`;
+
+      const prodHeadline = `Giảm ${formatPromoDiscountVal(pr.discountType, pr.discountValue ?? pr.discountPercentage)}${pr.discountType !== "fixed" && pr.maxDiscount ? ` (tối đa ${formatMoney(pr.maxDiscount)})` : ""}`;
+
+      productSectionHtml = `
+        <div class="promo-detail-box">
+          <div class="promo-detail-box-head">
+            <span class="promo-detail-box-title is-product">${PROMO_ICONS.cube} Ưu đãi sản phẩm</span>
+          </div>
+          <div>
+            <div class="promo-box-highlight">${prodHeadline}</div>
+            <div class="promo-box-meta">Đã dùng ${limitText}</div>
+            <div class="promo-box-meta">Giá dự kiến theo cấu hình của chương trình.</div>
+          </div>
+          <div class="promo-product-preview-list">${itemsHtml}</div>
         </div>
       `;
-    } else if (promo.type === "product") {
-      typeTitle = "🏷️ Khuyến mãi theo Sản phẩm";
-      typeColor = "#7e22ce";
-      ruleHtml = `
-        <div style="background:#faf5ff; border:1px solid #e9d5ff; border-radius:8px; padding:12px; margin-bottom:12px;">
-          <strong style="color:#6b21a8; display:block; font-size:12px; margin-bottom:4px; text-transform:uppercase;">Quy tắc giảm trực tiếp thời gian thực:</strong>
-          <p style="margin:0; font-size:13px; color:#4c1d95;">
-            Áp dụng giảm trực tiếp <strong>${promo.discount}%</strong> vào giá bán của sản phẩm trên Cửa hàng (khách không cần nhập mã):
-            <br>💎 <strong>${promo.productName || 'Toàn bộ danh mục'}</strong>
-          </p>
+    }
+
+    // 2. Khối Các bậc hóa đơn
+    let invoiceSectionHtml = "";
+    if (Array.isArray(promo.invoiceTiers) && promo.invoiceTiers.length > 0) {
+      const tiersRowsHtml = promo.invoiceTiers.map((t) => {
+        const rangeSub = t.maxTotalPrice != null && Number(t.maxTotalPrice) > 0
+          ? `đến dưới ${formatMoney(t.maxTotalPrice)}`
+          : (t.conditionType === "exact" ? "đúng mức" : "trở lên");
+        const discText = formatPromoDiscountVal(t.discountType, t.discountValue ?? t.discountPercentage);
+        const maxCap = t.discountType !== "fixed" && t.maxDiscount ? `<br><span style="font-weight:500; color:#6b7280; font-size:11px;">Tối đa ${formatMoney(t.maxDiscount)}</span>` : "";
+        return `
+          <tr>
+            <td>${formatMoney(t.minTotalPrice)}<br><span style="font-weight:500; color:#6b7280; font-size:11.5px;">${rangeSub}</span></td>
+            <td>${discText}${maxCap}</td>
+            <td>${t.timesUsed || 0}/${t.usageLimit || "∞"}</td>
+          </tr>
+        `;
+      }).join("");
+
+      invoiceSectionHtml = `
+        <div class="promo-detail-box">
+          <div class="promo-detail-box-head">
+            <span class="promo-detail-box-title is-invoice">${PROMO_ICONS.invoice} Các bậc hóa đơn</span>
+          </div>
+          <div class="promo-box-meta">Tính trên tiền hàng sau giảm sản phẩm.</div>
+          <table class="promo-tier-table">
+            <thead>
+              <tr>
+                <th>Khoảng tiền</th>
+                <th>Mức giảm</th>
+                <th>Đã dùng</th>
+              </tr>
+            </thead>
+            <tbody>${tiersRowsHtml}</tbody>
+          </table>
         </div>
       `;
-    } else if (promo.type === "invoice") {
-      typeTitle = "🧾 Khuyến mãi theo Hóa đơn";
-      typeColor = "#047857";
-      ruleHtml = `
-        <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:8px; padding:12px; margin-bottom:12px;">
-          <strong style="color:#065f46; display:block; font-size:12px; margin-bottom:4px; text-transform:uppercase;">Quy tắc giảm theo hóa đơn:</strong>
-          <p style="margin:0; font-size:13px; color:#064e3b;">
-            Tổng tiền hóa đơn phải đạt tối thiểu từ: <strong>${formatMoney(promo.minInvoiceAmount || 10000000)}</strong>
-            <br>Mức giảm: Chiết khấu <strong>${promo.discount}%</strong> trên tổng hóa đơn.
-          </p>
-        </div>
-      `;
-    } else {
-      typeTitle = "🎟️ Khuyến mãi theo Voucher";
-      typeColor = "#b45309";
-      ruleHtml = `
-        <div style="background:#fefce8; border:1px solid #fef08a; border-radius:8px; padding:12px; margin-bottom:12px;">
-          <strong style="color:#854d0e; display:block; font-size:12px; margin-bottom:4px; text-transform:uppercase;">Quy tắc giảm theo Voucher:</strong>
-          <p style="margin:0; font-size:13px; color:#713f12;">
-            Khách hàng nhập mã voucher <strong>${promo.code}</strong> khi thanh toán để được giảm <strong>${promo.discount}%</strong>.
-            <br>Giới hạn: <strong>${promo.timesUsed} / ${promo.usageLimit} lượt dùng</strong>.
-          </p>
+    }
+
+    // 3. Khối Voucher khách hàng
+    let voucherSectionHtml = "";
+    if (promo.voucherRule) {
+      const vr = promo.voucherRule;
+      const recipients = Array.isArray(vr.recipients) ? vr.recipients : [];
+      const recipientsHtml = recipients.length > 0
+        ? `<div class="promo-recipient-list">${recipients.map((r) => `
+            <div class="promo-recipient-row">
+              <div>
+                <span class="promo-recipient-name">${escPromoHtml(r.name)}</span>
+                <span class="promo-recipient-email">${escPromoHtml(r.email || "Khách hàng Jewels")}</span>
+              </div>
+              <span class="promo-recipient-status ${r.status === "used" ? "is-used" : "is-unused"}">
+                ${r.status === "used" ? "Đã dùng" : "Chưa dùng"}
+              </span>
+            </div>
+          `).join("")}</div>`
+        : `<div class="promo-box-meta" style="padding-top:4px;">Chưa phát voucher riêng cho khách hàng nào. Nhấn <strong>Phát voucher</strong> để gán mã cho khách hàng.</div>`;
+
+      const vouchHeadline = `Giảm ${formatPromoDiscountVal(vr.discountType, vr.discountValue ?? vr.discountPercentage)}${vr.discountType !== "fixed" && vr.maxDiscount ? ` (tối đa ${formatMoney(vr.maxDiscount)})` : ""}`;
+      const minOrderTxt = Number(vr.minOrderAmount || 0) > 0
+        ? `Tiền hàng sau giảm hóa đơn tối thiểu ${formatMoney(vr.minOrderAmount)} · `
+        : "";
+
+      voucherSectionHtml = `
+        <div class="promo-detail-box">
+          <div class="promo-detail-box-head">
+            <span class="promo-detail-box-title is-voucher">${PROMO_ICONS.voucher} Voucher khách hàng</span>
+            <button type="button" class="promo-issue-btn" onclick="openIssueVoucherModal(${promo.id})">Phát voucher</button>
+          </div>
+          <div>
+            <div class="promo-box-highlight is-voucher">${vouchHeadline}</div>
+            <div class="promo-box-meta">
+              ${minOrderTxt}Mã: <strong>${escPromoHtml(vr.code || promo.code)}</strong> · Mỗi khách dùng ${vr.limitPerCus || 1} lần.
+            </div>
+          </div>
+          <div class="promo-voucher-stats">
+            <span class="promo-stat-chip is-issued">Đã phát: ${vr.issuedCount || 0}</span>
+            <span class="promo-stat-chip is-used">Đã dùng: ${vr.usedCount || 0}</span>
+          </div>
+          ${recipientsHtml}
         </div>
       `;
     }
 
     panel.innerHTML = `
-      <div class="side-detail-content">
-        <div class="side-detail-header" style="border-bottom:1px solid #eee; padding-bottom:12px;">
+      <div class="promo-detail-header">
+        <div>
+          <h3>Chi tiết chương trình</h3>
+          <p class="promo-detail-sub">${pinSubtext}</p>
+        </div>
+        <div class="promo-detail-controls">
+          <button type="button" class="promo-pin-btn ${isPinned ? "is-pinned" : ""}" title="${isPinned ? "Bỏ ghim" : "Ghim chương trình"}" onclick="togglePromoPin(${promo.id})">
+            ${PROMO_ICONS.pin}
+          </button>
+          <button type="button" class="promo-close-btn" title="Đóng chi tiết" onclick="closePromoDetail()">
+            ${PROMO_ICONS.close}
+          </button>
+        </div>
+      </div>
+
+      <div class="promo-detail-body">
+        <div>
+          <div class="promo-detail-code-row">
+            <div class="promo-detail-code-wrap">
+              <span class="promo-detail-code">${escPromoHtml(promo.code || `KM${promo.id}`)}</span>
+              <button type="button" class="promo-copy-code-btn" onclick="copyPromoCode('${escPromoHtml(promo.code || "")}')">Sao chép</button>
+            </div>
+            <span class="promo-enable-pill ${promo.isEnabled ? "is-on" : "is-off"}" style="padding:3px 9px;">
+              ${promo.isEnabled ? "Đang kích hoạt" : "Đã ngưng"}
+            </span>
+          </div>
+          <h4 class="promo-detail-name">${escPromoHtml(promo.name)}</h4>
+          <p class="promo-detail-desc">${escPromoHtml(promo.description || "")}</p>
+        </div>
+
+        <div class="promo-time-box">
           <div>
-            <span class="detail-badge" style="background:${typeColor}15; color:${typeColor}; font-weight:700;">${typeTitle}</span>
-            <h3 style="margin: 6px 0 2px 0; font-size: 18px; font-weight: 700; color: var(--admin-dark);">${promo.name}</h3>
-            ${promo.code ? `<code style="background:#fdf6ec; border:1px solid #e7d6b8; padding:3px 8px; border-radius:4px; font-weight:800; font-size:13px; color:var(--admin-gold); display:inline-block; margin-top:4px;">MÃ: ${promo.code}</code>` : ''}
+            <span class="promo-time-box-label">Bắt đầu</span>
+            <span class="promo-time-box-val">${formatPromoShortDate(promo.beginDateTime || promo.beginDate, false)}</span>
           </div>
-          <div>${renderStatusBadge(promo.status)}</div>
-        </div>
-
-        <div style="margin: 14px 0 10px 0;">
-          <div style="background: #faf8f5; border-radius: 8px; padding: 14px; border: 1px solid #f0ede8; margin-bottom:12px;">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span style="font-size: 11px; color: #666; font-weight: 700; text-transform: uppercase;">Mức giảm ưu đãi</span>
-              <span style="font-size: 26px; font-weight: 800; color: var(--admin-green);">-${promo.discount}%</span>
-            </div>
-          </div>
-          ${ruleHtml}
-        </div>
-
-        <div style="margin-bottom: 16px;">
-          <h4 class="side-detail-title">Thời hạn áp dụng chương trình</h4>
-          <div class="detail-info-grid">
-            <div><span class="lbl">Ngày bắt đầu:</span> <strong>${formatDate(promo.beginDate)}</strong></div>
-            <div><span class="lbl">Ngày kết thúc:</span> <strong>${formatDate(promo.endDate)}</strong></div>
-            <div>
-              <span class="lbl">Trạng thái:</span>
-              <strong>${promo.isActive ? '✅ Đang có hiệu lực' : '❌ Tạm dừng / Hết hạn'}</strong>
-            </div>
+          <div>
+            <span class="promo-time-box-label">Kết thúc</span>
+            <span class="promo-time-box-val">${formatPromoShortDate(promo.endDateTime || promo.endDate, true)}</span>
           </div>
         </div>
 
-        <div style="margin-top: 18px; display: flex; gap: 8px; border-top: 1px solid #f0ede8; padding-top: 16px;">
-          <button type="button" class="admin-primary-btn" style="flex: 1; padding: 8px 12px; font-size: 12px; justify-content: center;" onclick="editPromotion(${promo.id})">
-            ✏️ Chỉnh sửa chương trình
-          </button>
-          <button type="button" class="admin-secondary-btn" style="padding: 8px 12px; font-size: 12px; color: var(--admin-red); border-color: #fca5a5;" onclick="togglePromotion(${promo.id})">
-            ${promo.isActive ? 'Tạm dừng CT' : 'Kích hoạt lại'}
-          </button>
-        </div>
+        ${productSectionHtml}
+        ${invoiceSectionHtml}
+        ${voucherSectionHtml}
+      </div>
+
+      <div class="promo-detail-footer">
+        <button type="button" class="promo-create-btn" onclick="editPromotion(${promo.id})">Chỉnh sửa chương trình</button>
+        <button type="button" class="promo-detail-footer-secondary" onclick="togglePromotion(${promo.id})">
+          ${promo.isEnabled ? "Tạm ngưng" : "Kích hoạt lại"}
+        </button>
       </div>
     `;
   };
 
   window.editPromotion = (id) => {
-    const item = state.promotions.find((p) => p.id === id);
+    const item = (state.promotions || []).find((p) => p.id === id);
     if (!item) return;
     const form = document.getElementById("promotionForm");
+    if (!form) return;
+
+    form.reset();
     form.querySelector('[name="id"]').value = item.id;
-    form.querySelector('[name="name"]').value = item.name;
-
-    const typeSel = form.querySelector('[name="type"]');
-    if (typeSel) {
-      typeSel.value = item.type || "voucher";
-      handlePromoTypeChange(typeSel.value);
-    }
-
-    if (item.productId) {
-      const pSel = form.querySelector('[name="productId"]');
-      if (pSel) pSel.value = item.productId;
-    }
-
-    if (item.minInvoiceAmount) {
-      const minInp = form.querySelector('[name="minInvoiceAmount"]');
-      if (minInp) minInp.value = item.minInvoiceAmount;
-    }
-
+    form.querySelector('[name="name"]').value = item.name || "";
     const codeInp = form.querySelector('[name="code"]');
     if (codeInp) codeInp.value = item.code || "";
+    const descInp = form.querySelector('[name="description"]');
+    if (descInp) descInp.value = item.customDescription || "";
 
-    form.querySelector('[name="discount"]').value = item.discount;
-    form.querySelector('[name="beginDate"]').value = item.beginDate ? item.beginDate.split("T")[0] : "";
-    form.querySelector('[name="endDate"]').value = item.endDate ? item.endDate.split("T")[0] : "";
-    
+    const beginDt = document.getElementById("promoBeginDateTime");
+    const endDt = document.getElementById("promoEndDateTime");
+    if (beginDt) beginDt.value = item.beginDateTime || (item.beginDate ? `${String(item.beginDate).slice(0, 10)}T00:00` : "");
+    if (endDt) endDt.value = item.endDateTime || (item.endDate ? `${String(item.endDate).slice(0, 10)}T23:59` : "");
+
+    const statusSel = form.querySelector('[name="status"]');
+    if (statusSel) statusSel.value = item.isEnabled ? "Hoạt động" : "Đã ngưng";
+
+    const types = Array.isArray(item.applyTypes) ? item.applyTypes : [item.type || "voucher"];
+    const hasProd = types.includes("product") || Boolean(item.productRule);
+    const hasInv = types.includes("invoice") || (item.invoiceTiers && item.invoiceTiers.length > 0);
+    const hasVouch = types.includes("voucher") || Boolean(item.voucherRule);
+
+    const cbProd = document.getElementById("promoEnableProduct");
+    const cbInv = document.getElementById("promoEnableInvoice");
+    const cbVouch = document.getElementById("promoEnableVoucher");
+    if (cbProd) cbProd.checked = hasProd;
+    if (cbInv) cbInv.checked = hasInv;
+    if (cbVouch) cbVouch.checked = hasVouch;
+
+    // 1. Giảm giá sản phẩm
+    state.promoPickedProductIds = new Set((item.productRule?.productIds || item.productIds || []).map(Number));
+    const prodTypeSel = document.getElementById("promoProductDiscountType");
+    if (prodTypeSel) prodTypeSel.value = item.productRule?.discountType || "percent";
+    const prodDiscInp = document.getElementById("promoProductDiscountInput");
+    if (prodDiscInp) prodDiscInp.value = item.productRule?.discountValue ?? item.productRule?.discountPercentage ?? item.discount ?? 10;
+    const prodMaxInp = document.getElementById("promoProductMaxDiscount");
+    if (prodMaxInp) prodMaxInp.value = item.productRule?.maxDiscount != null ? item.productRule.maxDiscount : "";
+    const prodLimInp = document.getElementById("promoProductUsageLimit");
+    if (prodLimInp) prodLimInp.value = item.productRule?.usageLimit != null ? item.productRule.usageLimit : "";
+    const usageNote = document.getElementById("promoProductUsageNote");
+    if (usageNote) usageNote.textContent = `Đã dùng ${item.productRule?.timesUsed || 0} lượt. Một lượt là một đơn có áp dụng ưu đãi này.`;
+
+    const scopeSel = document.getElementById("promoScopeSelect");
+    if (scopeSel) scopeSel.value = "products";
+    handlePromoScopeChange("products");
+    if (item.categoryId) {
+      const catSel = document.getElementById("promoCategorySelect");
+      if (catSel) catSel.value = String(item.categoryId);
+    }
+
+    // 2. Các bậc hóa đơn
+    const tiersList = document.getElementById("promoInvoiceTiersList");
+    if (tiersList) {
+      tiersList.innerHTML = "";
+      if (item.invoiceTiers && item.invoiceTiers.length > 0) {
+        item.invoiceTiers.forEach((t) => addPromoInvoiceTierRow(t));
+      } else {
+        addPromoInvoiceTierRow({ minTotalPrice: item.minInvoiceAmount || 0, maxTotalPrice: "", discountType: "percent", discountValue: item.invoiceDiscount || 10, maxDiscount: "", usageLimit: "", timesUsed: 0 });
+      }
+    }
+
+    // 3. Voucher khách hàng
+    const vouchTypeSel = document.getElementById("promoVoucherDiscountType");
+    if (vouchTypeSel) vouchTypeSel.value = item.voucherRule?.discountType || "percent";
+    const vouchDiscInp = document.getElementById("promoVoucherDiscountInput");
+    if (vouchDiscInp) vouchDiscInp.value = item.voucherRule?.discountValue ?? item.voucherRule?.discountPercentage ?? item.voucherDiscount ?? 10;
+    const vouchMaxInp = document.getElementById("promoVoucherMaxDiscount");
+    if (vouchMaxInp) vouchMaxInp.value = item.voucherRule?.maxDiscount != null ? item.voucherRule.maxDiscount : "";
+    const vouchMinInp = document.getElementById("promoVoucherMinOrder");
+    if (vouchMinInp) vouchMinInp.value = item.voucherRule?.minOrderAmount ?? 0;
     const usageInp = form.querySelector('[name="usageLimit"]');
-    if (usageInp) usageInp.value = item.usageLimit || 100;
+    if (usageInp) usageInp.value = item.voucherRule?.usageLimit || item.usageLimit || 100;
 
-    form.querySelector('[name="status"]').value = item.status;
-    document.getElementById("promotionFormTitle").textContent = "Cập nhật khuyến mãi: " + item.name;
+    state.promoModalCustSelectedIds = new Set();
+    state.promoModalCustAlreadyIds = new Set((item.voucherRule?.recipients || []).map((r) => String(r.customerId)));
+    state.promoModalCustSearch = "";
+    state.promoModalCustPage = 1;
+    const custSearch = document.getElementById("promoModalCustomerSearch");
+    if (custSearch) custSearch.value = "";
+
+    handlePromoDiscountTypeUI("product");
+    handlePromoDiscountTypeUI("voucher");
+    togglePromoRuleSection("product");
+    togglePromoRuleSection("invoice");
+    togglePromoRuleSection("voucher");
+    renderPromoProductChecklist("");
+    ensureCustomersForPromoModal();
+
+    document.getElementById("promotionFormTitle").textContent = "Cập nhật chương trình khuyến mãi";
     openFormModal("promotionsModal");
   };
 
   window.togglePromotion = async (id) => {
-    const item = state.promotions.find((p) => p.id === id);
+    const item = (state.promotions || []).find((p) => p.id === id);
     if (!item) return;
-    const nextStatus = item.isActive ? "Hết hạn" : "Hoạt động";
+    const nextEnable = !(item.isEnabled !== undefined ? item.isEnabled : item.isActive);
     try {
-      await api(`/promotions/${id}`, { method: "PUT", body: { status: nextStatus } });
-      toast(`Đã ${item.isActive ? 'tạm dừng' : 'kích hoạt'} chương trình khuyến mãi!`);
+      await api(`/promotions/${id}`, {
+        method: "PUT",
+        body: { isActive: nextEnable, status: nextEnable ? "Hoạt động" : "Đã ngưng" },
+      });
+      toast(`Đã ${nextEnable ? "kích hoạt" : "ngưng áp dụng"} chương trình "${item.name}"!`);
       loadPromotions();
     } catch (err) {
       toast("Lỗi: " + err.message, "error");
@@ -2140,49 +2887,230 @@
   };
 
   window.deletePromotion = async (id) => {
-    if (!confirm("Bạn có muốn ngừng hoạt động chương trình khuyến mãi này?")) return;
+    const item = (state.promotions || []).find((p) => p.id === id);
+    if (!confirm(`Bạn có chắc chắn muốn xóa chương trình "${item?.name || id}"?`)) return;
     try {
-      await api(`/promotions/${id}`, { method: "DELETE" });
-      toast("Đã cập nhật trạng thái khuyến mãi!");
+      const res = await api(`/promotions/${id}`, { method: "DELETE" });
+      if (state.promoPinnedId === id) state.promoPinnedId = null;
+      if (state.promoPreviewId === id) state.promoPreviewId = null;
+      state.promoSelectedIds.delete(Number(id));
+      toast(res?.message || "Đã xóa chương trình khuyến mãi!");
       loadPromotions();
     } catch (err) {
       toast("Lỗi: " + err.message, "error");
     }
   };
 
-  // 6. Promotion Form Submit Handler
+  // Modal Phát voucher cho khách hàng
+  window.openIssueVoucherModal = async (promoId) => {
+    const promo = (state.promotions || []).find((p) => p.id === promoId);
+    if (!promo) return;
+    state.issueSelectedCustomerIds = new Set();
+
+    const idInp = document.getElementById("issueVoucherPromoId");
+    const titleEl = document.getElementById("issueVoucherTitle");
+    const sumEl = document.getElementById("issueVoucherSummary");
+    const searchEl = document.getElementById("issueCustomerSearch");
+    if (idInp) idInp.value = String(promoId);
+    if (titleEl) titleEl.textContent = `Phát voucher · ${promo.code || promo.name}`;
+    if (sumEl) {
+      sumEl.innerHTML = `Chương trình <strong>${escPromoHtml(promo.name)}</strong> (mã <code>${escPromoHtml(promo.code)}</code>) · Giảm <strong>${promo.voucherRule?.discountPercentage || promo.discount}%</strong>.`;
+    }
+    if (searchEl) searchEl.value = "";
+
+    openFormModal("issueVoucherModal");
+    const listBox = document.getElementById("issueCustomerList");
+    if (listBox) listBox.innerHTML = '<div style="padding:18px; text-align:center; font-size:13px; color:#6b7280;">Đang tải danh sách khách hàng...</div>';
+
+    try {
+      if (!state.customers || state.customers.length === 0) {
+        const custs = await api("/customers");
+        state.customers = Array.isArray(custs) ? custs : [];
+      }
+      renderIssueCustomerList("");
+    } catch (err) {
+      if (listBox) listBox.innerHTML = `<div style="padding:18px; text-align:center; font-size:13px; color:#dc2626;">Không tải được khách hàng: ${escPromoHtml(err.message)}</div>`;
+    }
+  };
+
+  window.toggleIssueCustomer = (custId, checked) => {
+    const idStr = String(custId);
+    if (checked) state.issueSelectedCustomerIds.add(idStr);
+    else state.issueSelectedCustomerIds.delete(idStr);
+    const btn = document.getElementById("issueVoucherSubmitBtn");
+    if (btn) {
+      const n = state.issueSelectedCustomerIds.size;
+      btn.textContent = n > 0 ? `Phát voucher (${n} khách hàng)` : "Phát voucher đã chọn";
+    }
+  };
+
+  window.renderIssueCustomerList = (query = "") => {
+    const listBox = document.getElementById("issueCustomerList");
+    const promoId = Number(document.getElementById("issueVoucherPromoId")?.value || 0);
+    const promo = (state.promotions || []).find((p) => p.id === promoId);
+    if (!listBox) return;
+
+    const alreadySet = new Set((promo?.voucherRule?.recipients || []).map((r) => String(r.customerId)));
+    const q = String(query || "").trim().toLowerCase();
+    const customers = (state.customers || []).filter((c) => {
+      if (!q) return true;
+      return (
+        String(c.name || "").toLowerCase().includes(q) ||
+        String(c.email || "").toLowerCase().includes(q) ||
+        String(c.phone || "").toLowerCase().includes(q)
+      );
+    });
+
+    if (!customers.length) {
+      listBox.innerHTML = '<div style="padding:18px; text-align:center; font-size:13px; color:#6b7280;">Không tìm thấy khách hàng nào.</div>';
+      return;
+    }
+
+    listBox.innerHTML = customers.map((c) => {
+      const cid = String(c.id);
+      const isIssued = alreadySet.has(cid);
+      const isChecked = state.issueSelectedCustomerIds.has(cid);
+      return `
+        <label class="promo-issue-row">
+          <span class="promo-issue-row-left">
+            <input type="checkbox" ${isIssued ? "disabled checked" : isChecked ? "checked" : ""} onchange="toggleIssueCustomer('${escPromoHtml(cid)}', this.checked)" />
+            <span>
+              <span class="promo-recipient-name">${escPromoHtml(c.name || c.email)}</span>
+              <span class="promo-recipient-email">${escPromoHtml(c.email || "")}${c.phone ? " · " + escPromoHtml(c.phone) : ""}</span>
+            </span>
+          </span>
+          ${isIssued ? '<span class="promo-issue-badge">Đã phát</span>' : ""}
+        </label>
+      `;
+    }).join("");
+  };
+
+  const issueVoucherForm = document.getElementById("issueVoucherForm");
+  if (issueVoucherForm) {
+    issueVoucherForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const promoId = Number(document.getElementById("issueVoucherPromoId")?.value || 0);
+      const customerIds = Array.from(state.issueSelectedCustomerIds);
+      if (!customerIds.length) {
+        toast("Vui lòng chọn ít nhất 1 khách hàng để phát voucher.", "error");
+        return;
+      }
+      try {
+        const res = await api(`/promotions/${promoId}/issue-voucher`, {
+          method: "POST",
+          body: { customerIds },
+        });
+        toast(`Đã phát voucher cho ${res.addedCount || customerIds.length} khách hàng!`);
+        state.promoPinnedId = promoId;
+        closeFormModal("issueVoucherModal");
+        loadPromotions();
+      } catch (err) {
+        toast("Lỗi phát voucher: " + err.message, "error");
+      }
+    });
+  }
+
+  // 6. Promotion Form Submit Handler (Đa quy tắc: Sản phẩm + Hóa đơn + Voucher)
   const promotionForm = document.getElementById("promotionForm");
   if (promotionForm) {
     promotionForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(promotionForm);
       const id = fd.get("id");
-      const scope = fd.get("scope");
+
+      const hasProduct = Boolean(document.getElementById("promoEnableProduct")?.checked);
+      const hasInvoice = Boolean(document.getElementById("promoEnableInvoice")?.checked);
+      const hasVoucher = Boolean(document.getElementById("promoEnableVoucher")?.checked);
+
+      if (!hasProduct && !hasInvoice && !hasVoucher) {
+        toast("Vui lòng chọn ít nhất một loại áp dụng (Sản phẩm, Hóa đơn hoặc Voucher).", "error");
+        return;
+      }
+
+      const productScope = fd.get("productScope") || "products";
+      const productIds = Array.from(state.promoPickedProductIds);
+      if (hasProduct && productScope === "products" && productIds.length === 0) {
+        toast("Vui lòng chọn ít nhất 1 sản phẩm áp dụng (hoặc chuyển sang Theo danh mục).", "error");
+        return;
+      }
+
+      const invoiceTiers = [];
+      if (hasInvoice) {
+        document.querySelectorAll("#promoInvoiceTiersList .promo-tier-card").forEach((card) => {
+          const minVal = Number(card.querySelector(".promo-tier-min")?.value || 0);
+          const maxRaw = card.querySelector(".promo-tier-max")?.value;
+          const discType = card.querySelector(".promo-tier-type")?.value || "percent";
+          const discVal = Number(card.querySelector(".promo-tier-val")?.value || 0);
+          const maxDiscRaw = card.querySelector(".promo-tier-maxdisc")?.value;
+          const limitRaw = card.querySelector(".promo-tier-limit")?.value;
+          if (discVal > 0 && minVal >= 0) {
+            invoiceTiers.push({
+              minTotalPrice: minVal,
+              maxTotalPrice: maxRaw !== "" && maxRaw != null ? Number(maxRaw) : null,
+              discountType: discType,
+              discountValue: discVal,
+              discountPercentage: discVal,
+              maxDiscount: maxDiscRaw !== "" && maxDiscRaw != null ? Number(maxDiscRaw) : null,
+              usageLimit: limitRaw !== "" && limitRaw != null ? Number(limitRaw) : null,
+              conditionType: "at_least",
+            });
+          }
+        });
+        if (invoiceTiers.length === 0) {
+          toast("Vui lòng nhập ít nhất 1 bậc hóa đơn hợp lệ (Từ và Mức giảm).", "error");
+          return;
+        }
+      }
+
+      const beginDateTime = fd.get("beginDateTime") || "";
+      const endDateTime = fd.get("endDateTime") || "";
+      if (beginDateTime && endDateTime && endDateTime < beginDateTime) {
+        toast("Thời gian kết thúc phải sau thời gian bắt đầu.", "error");
+        return;
+      }
+
       const body = {
-        type: fd.get("type") || "voucher",
         name: fd.get("name"),
         code: fd.get("code") || "",
-        discount: Number(fd.get("discount")),
-        invoiceDiscount: fd.get("invoiceDiscount") ? Number(fd.get("invoiceDiscount")) : null,
-        beginDate: fd.get("beginDate") || null,
-        endDate: fd.get("endDate") || null,
-        usageLimit: Number(fd.get("usageLimit") || 100),
-        productId: scope === "product" && fd.get("productId") ? Number(fd.get("productId")) : (fd.get("productId") ? Number(fd.get("productId")) : null),
-        categoryId: scope === "category" && fd.get("categoryId") ? Number(fd.get("categoryId")) : null,
-        minInvoiceAmount: fd.get("minInvoiceAmount") ? Number(fd.get("minInvoiceAmount")) : null,
-        status: fd.get("status"),
+        description: fd.get("description") || "",
+        beginDateTime: beginDateTime || null,
+        endDateTime: endDateTime || null,
+        beginDate: beginDateTime ? beginDateTime.slice(0, 10) : null,
+        endDate: endDateTime ? endDateTime.slice(0, 10) : null,
+        status: fd.get("status") || "Hoạt động",
+        isActive: (fd.get("status") || "Hoạt động") === "Hoạt động",
+        hasProduct,
+        hasInvoice,
+        hasVoucher,
+        productScope,
+        productIds: productScope === "products" ? productIds : [],
+        categoryId: productScope === "category" && fd.get("categoryId") ? Number(fd.get("categoryId")) : null,
+        productDiscountType: fd.get("productDiscountType") || "percent",
+        productDiscount: hasProduct ? Number(fd.get("productDiscount") || 10) : null,
+        productMaxDiscount: fd.get("productMaxDiscount") || null,
+        productUsageLimit: fd.get("productUsageLimit") || null,
+        invoiceTiers,
+        minInvoiceAmount: invoiceTiers[0]?.minTotalPrice ?? null,
+        invoiceDiscount: invoiceTiers[0]?.discountValue ?? null,
+        voucherDiscountType: fd.get("voucherDiscountType") || "percent",
+        voucherDiscount: hasVoucher ? Number(fd.get("voucherDiscount") || 10) : null,
+        voucherMaxDiscount: fd.get("voucherMaxDiscount") || null,
+        voucherMinOrderAmount: fd.get("voucherMinOrderAmount") !== "" ? Number(fd.get("voucherMinOrderAmount") || 0) : 0,
+        usageLimit: fd.get("usageLimit") ? Number(fd.get("usageLimit")) : 100,
+        limitPerCus: 1,
+        voucherCustomerIds: hasVoucher ? Array.from(state.promoModalCustSelectedIds) : [],
       };
+
       try {
         if (id) {
           await api(`/promotions/${id}`, { method: "PUT", body });
           toast("Đã cập nhật chương trình khuyến mãi!");
+          state.promoPinnedId = Number(id);
         } else {
-          await api("/promotions", { method: "POST", body });
-          toast("Đã tạo chương trình ưu đãi mới!");
+          const created = await api("/promotions", { method: "POST", body });
+          toast("Đã tạo chương trình khuyến mãi mới!");
+          if (created?.id) state.promoPinnedId = Number(created.id);
         }
-        promotionForm.reset();
-        promotionForm.querySelector('[name="id"]').value = "";
-        document.getElementById("promotionFormTitle").textContent = "Chương trình khuyến mãi";
         closeFormModal("promotionsModal");
         loadPromotions();
       } catch (err) {
@@ -2421,8 +3349,8 @@
 
           <div style="display:grid; gap:8px;">
             ${(order.items || []).map((it) => {
-              const subtotalNum = it.subtotal || (it.quantity * (it.unit_price || 0));
-              return `
+      const subtotalNum = it.subtotal || (it.quantity * (it.unit_price || 0));
+      return `
                 <div class="inv-item-card" style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
                   <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px; gap:10px;">
                     <strong class="inv-item-name" style="font-size:13.5px; color:#0f172a; line-height:1.4; flex:1;">${it.product_name || "Sản phẩm"}</strong>
@@ -2446,7 +3374,7 @@
                   </div>
                 </div>
               `;
-            }).join("")}
+    }).join("")}
           </div>
         </div>
 
@@ -2467,7 +3395,7 @@
     `);
   };
 
-    // ---------- 8. QUẢN LÝ NHẬP HÀNG ----------
+  // ---------- 8. QUẢN LÝ NHẬP HÀNG ----------
   async function loadStock(keyword = "") {
     try {
       const [receipts, suppliers, products] = await Promise.all([
@@ -2477,7 +3405,7 @@
       ]);
       state.stock = receipts;
       state.suppliers = suppliers;
-      state.products = products;
+      setProducts(products);
 
       const select = document.getElementById("stockSupplierSelect");
       if (select) {
@@ -2889,8 +3817,8 @@
           <div><small style="display:block;color:var(--admin-muted);margin-bottom:3px;">Tên nhà cung cấp</small><strong>${escapeReceiptHtml(supplier.name)}</strong></div>
           <div><small style="display:block;color:var(--admin-muted);margin-bottom:3px;">Số điện thoại</small><strong>${escapeReceiptHtml(supplier.phone || "--")}</strong></div>
           <div><small style="display:block;color:var(--admin-muted);margin-bottom:3px;">Email liên hệ</small>${email
-            ? `<strong><a href="mailto:${escapeReceiptHtml(email)}" style="color:var(--admin-green);">${escapeReceiptHtml(email)}</a></strong>`
-            : "<strong>--</strong>"}</div>
+        ? `<strong><a href="mailto:${escapeReceiptHtml(email)}" style="color:var(--admin-green);">${escapeReceiptHtml(email)}</a></strong>`
+        : "<strong>--</strong>"}</div>
           <div><small style="display:block;color:var(--admin-muted);margin-bottom:3px;">Địa chỉ</small><strong>${escapeReceiptHtml(supplier.address || "--")}</strong></div>
         </div>
 
@@ -2928,7 +3856,7 @@
   };
 
   // ---------- 10. THỐNG KÊ & BÁO CÁO KINH DOANH ----------
-  let currentAnalyticsPeriod = "month";
+  let currentAnalyticsPeriod = "quarter";
 
   function initAnalyticsInputs() {
     const now = new Date();
@@ -3596,6 +4524,77 @@
   }
 
 
+  // ---------- XUẤT EXCEL: định dạng chung cho cả 8 sheet ----------
+  const XL_BRAND = "FF1B382B";
+  const XL_BORDER = "FFD9D2C0";
+
+  // Mọi sheet cùng khung: dòng 1 tiêu đề, dòng 2 kỳ lọc, dòng 3 trống, dòng 4 header.
+  // shortcut: chưa khoá dòng tiêu đề / chỉnh khổ in (SheetJS không hỗ trợ) - nâng cấp nếu cần in đẹp hơn.
+  function styledSheet(rows, { widths, numFmt = () => "", totalRow = -1 }) {
+    const headerRow = 3;
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    const lastCol = widths.length - 1;
+    const edge = { style: "thin", color: { rgb: XL_BORDER } };
+    const border = { top: edge, bottom: edge, left: edge, right: edge };
+    const cellAt = (r, c) => {
+      const addr = XLSX.utils.encode_cell({ r, c });
+      return ws[addr] || (ws[addr] = { t: "s", v: "" });
+    };
+
+    // Tiêu đề + kỳ lọc: gộp hết chiều ngang, nền xanh thương hiệu
+    [0, 1].forEach((r) => {
+      for (let c = 0; c <= lastCol; c++) {
+        cellAt(r, c).s = {
+          font: r === 0
+            ? { bold: true, sz: 15, color: { rgb: "FFFFFFFF" } }
+            : { sz: 10, color: { rgb: "FFD8D2BF" } },
+          fill: { patternType: "solid", fgColor: { rgb: XL_BRAND } },
+          alignment: { horizontal: r === 0 ? "center" : "left", vertical: "center" },
+        };
+      }
+      ws["!merges"] = (ws["!merges"] || []).concat([{ s: { r, c: 0 }, e: { r, c: lastCol } }]);
+    });
+
+    // Header bảng: nền kem, chữ đậm, kẻ ô
+    for (let c = 0; c <= lastCol; c++) {
+      cellAt(headerRow, c).s = {
+        font: { bold: true, color: { rgb: XL_BRAND } },
+        fill: { patternType: "solid", fgColor: { rgb: "FFEFE7D2" } },
+        alignment: { horizontal: "center", vertical: "center", wrapText: true },
+        border,
+      };
+    }
+
+    // Dữ liệu: kẻ ô, sọc xen kẽ, số căn phải và đúng định dạng
+    for (let r = headerRow + 1; r < rows.length; r++) {
+      const isTotal = r === totalRow;
+      for (let c = 0; c <= lastCol; c++) {
+        const fmt = numFmt(r, c);
+        const cell = cellAt(r, c);
+        cell.s = {
+          font: isTotal ? { bold: true } : {},
+          fill: { patternType: "solid", fgColor: { rgb: isTotal ? "FFF0F7F1" : r % 2 ? "FFFAF8F2" : "FFFFFFFF" } },
+          alignment: { horizontal: fmt ? "right" : "left", vertical: "center" },
+          border,
+          ...(fmt ? { numFmt: fmt } : {}),
+        };
+      }
+    }
+
+    ws["!cols"] = widths.map((w) => ({ wch: w }));
+    ws["!rows"] = rows.map((_, r) => ({ hpt: r === 0 ? 26 : r === 1 ? 20 : r === headerRow ? 30 : 18 }));
+    ws["!margins"] = { left: 0.5, right: 0.5, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 };
+
+    // Bộ lọc trên header, không gồm dòng tổng cộng / dòng trống
+    let lastData = totalRow > headerRow ? totalRow : rows.length;
+    while (lastData > headerRow + 1 && !(rows[lastData - 1] || []).some((v) => v !== "" && v != null)) lastData--;
+    if (lastData > headerRow + 1) {
+      ws["!autofilter"] = { ref: `A${headerRow + 1}:${XLSX.utils.encode_col(lastCol)}${lastData}` };
+    }
+
+    return ws;
+  }
+
   function exportAnalyticsToExcel() {
     if (!state.analytics) {
       toast("Chưa có dữ liệu thống kê để xuất file. Vui lòng thử lại!", "error");
@@ -3613,21 +4612,22 @@
     // 1. SHEET 1: TỔNG QUAN & KPIS
     const kpiRows = [
       ["BÁO CÁO KINH DOANH & TỔNG QUAN CHỈ SỐ (JEWELS LUXURY)"],
-      ["Khoảng thời gian báo cáo:", filterDescription || `Kỳ lọc: ${period}`],
-      ["Thời điểm xuất file:", new Date().toLocaleString("vi-VN")],
+      [`Khoảng thời gian: ${filterDescription || `Kỳ lọc: ${period}`}  •  Xuất lúc: ${new Date().toLocaleString("vi-VN")}`],
       [],
       ["CHỈ SỐ TÀI CHÍNH & HOẠT ĐỘNG", "GIÁ TRỊ", "ĐƠN VỊ TÍNH", "GHI CHÚ"],
       ["1. Tổng doanh thu bán hàng", Number(summary.totalRevenue || 0), "VNĐ", "Tính từ các hóa đơn hợp lệ trong kỳ"],
       ["2. Chi phí nhập kho", Number(summary.totalCost || 0), "VNĐ", "Tổng giá trị phiếu nhập kho"],
       ["3. Lợi nhuận gộp ước tính", Number(summary.estimatedProfit || 0), "VNĐ", "Doanh thu trừ Chi phí nhập"],
-      ["4. Tỉ suất lợi nhuận gộp", `${summary.profitMargin || 0}%`, "%", "Tỷ lệ lợi nhuận / Doanh thu"],
+      ["4. Tỉ suất lợi nhuận gộp", Number(summary.profitMargin || 0) / 100, "%", "Tỷ lệ lợi nhuận / Doanh thu"],
       ["5. Đơn hàng giao thành công", Number(summary.completedOrders || 0), "Đơn", "Đơn có trạng thái delivered"],
       ["6. Đơn hàng bị hủy", Number(summary.cancelledOrders || 0), "Đơn", "Đơn có trạng thái cancelled"],
       ["7. Tổng số đơn hàng phát sinh", Number(summary.totalOrders || 0), "Đơn", "Tổng đơn phát sinh trong kỳ"],
-      ["8. Tỷ lệ hoàn thành đơn hàng", `${summary.successRate || 0}%`, "%", "Đơn giao thành công / Tổng đơn"],
+      ["8. Tỷ lệ hoàn thành đơn hàng", Number(summary.successRate || 0) / 100, "%", "Đơn giao thành công / Tổng đơn"],
     ];
-    const wsKpi = XLSX.utils.aoa_to_sheet(kpiRows);
-    wsKpi["!cols"] = [{ wch: 35 }, { wch: 22 }, { wch: 15 }, { wch: 35 }];
+    const wsKpi = styledSheet(kpiRows, {
+      widths: [36, 18, 14, 42],
+      numFmt: (r, c) => (c === 1 ? ([7, 11].includes(r) ? "0.0%" : "#,##0") : ""),
+    });
     XLSX.utils.book_append_sheet(wb, wsKpi, "TongQuan_KPI");
 
     // 2. SHEET 2: DOANH THU & CHI PHÍ CHI TIẾT THEO THỜI GIAN
@@ -3683,8 +4683,11 @@
       totProfit,
     ]);
 
-    const wsDetail = XLSX.utils.aoa_to_sheet(detailRows);
-    wsDetail["!cols"] = [{ wch: 22 }, { wch: 18 }, { wch: 20 }, { wch: 20 }, { wch: 25 }, { wch: 22 }, { wch: 22 }];
+    const wsDetail = styledSheet(detailRows, {
+      widths: [22, 18, 20, 20, 25, 22, 22],
+      numFmt: (r, c) => (c === 0 ? "" : c === 3 ? '0.0"%"' : "#,##0"),
+      totalRow: detailRows.length - 1,
+    });
     XLSX.utils.book_append_sheet(wb, wsDetail, "DoanhThu_ChiTiet");
 
     // 3. SHEET 3: TOP SẢN PHẨM BÁN CHẠY
@@ -3702,8 +4705,10 @@
         Number(p.revenue || 0),
       ]);
     });
-    const wsProd = XLSX.utils.aoa_to_sheet(prodRows);
-    wsProd["!cols"] = [{ wch: 12 }, { wch: 40 }, { wch: 25 }, { wch: 25 }];
+    const wsProd = styledSheet(prodRows, {
+      widths: [12, 42, 24, 26],
+      numFmt: (_r, c) => (c >= 2 ? "#,##0" : ""),
+    });
     XLSX.utils.book_append_sheet(wb, wsProd, "Top_SanPham");
 
     // 4. SHEET 4: CƠ CẤU TRẠNG THÁI ĐƠN HÀNG
@@ -3725,90 +4730,34 @@
     Object.entries(statusCounts).forEach(([k, v]) => {
       const c = Number(v || 0);
       const pct = totalStatusOrders > 0 ? Math.round((c / totalStatusOrders) * 1000) / 10 : 0;
-      statusRows.push([k, STATUS_LABELS[k] || k, c, `${pct}%`]);
+      statusRows.push([k, STATUS_LABELS[k] || k, c, pct]);
     });
-    const wsStatus = XLSX.utils.aoa_to_sheet(statusRows);
-    wsStatus["!cols"] = [{ wch: 16 }, { wch: 25 }, { wch: 16 }, { wch: 20 }];
+    const wsStatus = styledSheet(statusRows, {
+      widths: [18, 28, 16, 20],
+      numFmt: (_r, c) => (c === 2 ? "#,##0" : c === 3 ? '0.0"%"' : ""),
+    });
     XLSX.utils.book_append_sheet(wb, wsStatus, "TrangThai_DonHang");
 
-    // 5-8. SHEETS BÁO CÁO TỔNG HỢP (từ /admin/reports, tải sẵn khi mở tab Thống kê)
+    // 5-8. SHEETS BÁO CÁO TỔNG HỢP (cùng bộ lọc với các bảng đang hiển thị)
     if (state.reports) {
-      const r = state.reports;
-      const qCols = ["Hạng mục", "Quý 1", "Quý 2", "Quý 3", "Quý 4", "Tổng cộng"];
-      const sumCol = (arr = []) => arr.reduce((a, v) => a + (Number(v) || 0), 0);
-
-      // 5. SẢN PHẨM × QUÝ
-      const pRows = [
-        ["TỔNG HÓA ĐƠN THEO SẢN PHẨM × QUÝ"],
-        [`Năm: ${r.productQuarters?.year || r.currentYear}`],
-        [],
-        qCols,
-      ];
-      (r.productQuarters.rows || []).forEach((row) => {
-        pRows.push([row.name, ...[1, 2, 3, 4].map((i) => Number(row[`q${i}`] || 0)), Number(row.total || 0)]);
+      const tables = reportTableData();
+      ["sum", "prod", "emp", "cust"].forEach((key) => {
+        const t = tables[key];
+        const aoa = [
+          [t.title.toUpperCase()],
+          [t.label ? `Kỳ lọc: ${t.label}` : ""],
+          [],
+          t.headers,
+          ...t.rows,
+        ];
+        if (t.foot) aoa.push(t.foot);
+        const ws = styledSheet(aoa, {
+          widths: [36, ...t.headers.slice(1).map(() => 16)],
+          numFmt: (_r, c) => (c === 0 ? "" : "#,##0"),
+          totalRow: t.foot ? aoa.length - 1 : -1,
+        });
+        XLSX.utils.book_append_sheet(wb, ws, t.sheetName);
       });
-      pRows.push([
-        "Tổng cộng",
-        ...[1, 2, 3, 4].map((i) => sumCol((r.productQuarters.rows || []).map((row) => row[`q${i}`] || 0))),
-        sumCol((r.productQuarters.rows || []).map((row) => row.total || 0)),
-      ]);
-      const wsProdQ = XLSX.utils.aoa_to_sheet(pRows);
-      wsProdQ["!cols"] = [{ wch: 40 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }];
-      XLSX.utils.book_append_sheet(wb, wsProdQ, "SanPham_Quy");
-
-      // 6. THU / CHI / LỢI NHUẬN × QUÝ
-      const qs = r.quarterlySummary || { year: r.currentYear, revenue: [0, 0, 0, 0], cost: [0, 0, 0, 0], profit: [0, 0, 0, 0] };
-      const qsRows = [
-        ["TỔNG THU / TỔNG CHI / LỢI NHUẬN THEO QUÝ"],
-        [`Năm: ${qs.year || r.currentYear}`],
-        [],
-        qCols,
-        ["Tổng thu", ...qs.revenue.map(Number), sumCol(qs.revenue)],
-        ["Tổng chi", ...qs.cost.map(Number), sumCol(qs.cost)],
-        ["Lợi nhuận", ...qs.profit.map(Number), sumCol(qs.profit)],
-      ];
-      const wsQS = XLSX.utils.aoa_to_sheet(qsRows);
-      wsQS["!cols"] = [{ wch: 18 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }];
-      XLSX.utils.book_append_sheet(wb, wsQS, "Thu_Chi_LoiNhuan_Quy");
-
-      // 7. NHÂN VIÊN × NĂM
-      const ey = r.employeeYears || { years: [], rows: [] };
-      const eyRows = [
-        ["TỔNG HÓA ĐƠN THEO NHÂN VIÊN × NĂM"],
-        [],
-        ["Nhân viên", ...ey.years.map((y) => `Năm ${y}`), "Tổng cộng"],
-      ];
-      (ey.rows || []).forEach((row) => {
-        const vals = ey.years.map((y) => Number(row.values?.[y] || 0));
-        eyRows.push([row.name, ...vals, sumCol(vals)]);
-      });
-      eyRows.push([
-        "Tổng cộng",
-        ...ey.years.map((y) => sumCol((ey.rows || []).map((row) => row.values?.[y] || 0))),
-        sumCol((ey.rows || []).flatMap((row) => ey.years.map((y) => Number(row.values?.[y] || 0)))),
-      ]);
-      const wsEmpY = XLSX.utils.aoa_to_sheet(eyRows);
-      wsEmpY["!cols"] = [{ wch: 30 }, ...ey.years.map(() => ({ wch: 16 })), { wch: 18 }];
-      XLSX.utils.book_append_sheet(wb, wsEmpY, "NhanVien_Nam");
-
-      // 8. KHÁCH HÀNG × QUÝ
-      const cqRows = [
-        ["TỔNG HÓA ĐƠN THEO KHÁCH HÀNG × QUÝ"],
-        [`Năm: ${r.customerQuarters?.year || r.currentYear}`],
-        [],
-        qCols,
-      ];
-      (r.customerQuarters.rows || []).forEach((row) => {
-        cqRows.push([row.name, ...[1, 2, 3, 4].map((i) => Number(row[`q${i}`] || 0)), Number(row.total || 0)]);
-      });
-      cqRows.push([
-        "Tổng cộng",
-        ...[1, 2, 3, 4].map((i) => sumCol((r.customerQuarters.rows || []).map((row) => row[`q${i}`] || 0))),
-        sumCol((r.customerQuarters.rows || []).map((row) => row.total || 0)),
-      ]);
-      const wsCustQ = XLSX.utils.aoa_to_sheet(cqRows);
-      wsCustQ["!cols"] = [{ wch: 30 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }];
-      XLSX.utils.book_append_sheet(wb, wsCustQ, "KhachHang_Quy");
     }
 
     // Đặt tên file xuất
@@ -3824,7 +4773,7 @@
 
   window.exportAnalyticsToExcel = exportAnalyticsToExcel;
 
-  // ---------- BÁO CÁO TỔNG HỢP (sản phẩm/quý, thu-chi/quý, nhân viên/năm, khách hàng/quý) ----------
+  // ---------- BÁO CÁO TỔNG HỢP (thu-chi, sản phẩm, nhân viên, khách hàng theo kỳ đang lọc) ----------
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   function sumCol(arr = []) {
@@ -3833,53 +4782,53 @@
 
   // opts.clickable: bấm dòng để lọc biểu đồ; opts.selectedKey: dòng đang được chọn
   function renderReportTable(containerId, columns, rows, totalRow = null, opts = {}) {
-  const { clickable = false, selectedKey = null } = opts;
-  const box = document.getElementById(containerId);
-  if (!box) return;
-  if (!rows || rows.length === 0) {
-    box.innerHTML = '<div class="admin-empty">Chưa có dữ liệu trong khoảng thời gian này</div>';
-    return;
-  }
+    const { clickable = false, selectedKey = null } = opts;
+    const box = document.getElementById(containerId);
+    if (!box) return;
+    if (!rows || rows.length === 0) {
+      box.innerHTML = '<div class="admin-empty">Chưa có dữ liệu trong khoảng thời gian này</div>';
+      return;
+    }
 
-  const numCols = columns.length - 1;
-  const firstW = 220;
-  const colW = numCols > 6 ? 130 : 110;
-  const gridCols = `minmax(${firstW}px, 2fr) repeat(${numCols}, minmax(${colW}px, 1fr))`;
-  const minW = firstW + numCols * colW + numCols * 12 + 28;
-  const rowStyle = `grid-template-columns: ${gridCols}; min-width: ${minW}px;`;
+    const numCols = columns.length - 1;
+    const firstW = 220;
+    const colW = numCols > 6 ? 130 : 110;
+    const gridCols = `minmax(${firstW}px, 2fr) repeat(${numCols}, minmax(${colW}px, 1fr))`;
+    const minW = firstW + numCols * colW + numCols * 12 + 28;
+    const rowStyle = `grid-template-columns: ${gridCols}; min-width: ${minW}px;`;
 
-  const firstStyle = "min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.35;";
-  const numStyle = "min-width: 0; white-space: nowrap;";
+    const firstStyle = "min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.35;";
+    const numStyle = "min-width: 0; white-space: nowrap;";
 
-  const headerHtml = `
+    const headerHtml = `
     <div class="admin-row admin-row-header header-row" style="${rowStyle}">
       ${columns.map((c, i) => `<strong style="${i === 0 ? firstStyle : numStyle}">${esc(c)}</strong>`).join("")}
     </div>`;
 
-  const rowHtml = (cells, isTotal) => {
-    const key = String(cells[0] ?? "");
-    const selectable = clickable && !isTotal;
-    const isSelected = selectable && key === selectedKey;
-    const cls = `admin-row${isTotal ? " admin-row-header" : ""}${selectable ? " clickable-row" : ""}${isSelected ? " selected-row" : ""}`;
-    const attrs = selectable
-      ? ` data-report-key="${esc(key)}" role="button" tabindex="0" aria-pressed="${isSelected}" title="Bấm để lọc biểu đồ theo dòng này"`
-      : "";
-    return `<div class="${cls}" style="${rowStyle}"${attrs}>` +
-    cells.map((cell, idx) => {
-      if (idx === 0) return `<strong style="${firstStyle}" title="${esc(cell)}">${esc(cell)}</strong>`;
-      // Số âm (lỗ) tô đỏ; dòng tổng giữ màu xanh thương hiệu khi dương
-      const negative = String(cell).trim().startsWith("-");
-      const color = negative ? "var(--admin-red)" : isTotal ? "var(--admin-green)" : "";
-      return `<strong style="${numStyle}${color ? ` color: ${color};` : ""}">${esc(cell)}</strong>`;
-    }).join("") +
-    `</div>`;
-  };
+    const rowHtml = (cells, isTotal) => {
+      const key = String(cells[0] ?? "");
+      const selectable = clickable && !isTotal;
+      const isSelected = selectable && key === selectedKey;
+      const cls = `admin-row${isTotal ? " admin-row-header" : ""}${selectable ? " clickable-row" : ""}${isSelected ? " selected-row" : ""}`;
+      const attrs = selectable
+        ? ` data-report-key="${esc(key)}" role="button" tabindex="0" aria-pressed="${isSelected}" title="Bấm để lọc biểu đồ theo dòng này"`
+        : "";
+      return `<div class="${cls}" style="${rowStyle}"${attrs}>` +
+        cells.map((cell, idx) => {
+          if (idx === 0) return `<strong style="${firstStyle}" title="${esc(cell)}">${esc(cell)}</strong>`;
+          // Số âm (lỗ) tô đỏ; dòng tổng giữ màu xanh thương hiệu khi dương
+          const negative = String(cell).trim().startsWith("-");
+          const color = negative ? "var(--admin-red)" : isTotal ? "var(--admin-green)" : "";
+          return `<strong style="${numStyle}${color ? ` color: ${color};` : ""}">${esc(cell)}</strong>`;
+        }).join("") +
+        `</div>`;
+    };
 
-  box.innerHTML =
-    headerHtml +
-    rows.map((r) => rowHtml(r, false)).join("") +
-    (totalRow ? rowHtml(totalRow, true) : "");
-}
+    box.innerHTML =
+      headerHtml +
+      rows.map((r) => rowHtml(r, false)).join("") +
+      (totalRow ? rowHtml(totalRow, true) : "");
+  }
 
   // Dòng đang chọn ở 2 bảng Thống kê & Báo cáo (null = hiển thị tất cả)
   const reportSelection = { sum: null, prod: null };
@@ -3890,6 +4839,62 @@
     { revenue: [0, 0, 0, 0], cost: [0, 0, 0, 0], profit: [0, 0, 0, 0] };
   const reportProductData = () =>
     state.reports?.filteredProducts || state.reports?.productQuarters || { rows: [] };
+
+  // 4 bảng báo cáo theo đúng bộ lọc đang hiển thị (dùng chung cho Excel & bản in)
+  function reportTableData() {
+    const r = state.reports || {};
+    const sum = reportSummaryData();
+    const prod = reportProductData();
+    const emp = r.filteredEmployeeYears;
+    const cust = r.filteredCustomerQuarters;
+
+    const sumBuckets = sum.buckets || QUARTER_LABELS;
+    const prodBuckets = prod.buckets || QUARTER_LABELS;
+    const empBuckets = emp?.buckets || (r.employeeYears?.years || []).map((y) => `Năm ${y}`);
+    const custBuckets = cust?.buckets || QUARTER_LABELS;
+
+    // Dữ liệu cũ (chưa có buckets) luôn xếp theo 4 quý của năm
+    const oldQuarterVals = (row) => QUARTER_LABELS.map((_, i) => Number(row?.[`q${i + 1}`] || 0));
+    const rowOf = (row, hasBuckets) => {
+      const vals = (hasBuckets ? (row?.values || []) : oldQuarterVals(row)).map((v) => Number(v) || 0);
+      return [row.name, ...vals, sumCol(vals)];
+    };
+    const footOf = (rows, buckets) =>
+      rows.length
+        ? ["Tổng cộng", ...buckets.map((_, i) => sumCol(rows.map((row) => row[i + 1]))), sumCol(rows.map((row) => row[row.length - 1]))]
+        : null;
+
+    const unitWord = (unit) => (unit === "year" ? "năm" : unit === "quarter" ? "quý" : "tháng");
+    const section = (sheetName, title, label, buckets, rows, withFoot) => ({
+      sheetName,
+      title,
+      label: label || "",
+      headers: ["Hạng mục", ...buckets, "Tổng cộng"],
+      rows,
+      foot: withFoot === false ? null : footOf(rows, buckets),
+    });
+
+    return {
+      sum: section("Thu_Chi_LoiNhuan", "Tổng thu / tổng chi / lợi nhuận", sum.label, sumBuckets, [
+        ["Tổng thu", ...sum.revenue.map(Number), sumCol(sum.revenue)],
+        ["Tổng chi", ...sum.cost.map(Number), sumCol(sum.cost)],
+        ["Lợi nhuận", ...sum.profit.map(Number), sumCol(sum.profit)],
+      ], false),
+      prod: section("SanPham", "Tổng hóa đơn theo sản phẩm", prod.label, prodBuckets,
+        (prod.rows || []).map((row) => rowOf(row, Boolean(prod.buckets)))),
+      emp: section("NhanVien", `Tổng hóa đơn theo nhân viên × ${unitWord(emp ? emp.unit : "year")}`, emp?.label, empBuckets,
+        emp
+          ? (emp.rows || []).map((row) => rowOf(row, true))
+          : (r.employeeYears?.rows || []).map((row) => {
+            const vals = empBuckets.map((_, i) => Number(row.values?.[(r.employeeYears.years || [])[i]] || 0));
+            return [row.name, ...vals, sumCol(vals)];
+          })),
+      cust: section("KhachHang", `Tổng hóa đơn theo khách hàng × ${unitWord(cust ? cust.unit : "quarter")}`, cust?.label, custBuckets,
+        cust
+          ? (cust.rows || []).map((row) => rowOf(row, true))
+          : (r.customerQuarters?.rows || []).map((row) => rowOf(row, false))),
+    };
+  }
 
   function updateReportChartTitles() {
     const sumChartTitle = document.getElementById("sumChartTitle");
@@ -4012,6 +5017,12 @@
     return maxVal > 0 ? maxVal * 1.15 : 100;
   }
 
+  // Nhãn trục ngang gọn cho cột tháng: "Tháng 1" -> "T1" (đủ 12 cột không bị cắt "Th...")
+  const axisBucketLabel = (label) => {
+    const m = /^Tháng\s+(\d+)$/.exec(String(label));
+    return m ? `T${m[1]}` : label;
+  };
+
   // Biểu đồ 1: mỗi mốc thời gian một nhóm 3 cột (tổng thu / tổng chi / lợi nhuận)
   // selected: tên dòng đang chọn trong bảng -> chỉ vẽ cột của dòng đó
   function renderQuarterSummaryChart(qs, selected = null) {
@@ -4053,7 +5064,7 @@
 
     const xAxisEl = document.getElementById("sumChartXAxis");
     if (xAxisEl) {
-      xAxisEl.innerHTML = buckets.map((ql) => `<div class="x-axis-item has-revenue">${ql}</div>`).join("");
+      xAxisEl.innerHTML = buckets.map((ql) => `<div class="x-axis-item has-revenue">${axisBucketLabel(ql)}</div>`).join("");
     }
   }
 
@@ -4095,8 +5106,8 @@
     }
     const selectedRow = selected ? rows.find((r) => r.name === selected) : null;
 
-    // "Theo quý": mỗi quý vẽ 5 cột = top 5 sản phẩm của quý đó
-    if (quarterMode && !selectedRow) {
+    // Mỗi kỳ vẽ 5 cột = top 5 sản phẩm của kỳ đó (giống "Theo quý" ở mọi chế độ lọc)
+    if (!selectedRow) {
       const groups = buckets.map((_, i) =>
         rows
           .map((r) => ({ name: r.name, val: rowVals(r)[i] }))
@@ -4121,7 +5132,7 @@
 
       const xAxisEl = document.getElementById("prodChartXAxis");
       if (xAxisEl) {
-        xAxisEl.innerHTML = buckets.map((ql, i) => `<div class="x-axis-item ${groups[i].some((g) => g.val > 0) ? "has-revenue" : ""}">${ql}</div>`).join("");
+        xAxisEl.innerHTML = buckets.map((ql, i) => `<div class="x-axis-item ${groups[i].some((g) => g.val > 0) ? "has-revenue" : ""}">${axisBucketLabel(ql)}</div>`).join("");
       }
       return;
     }
@@ -4152,7 +5163,7 @@
 
     const xAxisEl = document.getElementById("prodChartXAxis");
     if (xAxisEl) {
-      xAxisEl.innerHTML = buckets.map((ql, i) => `<div class="x-axis-item ${bucketValues[i] > 0 ? "has-revenue" : ""}">${ql}</div>`).join("");
+      xAxisEl.innerHTML = buckets.map((ql, i) => `<div class="x-axis-item ${bucketValues[i] > 0 ? "has-revenue" : ""}">${axisBucketLabel(ql)}</div>`).join("");
     }
   }
 
@@ -4237,8 +5248,8 @@
 
   // Trạng thái bộ lọc pill của 2 bảng chính (mặc định: theo tháng - tất cả 12 tháng của năm hiện tại)
   const reportFilterState = {
-    sum: { mode: "month" },
-    prod: { mode: "month" },
+    sum: { mode: "quarter" },
+    prod: { mode: "quarter" },
   };
 
   // Đổi chế độ bộ lọc pill cho 1 bảng chính
@@ -4377,60 +5388,22 @@
       return;
     }
 
-    const qCols = ["Hạng mục", "Quý 1", "Quý 2", "Quý 3", "Quý 4", "Tổng cộng"];
+    const tables = reportTableData();
     const money = (n) => formatMoney(n || 0);
-    const sumCol = (arr = []) => arr.reduce((a, v) => a + (Number(v) || 0), 0);
+    const fmtCells = (cells) => cells.map((c, i) => (i === 0 ? c : money(c)));
 
-    const table = (title, headers, rows, footRow = null) => {
-      if (!rows.length && !footRow) return "";
+    const table = (spec) => {
+      if (!spec.rows.length) return "";
       return `
-        <h3>${esc(title)}</h3>
+        <h3>${esc(spec.title)}${spec.label ? ` <span class="rep-period">(${esc(spec.label)})</span>` : ""}</h3>
         <table>
-          <thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
+          <thead><tr>${spec.headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
           <tbody>
-            ${rows.map((cells) => `<tr>${cells.map((c, i) => `<td class="${i === 0 ? "name" : "text-right"}">${esc(c)}</td>`).join("")}</tr>`).join("")}
-            ${footRow ? `<tr class="total-row">${footRow.map((c, i) => `<td class="${i === 0 ? "name" : "text-right"}">${esc(c)}</td>`).join("")}</tr>` : ""}
+            ${spec.rows.map((cells) => `<tr>${fmtCells(cells).map((c, i) => `<td class="${i === 0 ? "name" : "text-right"}">${esc(c)}</td>`).join("")}</tr>`).join("")}
+            ${spec.foot ? `<tr class="total-row">${fmtCells(spec.foot).map((c, i) => `<td class="${i === 0 ? "name" : "text-right"}">${esc(c)}</td>`).join("")}</tr>` : ""}
           </tbody>
         </table>`;
     };
-
-    const pRows = (r.productQuarters.rows || []).map((row) => [
-      row.name, ...[1, 2, 3, 4].map((i) => money(row[`q${i}`])), money(row.total),
-    ]);
-    const pFoot = [
-      "Tổng cộng",
-      ...[1, 2, 3, 4].map((i) => money(sumCol((r.productQuarters.rows || []).map((row) => row[`q${i}`] || 0)))),
-      money(sumCol((r.productQuarters.rows || []).map((row) => row.total || 0))),
-    ];
-
-    const qs = r.quarterlySummary || { year: r.currentYear, revenue: [], cost: [], profit: [] };
-    const qsRows = [
-      ["Tổng thu", ...qs.revenue.map(money), money(sumCol(qs.revenue))],
-      ["Tổng chi", ...qs.cost.map(money), money(sumCol(qs.cost))],
-      ["Lợi nhuận", ...qs.profit.map(money), money(sumCol(qs.profit))],
-    ];
-
-    const ey = r.employeeYears || { years: [], rows: [] };
-    const eyHeaders = ["Nhân viên", ...ey.years.map((y) => `Năm ${y}`), "Tổng cộng"];
-    const eyRows = (ey.rows || []).map((row) => [
-      row.name,
-      ...ey.years.map((y) => money(row.values?.[y])),
-      money(sumCol(ey.years.map((y) => row.values?.[y] || 0))),
-    ]);
-    const eyFoot = [
-      "Tổng cộng",
-      ...ey.years.map((y) => money(sumCol((ey.rows || []).map((row) => row.values?.[y] || 0)))),
-      money(sumCol((ey.rows || []).flatMap((row) => ey.years.map((y) => row.values?.[y] || 0)))),
-    ];
-
-    const cqRows = (r.customerQuarters.rows || []).map((row) => [
-      row.name, ...[1, 2, 3, 4].map((i) => money(row[`q${i}`])), money(row.total),
-    ]);
-    const cqFoot = [
-      "Tổng cộng",
-      ...[1, 2, 3, 4].map((i) => money(sumCol((r.customerQuarters.rows || []).map((row) => row[`q${i}`] || 0)))),
-      money(sumCol((r.customerQuarters.rows || []).map((row) => row.total || 0))),
-    ];
 
     printWindow.document.write(`
       <!DOCTYPE html>
@@ -4448,6 +5421,7 @@
           th:first-child, td.name { text-align: left; }
           td.text-right { text-align: right; }
           .total-row td { font-weight: 700; background: #f0f7f1; }
+          .rep-period { font-weight: 400; color: #666; font-size: 12px; }
           @media print {
             button { display: none; }
           }
@@ -4461,14 +5435,14 @@
           </div>
           <div style="text-align: right;">
             <h2 style="margin: 0; font-size: 18px; color: #b98a3e;">BÁO CÁO TỔNG HỢP</h2>
-            <p style="margin: 4px 0; font-weight: 600;">Năm ${r.quarterlySummary?.year || r.currentYear}</p>
+            <p style="margin: 4px 0; font-weight: 600;">Năm ${r.productQuarters?.year || r.currentYear}</p>
             <p style="margin: 0; font-size: 12px; color: #666;">Xuất lúc: ${new Date().toLocaleString("vi-VN")}</p>
           </div>
         </div>
-        ${table(`Tổng hóa đơn theo sản phẩm × quý (năm ${r.productQuarters?.year || r.currentYear})`, qCols, pRows, pFoot)}
-        ${table(`Tổng thu / tổng chi / lợi nhuận theo quý (năm ${qs.year || r.currentYear})`, qCols, qsRows)}
-        ${table("Tổng hóa đơn theo nhân viên × năm", eyHeaders, eyRows, eyFoot)}
-        ${table(`Tổng hóa đơn theo khách hàng × quý (năm ${r.customerQuarters?.year || r.currentYear})`, qCols, cqRows, cqFoot)}
+        ${table(tables.sum)}
+        ${table(tables.prod)}
+        ${table(tables.emp)}
+        ${table(tables.cust)}
         <div style="padding-top: 30px; text-align: center; color: #777; font-size: 12px;">
           <button onclick="window.print()" style="margin-top: 10px; padding: 8px 18px; cursor: pointer; background: #1b382b; color: #fff; border: none; border-radius: 4px;">In ngay / Lưu PDF</button>
         </div>
@@ -4525,6 +5499,13 @@
 
   // ---------- CHUYỂN TAB & ROUTING ----------
   window.switchTab = (moduleName) => {
+    if (!permissions.includes(moduleName)) {
+      const fallback = permissions[0];
+      if (!fallback) return;
+      toast("Bạn không có quyền truy cập chức năng này.", "error");
+      history.replaceState(null, "", "#" + fallback);
+      moduleName = fallback;
+    }
     const navItems = document.querySelectorAll(".admin-nav-item");
     navItems.forEach((item) => {
       const href = item.getAttribute("href") || "";
@@ -4573,9 +5554,9 @@
     // Kích hoạt load dữ liệu
     switch (moduleName) {
       case "overview": loadOverview(); break;
-      case "accounts": loadAccounts(); loadUnlockRequests(); break;
+      case "accounts": loadAccounts(); break;
       case "staff": loadStaff(); break;
-      case "customers": loadCustomers(); loadUnlockRequests(); break;
+      case "customers": loadCustomers(); break;
       case "products": loadProducts(); break;
       case "invoices": loadInvoices(); break;
       case "promotions": loadPromotions(); break;
@@ -4602,43 +5583,51 @@
     refreshBtn.addEventListener("click", () => {
       const hash = window.location.hash.replace("#", "") || "overview";
       switchTab(hash);
-      loadUnlockRequests();
       toast("Đã đồng bộ dữ liệu mới nhất từ Supabase!");
     });
   }
 
-  // Nút mở modal danh sách yêu cầu mở khóa (Topbar)
-  const openUnlockBtn = document.getElementById("openUnlockRequestsBtn");
-  if (openUnlockBtn) {
-    openUnlockBtn.addEventListener("click", () => {
-      showUnlockRequestsModal();
-    });
+  // ---------- KIỂM TRA email ĐÃ TỒN TẠI (trước khi submit) ----------
+  // Helper: hiển thị/ẩn lỗi email trùng
+  function updateEmailError(input, exists) {
+    const span = input.nextElementSibling;
+    if (!span || !span.classList.contains("email-exists-error")) return;
+    if (exists) {
+      span.style.display = "inline";
+    } else {
+      span.style.display = "none";
+    }
   }
 
-  // Nút làm mới danh sách yêu cầu mở khóa (trong module Accounts)
-  const refreshUnlockBtn = document.getElementById("refreshUnlockRequestsBtn");
-  if (refreshUnlockBtn) {
-    refreshUnlockBtn.addEventListener("click", () => {
-      loadUnlockRequests();
-      toast("Đã làm mới danh sách yêu cầu mở khóa!");
-    });
-  }
-
-  // ---------- SUBMIT CÁC FORM CRUD ----------
   // 1. Account Form
   const accountForm = document.getElementById("accountForm");
   if (accountForm) {
+    const accountEmail = accountForm.querySelector('[name="email"]');
+    if (accountEmail) {
+      accountEmail.addEventListener("blur", async (e) => {
+        const email = e.target.value.trim();
+        if (!email) {
+          updateEmailError(accountEmail, false);
+          return;
+        }
+        // Kiểm tra xem email đã tồn tại trong state.accounts không
+        const exists = state.accounts && state.accounts.some((a) => a && a.email && a.email.toLowerCase() === email.toLowerCase());
+        updateEmailError(accountEmail, exists);
+      });
+    }
     accountForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(accountForm);
       const id = fd.get("id");
+      const role = fd.get("role");
+      const status = fd.get("status");
       const body = {
         name: fd.get("name"),
         email: fd.get("email"),
         phone: fd.get("phone"),
         password: fd.get("password") || undefined,
-        role: fd.get("role"),
-        status: fd.get("status"),
+        ...(role ? { role } : {}),
+        ...(status ? { status } : {}),
       };
       try {
         if (id) {
@@ -4665,18 +5654,37 @@
   // 2. Staff Form
   const staffForm = document.getElementById("staffForm");
   if (staffForm) {
+    const staffEmail = staffForm.querySelector('[name="email"]');
+    if (staffEmail) {
+      staffEmail.addEventListener("blur", (e) => {
+        const email = e.target.value.trim();
+        if (!email) {
+          updateEmailError(staffEmail, false);
+          return;
+        }
+        // Kiểm tra xem email đã tồn tại trong state.staff không
+        const exists = state.staff && state.staff.some((s) => s && s.email && s.email.toLowerCase() === email.toLowerCase());
+        updateEmailError(staffEmail, exists);
+      });
+    }
     staffForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(staffForm);
       const id = fd.get("id");
+      const position = fd.get("position");
+      const status = fd.get("status");
       const body = {
         name: fd.get("name"),
-        email: fd.get("email"),
         phone: fd.get("phone"),
-        position: fd.get("position"),
         address: fd.get("address"),
-        status: fd.get("status"),
       };
+      // SALES_STAFF self-edit: only name/phone/address are accepted by the backend.
+      if (!scopes.staffSelfOnly) {
+        body.email = fd.get("email");
+        if (position) body.position = position;
+        if (status) body.status = status;
+        else if (!id) body.status = "Làm việc";
+      }
       try {
         if (id) {
           await api(`/staff/${id}`, { method: "PUT", body });
@@ -4699,6 +5707,19 @@
   // 3. Customer Form
   const customerForm = document.getElementById("customerForm");
   if (customerForm) {
+    const customerEmail = customerForm.querySelector('[name="email"]');
+    if (customerEmail) {
+      customerEmail.addEventListener("blur", (e) => {
+        const email = e.target.value.trim();
+        if (!email) {
+          updateEmailError(customerEmail, false);
+          return;
+        }
+        // Kiểm tra xem email đã tồn tại trong state.customers không
+        const exists = state.customers && state.customers.some((c) => c && c.email && c.email.toLowerCase() === email.toLowerCase());
+        updateEmailError(customerEmail, exists);
+      });
+    }
     const custDobInput = customerForm.querySelector('[name="dob"]');
     if (custDobInput) {
       const maxYear = new Date().getFullYear() - 18;
@@ -4724,7 +5745,7 @@
         phone: fd.get("phone"),
         dob: rawDob || null,
         address: fd.get("address"),
-        status: fd.get("status"),
+        status: id ? fd.get("status") : "Hoạt động",
       };
       try {
         if (id) {
@@ -4754,15 +5775,17 @@
       e.preventDefault();
       const fd = new FormData(productForm);
       const id = fd.get("id");
-      const body = {
-        name: fd.get("name"),
-        categoryId: fd.get("categoryId"),
-        price: Number(fd.get("price")),
-        stock: Number(fd.get("stock")),
-        image: fd.get("image"),
-        description: fd.get("description"),
-        status: fd.get("status"),
-      };
+      const body = scopes.productStockOnly
+        ? { stock: Number(fd.get("stock")) }
+        : {
+          name: fd.get("name"),
+          categoryId: fd.get("categoryId"),
+          price: Number(fd.get("price")),
+          stock: Number(fd.get("stock")),
+          image: fd.get("image"),
+          description: fd.get("description"),
+          status: fd.get("status"),
+        };
       try {
         if (id) {
           await api(`/products/${id}`, { method: "PUT", body });
@@ -4854,7 +5877,7 @@
     });
   }
 
-    // 8. Stock Form (Tạo phiếu nhập)
+  // 8. Stock Form (Tạo phiếu nhập)
   const stockForm = document.getElementById("stockForm");
   const addReceiptItemBtn = document.getElementById("addReceiptItemBtn");
   const receiptItemsContainer = document.getElementById("receiptItemsContainer");
@@ -5017,7 +6040,7 @@
     ["accountSearch", (val) => renderAccountsTable(val)],
     ["staffSearch", (val) => renderStaffTable(val)],
     ["customerSearch", (val) => renderCustomersTable(val)],
-    ["productSearch", (val) => renderProductsTable(val)],
+    ["productSearch", () => renderProductsTable()],
     ["invoiceSearch", (val) => renderInvoicesTable(val)],
     ["promotionSearch", (val) => renderPromotionsTable(val)],
     ["orderSearch", (val) => renderOrdersTable(val)],
@@ -5039,6 +6062,35 @@
     }
   });
 
+  // Tìm kiếm nâng cao sản phẩm: lọc tức thì, chip bỏ lọc, đổi AND/OR áp dụng lại ngay.
+  const productAdvForm = document.getElementById("productAdvSearch");
+  if (productAdvForm) {
+    productAdvForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      renderProductsTable();
+    });
+    document.getElementById("productClearFilters")?.addEventListener("click", () => {
+      productAdvForm.reset();
+      renderProductsTable();
+    });
+    document.getElementById("productFilterChips")?.addEventListener("click", (e) => {
+      const chip = e.target.closest(".adv-chip");
+      if (chip?.dataset.filter) clearProductFilter(chip.dataset.filter);
+    });
+    // Giá: chỉ giữ chữ số và chèn dấu chấm hàng nghìn ngay khi gõ (VD: 1.000.000).
+    document.getElementById("productFilterPrice")?.addEventListener("input", (e) => {
+      const digits = e.target.value.replace(/\D/g, "");
+      e.target.value = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    });
+    document.querySelectorAll('input[name="productLogic"]').forEach((radio) => {
+      radio.addEventListener("change", () => renderProductsTable());
+    });
+    ["productFilterCategory", "productFilterMaterial", "productFilterPrice", "productFilterStock", "productFilterStatus"]
+      .forEach((id) => {
+        document.getElementById(id)?.addEventListener("change", () => renderProductsTable());
+      });
+  }
+
   // Nút Thêm mới (reset form và mở khung modal)
   document.querySelectorAll("[data-add]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -5048,25 +6100,38 @@
         form.reset();
         const idInp = form.querySelector('[name="id"]');
         if (idInp) idInp.value = "";
-        const title = form.querySelector("h3");
-        if (title) {
-          const typeNames = {
-            accounts: "Thêm tài khoản mới",
-            staff: "Thêm nhân viên",
-            customers: "Thêm khách hàng",
-            products: "Thêm sản phẩm",
-            invoices: "Lập hóa đơn tại quầy",
-            promotions: "Tạo chương trình ưu đãi",
-            stock: "Phiếu nhập kho mới",
-            suppliers: "Thêm nhà cung cấp",
-          };
-          title.textContent = typeNames[type] || "Thêm mới";
+        // Khi thêm mới, trạng thái cố định, không cho chỉnh
+        if (type === "staff" || type === "customers") {
+          const statusSel = form.querySelector('[name="status"]');
+          if (statusSel) statusSel.disabled = true;
+        }
+        if (type === "accounts") {
+          const roleSel = form.querySelector('[name="role"]');
+          const statusSel = form.querySelector('[name="status"]');
+          if (roleSel) {
+            roleSel.disabled = false;
+            roleSel.value = "SALES_STAFF"; // CUSTOMER cannot be created from this form.
+          }
+          if (statusSel) statusSel.disabled = false;
         }
       }
+      // Tiêu đề nằm ở modal-header, ngoài form
+      const title = document.querySelector(`#${type}Modal .admin-modal-header h3`);
+      if (title) {
+        const typeNames = {
+          accounts: "Thêm tài khoản mới",
+          staff: "Thêm nhân viên",
+          customers: "Thêm khách hàng",
+          products: "Thêm sản phẩm",
+          invoices: "Lập hóa đơn tại quầy",
+          promotions: "Tạo chương trình ưu đãi",
+          stock: "Phiếu nhập kho mới",
+          suppliers: "Thêm nhà cung cấp",
+        };
+        title.textContent = typeNames[type] || "Thêm mới";
+      }
       if (type === "promotions") {
-        const typeSel = form?.querySelector('[name="type"]');
-        if (typeSel) typeSel.value = "voucher";
-        if (window.handlePromoTypeChange) window.handlePromoTypeChange("voucher");
+        if (window.initPromotionFormForCreate) window.initPromotionFormForCreate();
       }
       openFormModal(`${type}Modal`);
     });
@@ -5145,75 +6210,68 @@
 
   function handleAdminRealtime(type, data) {
     console.log("⚡ Admin Realtime Event:", type, data);
+    const refresh = (key, fn) => {
+      if (permissions.includes(key)) fn();
+    };
 
     switch (type) {
       case "ORDER_CREATED": {
         playNotificationChime();
         toast(`🔔 Khách vừa đặt đơn mới! #${data.orderId} - ${formatMoney(data.total)} (${data.customer || "Khách hàng"})`, "success");
-        loadOverview();
-        loadOrders();
-        loadStock(); // trừ kho
+        refresh("overview", loadOverview);
+        refresh("orders", loadOrders);
+        refresh("stock", loadStock); // trừ kho
         break;
       }
       case "ORDER_CANCELLED": {
         toast(`⚠️ Đơn hàng #${data.orderId} đã bị khách hàng hủy!`, "error");
-        loadOverview();
-        loadOrders();
-        loadStock(); // hoàn kho
+        refresh("overview", loadOverview);
+        refresh("orders", loadOrders);
+        refresh("stock", loadStock); // hoàn kho
         break;
       }
       case "ORDER_STATUS_CHANGED": {
-        loadOrders();
-        loadOverview();
+        refresh("orders", loadOrders);
+        refresh("overview", loadOverview);
         break;
       }
       case "PRODUCT_CHANGED": {
-        loadProducts();
-        loadOverview();
+        refresh("products", loadProducts);
+        refresh("overview", loadOverview);
         break;
       }
       case "STOCK_CHANGED": {
-        loadStock();
-        loadProducts();
-        loadOverview();
+        refresh("stock", loadStock);
+        refresh("products", loadProducts);
+        refresh("overview", loadOverview);
         break;
       }
       case "RECEIPT_STATUS_CHANGED": {
-        loadStock();
+        refresh("stock", loadStock);
         break;
       }
       case "PROMOTION_CHANGED": {
-        loadPromotions();
+        refresh("promotions", loadPromotions);
         break;
       }
       case "INVOICE_CHANGED": {
-        loadInvoices();
-        loadOverview();
+        refresh("invoices", loadInvoices);
+        refresh("overview", loadOverview);
         break;
       }
       case "ACCOUNT_CHANGED":
       case "CUSTOMER_CHANGED": {
-        loadAccounts();
-        loadCustomers();
-        loadUnlockRequests();
-        break;
-      }
-      case "UNLOCK_REQUEST": {
-        toast(`🔔 [Yêu cầu mở khóa] Khách hàng ${data.name || data.email || ""} vừa gửi yêu cầu xin mở lại tài khoản!`, "warning");
-        loadUnlockRequests();
-        loadAccounts();
-        loadCustomers();
-        break;
-      }
-      case "UNLOCK_APPROVED": {
-        toast(`✅ Tài khoản ${data.email || ""} đã được mở khóa thành công.`, "success");
-        loadUnlockRequests();
-        loadAccounts();
-        loadCustomers();
-        break;
-      }
-      case "UNLOCK_REJECTED": {
-        loadUnlockRequests();
+        if (data?.userId && session.userId && data.userId === session.userId) {
+          // Our own roles/active flag changed: re-check access immediately.
+          refreshSession().then((ok) => {
+            if (!ok) return;
+            applyPermissions();
+            const active = window.location.hash.replace("#", "") || permissions[0];
+            if (!permissions.includes(active)) switchTab(permissions[0]);
+          });
+        }
+        if (permissions.includes("accounts")) loadAccounts();
+        if (permissions.includes("customers")) loadCustomers();
         break;
       }
     }
@@ -5251,13 +6309,17 @@
   }
   initAdminSse();
 
-  // Khởi động trang theo hash hiện tại
-  const initialHash = window.location.hash.replace("#", "") || "overview";
-  switchTab(initialHash);
-  loadUnlockRequests();
+  // Khởi động: lấy quyền trực tiếp từ DB, lọc UI, rồi mở tab hợp lệ đầu tiên.
+  async function boot() {
+    const ok = await refreshSession();
+    if (!ok && !sessionStorage.getItem(ADMIN_SESSION_KEY)) return;
+    applyPermissions();
+    const requested = window.location.hash.replace("#", "") || permissions[0];
+    switchTab(requested);
+  }
+  boot();
   window.addEventListener("popstate", () => {
-    const h = window.location.hash.replace("#", "") || "overview";
+    const h = window.location.hash.replace("#", "") || permissions[0];
     switchTab(h);
-    loadUnlockRequests();
   });
 })();
