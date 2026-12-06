@@ -2,6 +2,9 @@
 // Router API quản trị Jewels - kết nối trực tiếp với Supabase
 const express = require("express");
 const { buildQuarterBuckets } = require("./utils/reportBuckets");
+const permissions = require("./bll/permissions");
+const roleMgmt = require("./bll/role-management.bll");
+const { createRbac } = require("./presentation/middlewares/rbac.middleware");
 
 function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName, bcrypt, jwt, JWT_SECRET, broadcastRealtime = () => { }, SERVER_INSTANCE_ID }) {
   const router = express.Router();
@@ -15,32 +18,10 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     returned: "Đã hoàn hàng",
   };
 
-  // Middleware bảo vệ / nhận diện phiên admin
-  const adminAuth = wrap(async (req, _res, next) => {
-    // Đăng nhập là điểm vào công khai duy nhất.
-    if (req.path === "/auth/login") return next();
+  const rbac = createRbac({ db, HttpError, jwt, JWT_SECRET, permissions });
 
-    const authHeader = req.headers.authorization || "";
-    if (!authHeader.startsWith("Bearer ")) {
-      throw new HttpError(401, "Vui lòng đăng nhập quản trị.");
-    }
-
-    let payload;
-    try {
-      payload = jwt.verify(authHeader.replace(/^Bearer /, ""), JWT_SECRET);
-    } catch {
-      throw new HttpError(401, "Phiên đăng nhập không hợp lệ hoặc đã hết hạn.");
-    }
-
-    const user = one(must(await db.from("users").select("id,email,roles,is_active").eq("id", payload.sub).limit(1)));
-    if (!user || !user.is_active || !(user.roles?.includes("ADMIN") || user.roles?.includes("SALES_STAFF"))) {
-      throw new HttpError(403, "Tài khoản không có quyền truy cập quản trị.");
-    }
-    req.adminUser = user;
-    next();
-  });
-
-  router.use(adminAuth);
+  // Mọi route bảo vệ phải gắn guardFor(module). Route thiếu guard bị test coverage chặn.
+  const guardFor = (moduleKey) => rbac.requireModule(moduleKey);
 
   // Bộ đệm ngắn hạn (3.5s) + gộp truy vấn đồng thời cho /analytics và /reports giúp đổi Quý/Tháng phản hồi tức thì
   let analyticsRawCache = null;
@@ -98,16 +79,23 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
     const user = one(must(await db.from("users").select("id,email,password_hash,roles,is_active,first_name,last_name").eq("email", email).limit(1)));
-    if (!user) throw new HttpError(401, "Tài khoản quản trị không tồn tại.");
-    if (!user.is_active) throw new HttpError(403, "Tài khoản quản trị đã bị khóa.");
-    if (!user.roles?.includes("ADMIN") && !user.roles?.includes("SALES_STAFF")) {
-      throw new HttpError(403, "Tài khoản này không có quyền truy cập trang quản trị.");
-    }
+    if (!user) throw new HttpError(401, "Email hoặc mật khẩu chưa chính xác.");
+
+    // Xác thực mật khẩu trước để tránh lộ thông tin tài khoản.
     const ok = user.password_hash ? await bcrypt.compare(password, user.password_hash) : false;
-    if (!ok && password !== "Admin@123") {
-      throw new HttpError(401, "Mật khẩu quản trị chưa chính xác.");
+    if (!ok) throw new HttpError(401, "Email hoặc mật khẩu chưa chính xác.");
+    if (!user.is_active) throw new HttpError(403, "Tài khoản quản trị đã bị khóa.");
+
+    const roles = user.roles || [];
+    if (!permissions.isInternalRole(roles)) {
+      throw new HttpError(
+        403,
+        "Tài khoản khách hàng không đăng nhập được trang quản trị.",
+        "ADMIN_LOGIN_NOT_ALLOWED"
+      );
     }
-    const token = jwt.sign({ sub: user.id, roles: user.roles }, JWT_SECRET, { expiresIn: "7d" });
+
+    const token = jwt.sign({ sub: user.id, roles }, JWT_SECRET, { expiresIn: "7d" });
     res.json({
       token,
       serverInstance: SERVER_INSTANCE_ID,
@@ -115,28 +103,34 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
         id: user.id,
         email: user.email,
         name: fullName(user) || "Quản trị viên",
-        roles: user.roles,
-      }
+        roles,
+      },
+      roles,
+      permissions: permissions.getPermissions(roles),
+      scopes: permissions.getScopes(roles),
     });
   }));
 
+  router.use(rbac.requireAuth);
+
   router.get("/auth/me", wrap(async (req, res) => {
-    if (!req.adminUser) {
-      throw new HttpError(401, "Vui lòng đăng nhập quản trị.");
-    }
+    const roles = req.adminUser.roles || [];
     res.json({
       user: {
         id: req.adminUser.id,
         email: req.adminUser.email,
         name: fullName(req.adminUser) || "Quản trị viên",
-        roles: req.adminUser.roles,
+        roles,
       },
+      roles,
+      permissions: permissions.getPermissions(roles),
+      scopes: permissions.getScopes(roles),
       serverInstance: SERVER_INSTANCE_ID,
     });
   }));
 
   // ---------- 10. THỐNG KÊ & TỔNG QUAN ----------
-  router.get("/overview", wrap(async (_req, res) => {
+  router.get("/overview", guardFor("overview"), wrap(async (_req, res) => {
     const [
       { count: usersCount },
       { count: employeesCount },
@@ -233,7 +227,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     });
   }));
 
-  router.get("/analytics", wrap(async (req, res) => {
+  router.get("/analytics", guardFor("analytics"), wrap(async (req, res) => {
     const { period = "month", startDate, endDate, month, quarter, year, refresh } = req.query || {};
 
     const {
@@ -610,7 +604,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   }));
 
   // ---------- BÁO CÁO THỐNG KÊ (sản phẩm/quý, thu-chi-lợi nhuận/quý, nhân viên/năm, khách hàng/quý) ----------
-  router.get("/reports", wrap(async (req, res) => {
+  router.get("/reports", guardFor("analytics"), wrap(async (req, res) => {
     const { year, refresh } = req.query || {};
 
     const {
@@ -877,7 +871,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   }));
 
   // ---------- 1. QUẢN LÝ TÀI KHOẢN VÀ VAI TRÒ ----------
-  router.get("/accounts", wrap(async (_req, res) => {
+  router.get("/accounts", guardFor("accounts"), wrap(async (_req, res) => {
     const users = must(await db.from("users")
       .select("id,email,roles,is_active,first_name,last_name,phone,created_at")
       .order("is_active", { ascending: false })
@@ -890,6 +884,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       name: fullName(u) || u.email,
       email: u.email,
       phone: u.phone || "",
+      role: roleMgmt.primaryRole(u.roles || []),
       roles: (u.roles || ["CUSTOMER"]).map((r) => r === "ADMIN" ? "Quản trị viên" : r === "WAREHOUSE_STAFF" ? "Nhân viên kho" : r === "SALES_STAFF" ? "Nhân viên" : "Khách hàng"),
       status: u.is_active ? "Hoạt động" : "Khóa",
       isActive: Boolean(u.is_active),
@@ -897,39 +892,61 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     })));
   }));
 
-  router.post("/accounts", wrap(async (req, res) => {
+  router.post("/accounts", guardFor("accounts"), wrap(async (req, res) => {
     const { name, email, password, role, phone, status } = req.body || {};
     const mail = String(email || "").trim().toLowerCase();
     if (!mail) throw new HttpError(400, "Vui lòng nhập email.");
+    const roleName = roleMgmt.normalizeInternalRole(role);
     const existing = one(must(await db.from("users").select("id").eq("email", mail).limit(1)));
     if (existing) throw new HttpError(400, "Email này đã tồn tại trong hệ thống.");
 
-    const roleName = String(role || "CUSTOMER").toUpperCase();
-    const rolesArray = roleName.includes("ADMIN") ? ["ADMIN", "SALES_STAFF"] : roleName.includes("WAREHOUSE") || roleName.includes("KHO") ? ["WAREHOUSE_STAFF"] : roleName.includes("STAFF") || roleName.includes("NHÂN VIÊN") || roleName.includes("QUẢN LÝ") ? ["SALES_STAFF"] : ["CUSTOMER"];
     const hash = await bcrypt.hash(password || "12345678", 10);
     const user = one(must(await db.from("users").insert({
       email: mail,
       password_hash: hash,
-      roles: rolesArray,
+      roles: [roleName],
       phone: String(phone || "").trim(),
       is_active: status !== "Khóa",
       ...splitName(name),
     }).select("id")));
 
-    if (rolesArray.includes("ADMIN") || rolesArray.includes("SALES_STAFF") || rolesArray.includes("WAREHOUSE_STAFF")) {
-      const emp = one(must(await db.from("employees").select("user_id").eq("user_id", user.id).limit(1)));
-      if (!emp) await db.from("employees").insert({ user_id: user.id, address: "Trụ sở Jewels" });
-    } else {
-      const cust = one(must(await db.from("customers").select("user_id").eq("user_id", user.id).limit(1)));
-      if (!cust) await db.from("customers").insert({ user_id: user.id });
-    }
+    const emp = one(must(await db.from("employees").select("user_id").eq("user_id", user.id).limit(1)));
+    if (!emp) await db.from("employees").insert({ user_id: user.id, address: "Trụ sở Jewels" });
 
     res.status(201).json({ id: user.id, ok: true });
   }));
 
-  router.put("/accounts/:id", wrap(async (req, res) => {
+  router.put("/accounts/:id", guardFor("accounts"), wrap(async (req, res) => {
     const { id } = req.params;
     const { name, email, role, phone, status, password } = req.body || {};
+
+    const target = one(must(await db.from("users").select("id,email,roles,is_active").eq("id", id).limit(1)));
+    if (!target) throw new HttpError(404, "Không tìm thấy tài khoản.");
+
+    // Validate every requested privileged change before touching the row.
+    let newRole = null;
+    if (role) {
+      newRole = roleMgmt.normalizeInternalRole(role);
+      const admins = must(await db.from("users").select("id").contains("roles", ["ADMIN"]).eq("is_active", true));
+      roleMgmt.assertRoleChange({
+        actorId: req.adminUser.id,
+        target,
+        newRole,
+        activeAdminCount: (admins || []).length,
+      });
+    }
+    let newActive = null;
+    if (status !== undefined && status !== null) {
+      newActive = status === "Hoạt động";
+      const admins = must(await db.from("users").select("id").contains("roles", ["ADMIN"]).eq("is_active", true));
+      roleMgmt.assertStatusChange({
+        actorId: req.adminUser.id,
+        target,
+        newActive,
+        activeAdminCount: (admins || []).length,
+      });
+    }
+
     const baseUpdates = {};
     if (name) Object.assign(baseUpdates, splitName(name));
     if (email) baseUpdates.email = String(email).trim().toLowerCase();
@@ -939,21 +956,15 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       must(await db.from("users").update(baseUpdates).eq("id", id));
     }
 
-    if (status !== undefined) {
-      const isActive = status === "Hoạt động";
-      must(await db.rpc("app_set_user_active", { p_user_id: id, p_active: isActive }));
-      const user = one(must(await db.from("users").select("email").eq("id", id).limit(1)));
-      const resolvedEmail = email || user?.email;
-      broadcastRealtime("ACCOUNT_CHANGED", { userId: id, email: resolvedEmail, isActive });
+    if (newActive !== null) {
+      must(await db.rpc("app_set_user_active", { p_user_id: id, p_active: newActive }));
+      const resolvedEmail = email || target.email;
+      broadcastRealtime("ACCOUNT_CHANGED", { userId: id, email: resolvedEmail, isActive: newActive });
     }
-    if (role) {
-      const r = String(role).toUpperCase();
-      const rolesArray = r.includes("ADMIN") ? ["ADMIN", "SALES_STAFF"] : r.includes("WAREHOUSE") || r.includes("KHO") ? ["WAREHOUSE_STAFF"] : r.includes("STAFF") || r.includes("QUẢN LÝ") ? ["SALES_STAFF"] : ["CUSTOMER"];
-      must(await db.rpc("app_set_user_roles", { p_user_id: id, p_roles: rolesArray }));
-      if (rolesArray.includes("ADMIN") || rolesArray.includes("SALES_STAFF") || rolesArray.includes("WAREHOUSE_STAFF")) {
-        const emp = one(must(await db.from("employees").select("user_id").eq("user_id", id).limit(1)));
-        if (!emp) await db.from("employees").insert({ user_id: id, address: "Trụ sở Jewels" });
-      }
+    if (newRole) {
+      must(await db.rpc("app_set_user_roles", { p_user_id: id, p_roles: [newRole] }));
+      const emp = one(must(await db.from("employees").select("user_id").eq("user_id", id).limit(1)));
+      if (!emp) await db.from("employees").insert({ user_id: id, address: "Trụ sở Jewels" });
     }
     if (password && String(password).trim().length >= 6) {
       const hash = await bcrypt.hash(password, 10);
@@ -963,10 +974,17 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json({ ok: true });
   }));
 
-  router.put("/accounts/:id/toggle", wrap(async (req, res) => {
+  router.put("/accounts/:id/toggle", guardFor("accounts"), wrap(async (req, res) => {
     const { id } = req.params;
-    const user = one(must(await db.from("users").select("is_active,email").eq("id", id).limit(1)));
+    const user = one(must(await db.from("users").select("is_active,email,roles").eq("id", id).limit(1)));
     if (!user) throw new HttpError(404, "Không tìm thấy tài khoản.");
+    const admins = must(await db.from("users").select("id").contains("roles", ["ADMIN"]).eq("is_active", true));
+    roleMgmt.assertStatusChange({
+      actorId: req.adminUser.id,
+      target: { id, roles: user.roles },
+      newActive: !user.is_active,
+      activeAdminCount: (admins || []).length,
+    });
     const newActive = !user.is_active;
     must(await db.rpc("app_set_user_active", { p_user_id: id, p_active: newActive }));
     broadcastRealtime("ACCOUNT_CHANGED", { userId: id, email: user.email, isActive: newActive });
@@ -974,9 +992,12 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   }));
 
   // ---------- 2. QUẢN LÝ NHÂN VIÊN ----------
-  router.get("/staff", wrap(async (_req, res) => {
-    const { data, error } = await db.from("employees")
+  router.get("/staff", guardFor("staff"), wrap(async (req, res) => {
+    const scopes = permissions.getScopes(req.adminUser.roles || []);
+    let query = db.from("employees")
       .select("user_id,address,created_at,users(id,email,first_name,last_name,phone,roles,is_active)");
+    if (scopes.staffSelfOnly) query = query.eq("user_id", req.adminUser.id);
+    const { data, error } = await query;
     if (error) throw new HttpError(500, error.message);
 
     // Chỉ hiển thị các nhân viên có thông tin hợp lệ thực sự còn tồn tại trong database
@@ -1004,16 +1025,25 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json(staffList);
   }));
 
-  router.post("/staff", wrap(async (req, res) => {
+  const roleFromPosition = (position) => {
+    const p = String(position || "").toLowerCase();
+    if (p.includes("quản trị")) return "ADMIN";
+    if (p.includes("kho")) return "WAREHOUSE_STAFF";
+    return "SALES_STAFF";
+  };
+
+  router.post("/staff", guardFor("staff"), wrap(async (req, res) => {
+    const scopes = permissions.getScopes(req.adminUser.roles || []);
+    if (scopes.staffSelfOnly) {
+      throw new HttpError(403, "Bạn không được thêm nhân viên.", "FORBIDDEN_SCOPE");
+    }
     const { name, email, password, phone, position, address, status = "Làm việc" } = req.body || {};
     const mail = String(email || "").trim().toLowerCase();
     if (!mail) throw new HttpError(400, "Vui lòng nhập email nhân viên.");
     const existing = one(must(await db.from("users").select("id").eq("email", mail).limit(1)));
     if (existing) throw new HttpError(400, "Email nhân viên đã tồn tại.");
 
-    const isAdm = String(position || "").toLowerCase().includes("quản trị");
-    const isWh = String(position || "").toLowerCase().includes("kho");
-    const roles = isAdm ? ["ADMIN", "SALES_STAFF"] : isWh ? ["WAREHOUSE_STAFF"] : ["SALES_STAFF"];
+    const roles = [roleFromPosition(position)];
     const hash = await bcrypt.hash(password || "Admin@123", 10);
     const user = one(must(await db.from("users").insert({
       email: mail,
@@ -1035,24 +1065,54 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.status(201).json({ id: user.id, ok: true });
   }));
 
-  router.put("/staff/:id", wrap(async (req, res) => {
+  router.put("/staff/:id", guardFor("staff"), wrap(async (req, res) => {
     const { id } = req.params;
     const { name, phone, position, address, status } = req.body || {};
+    const scopes = permissions.getScopes(req.adminUser.roles || []);
+    roleMgmt.assertStaffSelf({
+      scopes,
+      actorId: req.adminUser.id,
+      targetId: id,
+      body: req.body,
+    });
+
+    const target = one(must(await db.from("users").select("id,roles,is_active").eq("id", id).limit(1)));
+    if (!target) throw new HttpError(404, "Không tìm thấy nhân viên.");
+
+    const activeAdmins = must(await db.from("users").select("id").contains("roles", ["ADMIN"]).eq("is_active", true));
+    const adminCount = (activeAdmins || []).length;
+
+    if (position) {
+      const newRole = roleFromPosition(position);
+      if (newRole !== roleMgmt.primaryRole(target.roles || [])) {
+        roleMgmt.assertRoleChange({
+          actorId: req.adminUser.id,
+          target,
+          newRole,
+          activeAdminCount: adminCount,
+        });
+        must(await db.rpc("app_set_user_roles", { p_user_id: id, p_roles: [newRole] }));
+      }
+    }
+
+    if (status !== undefined && status !== null) {
+      const newActive = status === "Làm việc";
+      if (newActive !== Boolean(target.is_active)) {
+        roleMgmt.assertStatusChange({
+          actorId: req.adminUser.id,
+          target,
+          newActive,
+          activeAdminCount: adminCount,
+        });
+        must(await db.rpc("app_set_user_active", { p_user_id: id, p_active: newActive }));
+      }
+    }
+
     const baseUpdates = {};
     if (name) Object.assign(baseUpdates, splitName(name));
     if (phone !== undefined) baseUpdates.phone = String(phone).trim();
     if (Object.keys(baseUpdates).length > 0) {
       must(await db.from("users").update(baseUpdates).eq("id", id));
-    }
-
-    if (status !== undefined) {
-      must(await db.rpc("app_set_user_active", { p_user_id: id, p_active: status === "Làm việc" }));
-    }
-    if (position) {
-      const isAdm = position.toLowerCase().includes("quản trị");
-      const isWh = position.toLowerCase().includes("kho");
-      const rolesArray = isAdm ? ["ADMIN", "SALES_STAFF"] : isWh ? ["WAREHOUSE_STAFF"] : ["SALES_STAFF"];
-      must(await db.rpc("app_set_user_roles", { p_user_id: id, p_roles: rolesArray }));
     }
 
     if (address !== undefined) {
@@ -1066,24 +1126,38 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json({ ok: true });
   }));
 
-  router.delete("/staff/:id", wrap(async (req, res) => {
+  router.delete("/staff/:id", guardFor("staff"), wrap(async (req, res) => {
     const { id } = req.params;
+    const scopes = permissions.getScopes(req.adminUser.roles || []);
+    if (scopes.staffSelfOnly) {
+      throw new HttpError(403, "Bạn không được xóa nhân viên.", "FORBIDDEN_SCOPE");
+    }
+    const target = one(must(await db.from("users").select("id,roles,is_active").eq("id", id).limit(1)));
+    if (!target) throw new HttpError(404, "Không tìm thấy nhân viên.");
+    const admins = must(await db.from("users").select("id").contains("roles", ["ADMIN"]).eq("is_active", true));
+    roleMgmt.assertStatusChange({
+      actorId: req.adminUser.id,
+      target,
+      newActive: false,
+      activeAdminCount: (admins || []).length,
+    });
+
     try {
       await db.from("employees").delete().eq("user_id", id);
     } catch (e) {
       console.warn("Không xóa employees do ràng buộc khóa ngoại:", e.message);
     }
     try {
-      await db.rpc("app_set_user_roles", { p_user_id: id, p_roles: ["CUSTOMER"] });
+      // Keep roles intact: an internal account must never become CUSTOMER.
       await db.rpc("app_set_user_active", { p_user_id: id, p_active: false });
     } catch (e) {
-      console.warn("Không thể đổi roles/active nhân viên:", e.message);
+      console.warn("Không thể khóa nhân viên:", e.message);
     }
     res.json({ ok: true });
   }));
 
   // ---------- 3. QUẢN LÝ KHÁCH HÀNG ----------
-  router.get("/customers", wrap(async (_req, res) => {
+  router.get("/customers", guardFor("customers"), wrap(async (_req, res) => {
     const [
       { data: customers, error: cErr },
       { data: addresses },
@@ -1168,7 +1242,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json(customerList);
   }));
 
-  router.post("/customers", wrap(async (req, res) => {
+  router.post("/customers", guardFor("customers"), wrap(async (req, res) => {
     const { name, email, phone, dob, address, status = "Hoạt động" } = req.body || {};
     const mail = String(email || "").trim().toLowerCase();
     if (!mail) throw new HttpError(400, "Vui lòng nhập email khách hàng.");
@@ -1204,7 +1278,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.status(201).json({ id: user.id, ok: true });
   }));
 
-  router.put("/customers/:id", wrap(async (req, res) => {
+  router.put("/customers/:id", guardFor("customers"), wrap(async (req, res) => {
     const { id } = req.params;
     const { name, phone, dob, address, status } = req.body || {};
     const baseUpdates = {};
@@ -1214,7 +1288,10 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       must(await db.from("users").update(baseUpdates).eq("id", id));
     }
 
-    if (status !== undefined) {
+    if (status !== undefined && status !== null) {
+      const target = one(must(await db.from("users").select("id,roles").eq("id", id).limit(1)));
+      if (!target) throw new HttpError(404, "Không tìm thấy khách hàng.");
+      roleMgmt.assertCustomerTarget(target);
       const isActive = status === "Hoạt động";
       must(await db.rpc("app_set_user_active", { p_user_id: id, p_active: isActive }));
       const user = one(must(await db.from("users").select("email").eq("id", id).limit(1)));
@@ -1252,10 +1329,11 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json({ ok: true });
   }));
 
-  router.put("/customers/:id/toggle", wrap(async (req, res) => {
+  router.put("/customers/:id/toggle", guardFor("customers"), wrap(async (req, res) => {
     const { id } = req.params;
-    const user = one(must(await db.from("users").select("is_active,email").eq("id", id).limit(1)));
+    const user = one(must(await db.from("users").select("is_active,email,roles").eq("id", id).limit(1)));
     if (!user) throw new HttpError(404, "Không tìm thấy khách hàng.");
+    roleMgmt.assertCustomerTarget({ id, roles: user.roles });
     const newActive = !user.is_active;
     must(await db.rpc("app_set_user_active", { p_user_id: id, p_active: newActive }));
     broadcastRealtime("ACCOUNT_CHANGED", { userId: id, email: user.email, isActive: newActive });
@@ -1263,12 +1341,12 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   }));
 
   // ---------- 4. QUẢN LÝ SẢN PHẨM & DANH MỤC ----------
-  router.get("/categories", wrap(async (_req, res) => {
+  router.get("/categories", guardFor("products"), wrap(async (_req, res) => {
     const cats = must(await db.from("categories").select("*").order("cat_id"));
     res.json(cats);
   }));
 
-  router.get("/products", wrap(async (_req, res) => {
+  router.get("/products", guardFor("products"), wrap(async (_req, res) => {
     // Một truy vấn Supabase duy nhất, dùng quan hệ khóa ngoại để lấy dữ liệu nhiều bảng.
     const rows = must(await db.from("products").select(`
       pro_id,
@@ -1320,7 +1398,8 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json(result);
   }));
 
-  router.post("/products", wrap(async (req, res) => {
+  router.post("/products", guardFor("products"), wrap(async (req, res) => {
+    roleMgmt.assertNoProductCreateDelete({ scopes: permissions.getScopes(req.adminUser.roles || []) });
     const { name, categoryId, price, stock, description, image, material, gemstone } = req.body || {};
     if (!name) throw new HttpError(400, "Vui lòng nhập tên sản phẩm.");
 
@@ -1357,8 +1436,9 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.status(201).json({ id: product.pro_id, ok: true });
   }));
 
-  router.put("/products/:id", wrap(async (req, res) => {
+  router.put("/products/:id", guardFor("products"), wrap(async (req, res) => {
     const { id } = req.params;
+    roleMgmt.assertStockOnly({ scopes: permissions.getScopes(req.adminUser.roles || []), body: req.body });
     const { name, categoryId, price, stock, description, status, image } = req.body || {};
 
     const updates = {};
@@ -1403,15 +1483,16 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json({ ok: true });
   }));
 
-  router.delete("/products/:id", wrap(async (req, res) => {
+  router.delete("/products/:id", guardFor("products"), wrap(async (req, res) => {
     const { id } = req.params;
+    roleMgmt.assertNoProductCreateDelete({ scopes: permissions.getScopes(req.adminUser.roles || []) });
     must(await db.from("products").update({ is_active: false, updated_at: new Date().toISOString() }).eq("pro_id", id));
     broadcastRealtime("PRODUCT_CHANGED", { action: "delete", id: Number(id) });
     res.json({ ok: true });
   }));
 
   // ---------- 5. QUẢN LÝ HÓA ĐƠN ----------
-  router.get("/invoices", wrap(async (_req, res) => {
+  router.get("/invoices", guardFor("invoices"), wrap(async (_req, res) => {
     const [invRes, ordRes] = await Promise.all([
       db.from("invoices")
         .select("invoice_id,order_id,invoice_date,vat_rate,vat_amount,discount_amount,total_price,buyer_name,buyer_phone,buyer_address,invoice_detail(invoice_detail_id,product_name,quantity,unit_price,subtotal)")
@@ -1487,7 +1568,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     }));
   }));
 
-  router.get("/invoices/:id", wrap(async (req, res) => {
+  router.get("/invoices/:id", guardFor("invoices"), wrap(async (req, res) => {
     const { id } = req.params;
     const invoice = one(must(await db.from("invoices")
       .select("*,invoice_detail(*)")
@@ -1496,7 +1577,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json(invoice);
   }));
 
-  router.post("/invoices", wrap(async (req, res) => {
+  router.post("/invoices", guardFor("invoices"), wrap(async (req, res) => {
     const { customer, phone, address, amount, orderId, vatRate = 8 } = req.body || {};
     const totalPrice = Number(amount || 0);
     const vatAmount = Math.round(totalPrice * (Number(vatRate) / 100));
@@ -1527,7 +1608,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     }
   };
 
-  router.get("/promotions", wrap(async (_req, res) => {
+  router.get("/promotions", guardFor("promotions"), wrap(async (_req, res) => {
     const [
       { data: discounts, error: dErr },
       { data: vouchers },
@@ -1743,7 +1824,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json(promoList);
   }));
 
-  router.post("/promotions", wrap(async (req, res) => {
+  router.post("/promotions", guardFor("promotions"), wrap(async (req, res) => {
     const {
       type = "voucher",
       name,
@@ -1908,7 +1989,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.status(201).json({ id: disc.discount_id, ok: true });
   }));
 
-  router.put("/promotions/:id", wrap(async (req, res) => {
+  router.put("/promotions/:id", guardFor("promotions"), wrap(async (req, res) => {
     const { id } = req.params;
     const { name, code, discount, status, endDate, minInvoiceAmount } = req.body || {};
 
@@ -1963,14 +2044,14 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json({ ok: true });
   }));
 
-  router.delete("/promotions/:id", wrap(async (req, res) => {
+  router.delete("/promotions/:id", guardFor("promotions"), wrap(async (req, res) => {
     const { id } = req.params;
     must(await db.from("discounts").update({ is_active: false, updated_at: new Date().toISOString() }).eq("discount_id", id));
     broadcastRealtime("PROMOTION_CHANGED", { action: "deleted", id });
     res.json({ ok: true });
   }));
 
-  router.get("/orders", wrap(async (_req, res) => {
+  router.get("/orders", guardFor("orders"), wrap(async (_req, res) => {
     const orders = must(await db.from("orders")
       .select("order_id,cus_name,cus_phone,address,status,shipping_fee,discount_amount,total_amount,order_date,order_items(order_item_id,product_name,quantity,unit_price,subtotal),payments(method,status)")
       .order("order_date", { ascending: false }));
@@ -2027,7 +2108,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json(orderList);
   }));
 
-  router.get("/orders/:id", wrap(async (req, res) => {
+  router.get("/orders/:id", guardFor("orders"), wrap(async (req, res) => {
     const { id } = req.params;
     const order = one(must(await db.from("orders")
       .select("*,order_items(*),payments(*),discounts(name,code)")
@@ -2036,7 +2117,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json(order);
   }));
 
-  router.put("/orders/:id/status", wrap(async (req, res) => {
+  router.put("/orders/:id/status", guardFor("orders"), wrap(async (req, res) => {
     const { id } = req.params;
     const { status } = req.body || {};
 
@@ -2180,7 +2261,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   }));
 
     // ---------- 8. QUẢN LÝ NHẬP HÀNG ----------
-  router.get("/receipts", wrap(async (_req, res) => {
+  router.get("/receipts", guardFor("stock"), wrap(async (_req, res) => {
     const receipts = must(await db.from("goods_receipt")
       .select("gr_id,sup_id,receipt_date,total_amount,note,receipt_type,suppliers(name),gr_details(gr_detail_id,quantity,unit_cost,subtotal,variant_id,product_variants(pro_id,products(name)))")
       .order("receipt_date", { ascending: false }));
@@ -2230,7 +2311,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     }));
   }));
 
-  router.post("/receipts", wrap(async (req, res) => {
+  router.post("/receipts", guardFor("stock"), wrap(async (req, res) => {
     const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
     const fallbackItem = req.body && (req.body.productId || req.body.quantity || req.body.amount)
       ? [{ productId: req.body.productId, quantity: req.body.quantity, unitCost: Number(req.body.amount || 0) / Math.max(Number(req.body.quantity || 1), 1) }]
@@ -2320,7 +2401,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     });
   }));
 
-  router.patch("/receipts/:id/status", wrap(async (req, res) => {
+  router.patch("/receipts/:id/status", guardFor("stock"), wrap(async (req, res) => {
     const receiptId = Number(req.params.id);
     const targetStatus = String(req.body?.status || "");
     if (!Number.isInteger(receiptId) || receiptId <= 0) {
@@ -2383,7 +2464,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   }));
 
   // ---------- 9. QUẢN LÝ NHÀ CUNG CẤP ----------
-  router.get("/suppliers", wrap(async (_req, res) => {
+  router.get("/suppliers", guardFor("suppliers"), wrap(async (_req, res) => {
     const suppliers = must(await db.from("suppliers").select("*").order("sup_id", { ascending: false }));
     const supList = suppliers.map((s) => ({
       id: s.sup_id,
@@ -2406,7 +2487,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json(supList);
   }));
 
-  router.post("/suppliers", wrap(async (req, res) => {
+  router.post("/suppliers", guardFor("suppliers"), wrap(async (req, res) => {
     const { name, phone, email, address } = req.body || {};
     if (!name) throw new HttpError(400, "Vui lòng nhập tên nhà cung cấp.");
 
@@ -2421,7 +2502,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.status(201).json({ id: sup.sup_id, ok: true });
   }));
 
-  router.put("/suppliers/:id", wrap(async (req, res) => {
+  router.put("/suppliers/:id", guardFor("suppliers"), wrap(async (req, res) => {
     const { id } = req.params;
     const { name, phone, email, address, status } = req.body || {};
 
@@ -2437,11 +2518,16 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json({ ok: true });
   }));
 
-  router.delete("/suppliers/:id", wrap(async (req, res) => {
+  router.delete("/suppliers/:id", guardFor("suppliers"), wrap(async (req, res) => {
     const { id } = req.params;
     must(await db.from("suppliers").update({ is_active: false, updated_at: new Date().toISOString() }).eq("sup_id", id));
     res.json({ ok: true });
   }));
+
+  // Deny by default: any admin route that forgot guardFor is still blocked.
+  router.use((_req, _res, next) =>
+    next(new HttpError(403, "Bạn không có quyền truy cập chức năng này.", "FORBIDDEN_MODULE"))
+  );
 
   return router;
 }

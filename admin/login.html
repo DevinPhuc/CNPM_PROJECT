@@ -192,6 +192,10 @@
           email: data.user?.email || email,
           token: data.token,
           serverInstance: data.serverInstance,
+          userId: data.user?.id,
+          roles: data.roles || data.user?.roles || [],
+          permissions: data.permissions || [],
+          scopes: data.scopes || {},
           remember,
         };
         sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(session));

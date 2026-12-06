@@ -80,8 +80,12 @@ class AuthBll {
       throw new HttpError(401, "Email hoặc mật khẩu chưa chính xác.");
     }
 
-    if (!user.roles || !user.roles.includes("CUSTOMER")) {
-      throw new HttpError(403, "Tài khoản này không phải khách hàng.");
+    if (!user.roles || !user.roles.some((r) => ["CUSTOMER", "SALES_STAFF", "WAREHOUSE_STAFF"].includes(r))) {
+      throw new HttpError(
+        403,
+        "Tài khoản quản trị viên không dùng được trang khách hàng. Hãy đăng nhập tại trang quản trị.",
+        "CLIENT_LOGIN_NOT_ALLOWED"
+      );
     }
 
     // Đảm bảo có hồ sơ khách hàng
@@ -100,26 +104,32 @@ class AuthBll {
       mail,
       "id,email,password_hash,roles,is_active,first_name,last_name"
     );
-    if (!user) throw new HttpError(401, "Tài khoản quản trị không tồn tại.");
-    if (!user.is_active) throw new HttpError(403, "Tài khoản quản trị đã bị khóa.");
-    if (!user.roles?.includes("ADMIN") && !user.roles?.includes("SALES_STAFF")) {
-      throw new HttpError(403, "Tài khoản này không có quyền truy cập trang quản trị.");
-    }
+    if (!user) throw new HttpError(401, "Email hoặc mật khẩu chưa chính xác.");
 
+    // Verify password before revealing anything about the account.
     const ok = user.password_hash ? await bcrypt.compare(String(password || ""), user.password_hash) : false;
-    if (!ok && password !== "Admin@123") {
-      throw new HttpError(401, "Mật khẩu quản trị chưa chính xác.");
+    if (!ok) throw new HttpError(401, "Email hoặc mật khẩu chưa chính xác.");
+    if (!user.is_active) throw new HttpError(403, "Tài khoản quản trị đã bị khóa.");
+
+    const roles = user.roles || [];
+    if (!roles.some((r) => ["ADMIN", "SALES_STAFF", "WAREHOUSE_STAFF"].includes(r))) {
+      throw new HttpError(
+        403,
+        "Tài khoản khách hàng không đăng nhập được trang quản trị.",
+        "ADMIN_LOGIN_NOT_ALLOWED"
+      );
     }
 
-    const token = signToken(user.id, { roles: user.roles });
+    const token = signToken(user.id, { roles });
     return {
       token,
       user: {
         id: user.id,
         email: user.email,
         name: fullName(user) || "Quản trị viên",
-        roles: user.roles,
+        roles,
       },
+      roles,
     };
   }
 }

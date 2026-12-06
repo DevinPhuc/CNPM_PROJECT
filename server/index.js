@@ -40,7 +40,7 @@ const PAYMENT_METHODS = ["cod", "bank_transfer", "e_wallet", "credit_card"];
 
 // ---------- tiện ích ----------
 class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, code) { super(message); this.status = status; this.code = code; }
 }
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const must = ({ data, error }) => { if (error) throw new HttpError(500, error.message); return data; };
@@ -131,7 +131,13 @@ app.post("/api/auth/login", wrap(async (req, res) => {
   const ok = user.password_hash && (await bcrypt.compare(String(req.body?.password || ""), user.password_hash));
   if (!ok) throw new HttpError(401, "Email hoặc mật khẩu chưa chính xác.");
 
-  if (!user.roles.includes("CUSTOMER")) throw new HttpError(403, "Tài khoản này không phải khách hàng.");
+  if (!user.roles || !user.roles.some((r) => ["CUSTOMER", "SALES_STAFF", "WAREHOUSE_STAFF"].includes(r))) {
+    throw new HttpError(
+      403,
+      "Tài khoản quản trị viên không dùng được trang khách hàng. Hãy đăng nhập tại trang quản trị.",
+      "CLIENT_LOGIN_NOT_ALLOWED"
+    );
+  }
   // đảm bảo có hồ sơ customers (phòng khi user tạo từ nơi khác)
   must(await db.from("customers").upsert({ user_id: user.id }, { onConflict: "user_id", ignoreDuplicates: true }));
   res.json({ token: signToken(user.id), user: await publicUser(user.id) });
@@ -1117,6 +1123,7 @@ app.use((err, _req, res, _next) => {
   res.status(status).json({
     error: msg,
     message: msg,
+    ...(err.code ? { code: err.code } : {}),
     isLocked: Boolean(err.isLocked || (msg && msg.toLowerCase().includes("khóa"))),
   });
 });

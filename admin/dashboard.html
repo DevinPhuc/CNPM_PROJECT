@@ -23,7 +23,7 @@
       } catch (e) {}
       try {
         var s = JSON.parse(localStorage.getItem("jewels-admin-session") || "null");
-        if (!s || !s.token) {
+        if (!s || !s.token || !Array.isArray(s.roles)) {
           location.replace("login.html");
         }
       } catch (e) {
@@ -188,6 +188,7 @@
             title="Tài khoản & Giao diện">
             <div class="admin-avatar mini-avatar">QT</div>
             <span class="topbar-user-name" id="topbarUserName">Quản trị viên</span>
+            <span class="topbar-user-role" id="topbarUserRole" style="font-size:0.72rem;color:var(--ink-soft,#8a7f72);margin-left:6px;"></span>
             <svg class="topbar-avatar-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="m6 9 6 6 6-6" />
             </svg>
@@ -196,6 +197,7 @@
               <div class="dropdown-header">
                 <strong id="topbarDropName">Quản trị viên</strong>
                 <small id="topbarDropEmail">admin@jewels.vn</small>
+                <small id="topbarDropRole"></small>
               </div>
               <div class="dropdown-theme-menu" role="group" aria-label="Chế độ màu giao diện">
                 <button type="button" class="dropdown-theme-item" data-set-theme="light">
@@ -356,12 +358,13 @@
                 <input type="hidden" name="id" />
                 <label>Họ và tên<input name="name" type="text" placeholder="Nguyễn Văn A" required /></label>
                 <label>Email<input name="email" type="email" placeholder="example@jewels.vn" required /></label>
+                <span class="email-exists-error" style="display:none; color:red; font-size:12px; margin-left:4px;">This email address is already in use</span>
                 <label>Số điện thoại<input name="phone" type="tel" placeholder="0901234567" /></label>
                 <label>Mật khẩu (để trống nếu không đổi)<input name="password" type="password"
                     placeholder="Tối thiểu 6 ký tự" /></label>
                 <label>Vai trò hệ thống
                   <select name="role">
-                    <option value="CUSTOMER">CUSTOMER (Khách hàng)</option>
+                    <option value="CUSTOMER" disabled hidden>CUSTOMER (Khách hàng)</option>
                     <option value="SALES_STAFF">
                       SALES_STAFF (Nhân viên bán hàng)
                     </option>
@@ -425,6 +428,7 @@
                 <input type="hidden" name="id" />
                 <label>Họ và tên<input name="name" type="text" placeholder="Trần Thị B" required /></label>
                 <label>Email<input name="email" type="email" placeholder="nhanvien@jewels.vn" required /></label>
+                <span class="email-exists-error" style="display:none; color:red; font-size:12px; margin-left:4px;">This email address is already in use</span>
                 <label>Số điện thoại<input name="phone" type="tel" placeholder="0912345678" /></label>
                 <label>Chức vụ
                   <select name="position">
@@ -490,6 +494,7 @@
                 <input type="hidden" name="id" />
                 <label>Họ và tên<input name="name" type="text" required /></label>
                 <label>Email<input name="email" type="email" required /></label>
+                <span class="email-exists-error" style="display:none; color:red; font-size:12px; margin-left:4px;">This email address is already in use</span>
                 <label>Số điện thoại<input name="phone" type="tel" required /></label>
                 <label>Ngày sinh<input name="dob" type="date" /></label>
                 <label>Địa chỉ giao hàng<input name="address" type="text" placeholder="Địa chỉ mặc định" /></label>
