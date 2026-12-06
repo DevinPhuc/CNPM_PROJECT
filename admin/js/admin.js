@@ -1430,7 +1430,7 @@
       JSON.stringify(filters) + mode
     );
 
-    const grid = "60px minmax(160px, 1.6fr) minmax(110px, 1.1fr) minmax(110px, 1fr) minmax(85px, 0.8fr) minmax(110px, 1.1fr) minmax(100px, 1fr)";
+    const grid = "60px minmax(160px, 1.6fr) minmax(110px, 1.1fr) minmax(110px, 1fr) minmax(85px, 0.8fr) minmax(130px, 1.1fr) minmax(100px, 1fr)";
     table.innerHTML = buildRowHeader(["Hình ảnh", "Tên sản phẩm", "Danh mục", "Giá niêm yết", "Tồn kho", "Trạng thái", "Thao tác"], grid) +
       pageRows.map((item) => {
         const variantLabel = [...new Set(
