@@ -14,7 +14,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="css/admin.css?v=20261206_9" />
+  <link rel="stylesheet" href="css/admin.css?v=20261206_12" />
   <script>
     (function () {
       try {
@@ -665,17 +665,11 @@
               </button>
             </div>
           </div>
-          <div class="admin-management-layout split-layout">
+          <div class="admin-management-layout split-layout no-detail" id="invoiceSplitLayout">
             <div class="admin-table-wrap">
               <div class="admin-list" id="invoicesTable"></div>
             </div>
-            <aside class="admin-side-detail" id="invoiceDetailPanel">
-              <div class="admin-detail-placeholder">
-                <span style="font-size:36px; display:block; margin-bottom:12px;">🧾</span>
-                <h4>Chi tiết hóa đơn</h4>
-                <p>Nhấp vào một dòng trong bảng bên cạnh để xem toàn bộ thông tin chi tiết hóa đơn.</p>
-              </div>
-            </aside>
+            <aside class="admin-side-detail" id="invoiceDetailPanel" hidden></aside>
           </div>
 
           <!-- MODAL LẬP HÓA ĐƠN MỚI -->
@@ -1717,7 +1711,7 @@
   <!-- xlsx-js-style 1.2.0 (nhánh SheetJS 0.18.5 có hỗ trợ định dạng ô: font/fill/border) -->
   <script src="../shared/js/vendor/xlsx.full.min.js"></script>
   <script src="js/advanced-search.js?v=20261206_2"></script>
-  <script src="js/admin.js?v=20261206_8"></script>
+  <script src="js/admin.js?v=20261206_12"></script>
 </body>
 
 </html>
