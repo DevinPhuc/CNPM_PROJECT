@@ -108,6 +108,8 @@
 
     if (scopes.staffSelfOnly) {
       document.querySelector('[data-add="staff"]')?.remove();
+      document.querySelector('[data-import="staff"]')?.remove();
+      document.getElementById("staffImportInput")?.remove();
       ["email", "position", "status"].forEach((field) => {
         const el = document.querySelector(`#staffForm [name="${field}"]`);
         if (el) el.disabled = true;
@@ -5712,6 +5714,114 @@
       }
     });
   }
+
+  // 3b. Import Excel (.xlsx) cho nhân viên và khách hàng
+  async function readImportRows(file) {
+    if (typeof XLSX === "undefined") {
+      throw new Error("Thư viện đọc Excel chưa tải xong, vui lòng thử lại.");
+    }
+    if (!/\.xlsx$/i.test(file.name)) {
+      throw new Error("Chỉ hỗ trợ file .xlsx.");
+    }
+    const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    return XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", blankrows: false, raw: true });
+  }
+
+  function bindImport(kind) {
+    const button = document.querySelector(`[data-import="${kind}"]`);
+    const input = document.getElementById(`${kind}ImportInput`);
+    if (!button || !input) return;
+
+    button.addEventListener("click", () => {
+      input.value = "";
+      input.click();
+    });
+
+    input.addEventListener("change", async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+
+      const label = kind === "staff" ? "nhân viên" : "khách hàng";
+      const originalText = button.textContent;
+      button.disabled = true;
+      button.textContent = "Đang nhập...";
+      try {
+        const rows = await readImportRows(file);
+        const result = JewelsImport.mapRows(rows, kind);
+        if (result.missingHeaders.length) {
+          const names = result.missingHeaders.map((f) => JewelsImport.FIELD_LABELS[f]).join(", ");
+          alert(`File thiếu cột bắt buộc: ${names}.`);
+          return;
+        }
+
+        const problems = result.errors.slice();
+        const current = kind === "staff" ? state.staff : state.customers;
+        const existing = new Set((current || []).map((item) => String(item.email || "").toLowerCase()));
+        const fresh = [];
+        result.items.forEach((item) => {
+          const email = item.data.email.toLowerCase();
+          if (existing.has(email)) {
+            problems.push({ row: item.row, reason: "Email đã tồn tại trong hệ thống." });
+            return;
+          }
+          existing.add(email);
+          fresh.push(item);
+        });
+
+        if (fresh.length === 0) {
+          alert(importSummary(0, 0, problems, label));
+          return;
+        }
+        if (!confirm(`Tìm thấy ${fresh.length} ${label} hợp lệ. Tiếp tục nhập?`)) return;
+
+        let ok = 0;
+        for (const item of fresh) {
+          try {
+            await api(kind === "staff" ? "/staff" : "/customers", {
+              method: "POST",
+              body: item.data,
+            });
+            ok++;
+          } catch (err) {
+            problems.push({ row: item.row, reason: err.message });
+          }
+        }
+
+        await (kind === "staff" ? loadStaff() : loadCustomers());
+        if (permissions.includes("accounts")) loadAccounts();
+
+        const message = importSummary(ok, fresh.length, problems, label);
+        if (problems.length) {
+          console.warn("[Import]", problems);
+          alert(message);
+        } else {
+          toast(message);
+        }
+      } catch (err) {
+        toast("Lỗi đọc file: " + err.message, "error");
+      } finally {
+        button.disabled = false;
+        button.textContent = originalText;
+        input.value = "";
+      }
+    });
+  }
+
+  function importSummary(ok, total, problems, label) {
+    let message = `Đã nhập ${ok}/${total} ${label}.`;
+    if (problems.length) {
+      message += `\n${problems.length} dòng bị bỏ qua:`;
+      problems.slice(0, 10).forEach((p) => {
+        message += `\n- Dòng ${p.row}: ${p.reason}`;
+      });
+      if (problems.length > 10) message += `\n... và ${problems.length - 10} dòng khác (xem Console).`;
+    }
+    return message;
+  }
+
+  bindImport("staff");
+  bindImport("customers");
 
   // 4. Product Form
   const productForm = document.getElementById("productForm");
