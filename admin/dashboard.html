@@ -410,6 +410,10 @@
               <button type="button" class="admin-primary-btn" data-add="staff">
                 + Thêm nhân viên
               </button>
+              <button type="button" class="admin-secondary-btn" data-import="staff">
+                Import Excel File
+              </button>
+              <input id="staffImportInput" type="file" accept=".xlsx" hidden />
             </div>
           </div>
           <div class="admin-management-layout">
@@ -477,6 +481,10 @@
               <button type="button" class="admin-primary-btn" data-add="customers">
                 + Thêm khách hàng
               </button>
+              <button type="button" class="admin-secondary-btn" data-import="customers">
+                Import Excel File
+              </button>
+              <input id="customersImportInput" type="file" accept=".xlsx" hidden />
             </div>
           </div>
           <div class="admin-management-layout">
@@ -1710,8 +1718,9 @@
   <script src="../shared/js/vendor/bootstrap.bundle.min.js"></script>
   <!-- xlsx-js-style 1.2.0 (nhánh SheetJS 0.18.5 có hỗ trợ định dạng ô: font/fill/border) -->
   <script src="../shared/js/vendor/xlsx.full.min.js"></script>
+  <script src="js/import-utils.js?v=20261207_1"></script>
   <script src="js/advanced-search.js?v=20261206_2"></script>
-  <script src="js/admin.js?v=20261206_12"></script>
+  <script src="js/admin.js?v=20261207_2"></script>
 </body>
 
 </html>
