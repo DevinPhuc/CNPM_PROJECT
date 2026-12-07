@@ -1,34 +1,17 @@
 "use strict";
 // Router API quản trị Jewels - kết nối trực tiếp với Supabase
 const express = require("express");
-const fs = require("fs");
-const path = require("path");
 const { buildQuarterBuckets } = require("./utils/reportBuckets");
 const permissions = require("./bll/permissions");
 const roleMgmt = require("./bll/role-management.bll");
 const { createRbac } = require("./presentation/middlewares/rbac.middleware");
-
-const PROMO_META_FILE = path.join(__dirname, "data", "promo-meta.json");
-
-function readPromoMeta() {
-  try {
-    if (!fs.existsSync(PROMO_META_FILE)) return {};
-    const raw = fs.readFileSync(PROMO_META_FILE, "utf8");
-    const parsed = JSON.parse(raw || "{}");
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function writePromoMeta(meta) {
-  try {
-    fs.mkdirSync(path.dirname(PROMO_META_FILE), { recursive: true });
-    fs.writeFileSync(PROMO_META_FILE, JSON.stringify(meta || {}, null, 2), "utf8");
-  } catch (err) {
-    console.warn("Không thể ghi promo-meta.json:", err.message);
-  }
-}
+const {
+  MAX_SINGLE_RULE_PERCENT,
+  MAX_ITEM_DISCOUNT_RATIO,
+  readPromoMeta,
+  writePromoMeta,
+  parseVnDateTime,
+} = require("./utils/promoEngine");
 
 function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName, bcrypt, jwt, JWT_SECRET, broadcastRealtime = () => { }, SERVER_INSTANCE_ID }) {
   const router = express.Router();
@@ -1522,7 +1505,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
         .select("invoice_id,order_id,invoice_date,vat_rate,vat_amount,discount_amount,total_price,buyer_name,buyer_phone,buyer_address,invoice_detail(invoice_detail_id,product_name,quantity,unit_price,subtotal)")
         .order("invoice_date", { ascending: false }),
       db.from("orders")
-        .select("order_id,shipping_fee,discount_amount,total_amount,order_items(order_item_id,product_name,material,gemstone,size,image_url,quantity,unit_price,subtotal),payments(method,status)")
+        .select("order_id,status,discount_id,shipping_fee,discount_amount,total_amount,discounts(code,name),order_items(order_item_id,product_name,material,gemstone,size,image_url,quantity,unit_price,subtotal),payments(method,status)")
     ]);
     const invoices = must(invRes);
     const orders = ordRes.data || [];
@@ -1566,6 +1549,15 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       // Tổng thanh toán chính xác = Tiền hàng - Giảm giá + Thuế VAT + Phí vận chuyển:
       const totalPrice = taxable + vatAmount + shippingFee;
       const payment = one(order?.payments) || null;
+      const discountInfo = one(order?.discounts) || null;
+      const ORDER_STATUS_VI = {
+        pending: "Chờ duyệt",
+        processing: "Đang xử lý",
+        shipped: "Đang giao hàng",
+        delivered: "Hoàn thành",
+        cancelled: "Đã hủy",
+        returned: "Đã hoàn tiền",
+      };
 
       return {
         id: i.invoice_id,
@@ -1579,10 +1571,13 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
         subtotal: itemsSubtotal,
         shippingFee: shippingFee,
         discountAmount: discountAmount,
+        voucherCode: discountInfo?.code || null,
+        voucherName: discountInfo?.name || null,
         vatRate: vatRate,
         vatAmount: vatAmount,
         date: i.invoice_date,
         status: order?.status === "returned" ? "Đã thu hồi / Hoàn tiền" : (order?.status === "cancelled" ? "Đã hủy" : "Đã thanh toán"),
+        orderStatusLabel: ORDER_STATUS_VI[order?.status] || "Hoàn thành",
         paymentMethod: METHOD_NAMES[payment?.method] || payment?.method || "Chuyển khoản VietQR",
         paymentStatus: order?.status === "returned" ? "refunded" : (order?.status === "cancelled" ? "cancelled" : (payment?.status || "completed")),
         isVoided: order?.status === "returned" || order?.status === "cancelled",
@@ -2253,7 +2248,105 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     writePromoMeta(meta);
   }
 
+  async function validatePromotionEconomics(payload) {
+    const startMs = parseVnDateTime(payload.beginDateTime || payload.beginDate, false);
+    const endMs = parseVnDateTime(payload.endDateTime || payload.endDate, true);
+    if (startMs != null && endMs != null && endMs < startMs) {
+      throw new HttpError(400, "Thời gian kết thúc phải sau thời gian bắt đầu.");
+    }
+
+    const enableProduct = payload.hasProduct !== undefined ? Boolean(payload.hasProduct) : (payload.type === "product" || payload.type === "combo");
+    const enableInvoice = payload.hasInvoice !== undefined ? Boolean(payload.hasInvoice) : (payload.type === "invoice" || payload.type === "combo");
+    const enableVoucher = payload.hasVoucher !== undefined ? Boolean(payload.hasVoucher) : (!enableProduct && !enableInvoice) || payload.type === "voucher";
+
+    // 1. Kiểm tra an toàn kinh tế cho Giảm giá sản phẩm
+    if (enableProduct) {
+      const pType = payload.productDiscountType || "percent";
+      const pVal = Number(payload.productDiscount ?? payload.discount ?? 0);
+      if (!(pVal > 0)) throw new HttpError(400, "Mức giảm giá sản phẩm phải lớn hơn 0.");
+      if (pType === "percent" && pVal > MAX_SINGLE_RULE_PERCENT) {
+        throw new HttpError(400, `Để tránh bán lỗ, mức giảm theo % cho sản phẩm không được vượt quá ${MAX_SINGLE_RULE_PERCENT}%.`);
+      }
+      if (pType === "fixed") {
+        const variantIds = await resolvePromotionVariantIds({
+          productIds: payload.productIds,
+          productId: payload.productId,
+          categoryId: payload.categoryId,
+          productScope: payload.productScope,
+        });
+        if (variantIds.length > 0) {
+          const { data: vRows } = await db.from("product_variants").select("variant_id,price,products(name)").in("variant_id", variantIds);
+          const minVar = (vRows || []).reduce((m, v) => (!m || Number(v.price) < Number(m.price) ? v : m), null);
+          if (minVar && Number(minVar.price) > 0) {
+            const maxSafeFixed = Math.round(Number(minVar.price) * MAX_ITEM_DISCOUNT_RATIO);
+            if (pVal > maxSafeFixed) {
+              throw new HttpError(
+                400,
+                `Mức giảm cố định ${pVal.toLocaleString("vi-VN")}đ vượt quá 40% giá niêm yết của "${minVar.products?.name || "sản phẩm"}" (tối đa an toàn: ${maxSafeFixed.toLocaleString("vi-VN")}đ).`
+              );
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Kiểm tra an toàn kinh tế cho Các bậc hóa đơn
+    if (enableInvoice) {
+      const tiers = Array.isArray(payload.invoiceTiers) && payload.invoiceTiers.length > 0
+        ? payload.invoiceTiers
+        : [{ minTotalPrice: Number(payload.minInvoiceAmount || 0), maxTotalPrice: null, discountType: "percent", discountValue: Number(payload.invoiceDiscount ?? payload.discount ?? 0) }];
+
+      const normalized = tiers.map((t, idx) => {
+        const minV = Number(t.minTotalPrice ?? t.min_total_price ?? 0);
+        const maxV = t.maxTotalPrice != null && t.maxTotalPrice !== "" ? Number(t.maxTotalPrice) : null;
+        const dType = t.discountType || "percent";
+        const dVal = Number(t.discountValue ?? t.discountPercentage ?? t.discount_percentage ?? 0);
+        if (minV < 0) throw new HttpError(400, `Bậc hóa đơn ${idx + 1}: Giá trị "Từ (đ)" không được âm.`);
+        if (maxV != null && maxV <= minV) {
+          throw new HttpError(400, `Bậc hóa đơn ${idx + 1}: Giá trị "Đến (đ)" phải lớn hơn "Từ (đ)".`);
+        }
+        if (!(dVal > 0)) throw new HttpError(400, `Bậc hóa đơn ${idx + 1}: Mức giảm phải lớn hơn 0.`);
+        if (dType === "percent" && dVal > MAX_SINGLE_RULE_PERCENT) {
+          throw new HttpError(400, `Bậc hóa đơn ${idx + 1}: Để bảo vệ lợi nhuận, mức giảm theo % không được vượt quá ${MAX_SINGLE_RULE_PERCENT}%.`);
+        }
+        if (dType === "fixed" && minV > 0 && dVal > Math.round(minV * MAX_ITEM_DISCOUNT_RATIO)) {
+          throw new HttpError(
+            400,
+            `Bậc hóa đơn ${idx + 1}: Giảm cố định ${dVal.toLocaleString("vi-VN")}đ vượt quá 40% ngưỡng hóa đơn tối thiểu (${minV.toLocaleString("vi-VN")}đ).`
+          );
+        }
+        return { minV, maxV };
+      }).sort((a, b) => a.minV - b.minV);
+
+      for (let i = 0; i < normalized.length - 1; i++) {
+        const cur = normalized[i];
+        const next = normalized[i + 1];
+        if (cur.maxV == null || cur.maxV > next.minV) {
+          throw new HttpError(400, `Khoảng tiền của các bậc hóa đơn đang bị chồng lấn nhau (bậc ${i + 1} và bậc ${i + 2}). Vui lòng chỉnh lại "Từ" và "Đến".`);
+        }
+      }
+    }
+
+    // 3. Kiểm tra an toàn kinh tế cho Voucher
+    if (enableVoucher) {
+      const vType = payload.voucherDiscountType || "percent";
+      const vVal = Number(payload.voucherDiscount ?? payload.discount ?? 0);
+      const vMin = Number(payload.voucherMinOrderAmount ?? 0);
+      if (!(vVal > 0)) throw new HttpError(400, "Mức giảm voucher phải lớn hơn 0.");
+      if (vType === "percent" && vVal > MAX_SINGLE_RULE_PERCENT) {
+        throw new HttpError(400, `Để tránh bán lỗ, mức giảm voucher theo % không được vượt quá ${MAX_SINGLE_RULE_PERCENT}%.`);
+      }
+      if (vType === "fixed" && vMin > 0 && vVal > Math.round(vMin * MAX_ITEM_DISCOUNT_RATIO)) {
+        throw new HttpError(
+          400,
+          `Voucher giảm cố định ${vVal.toLocaleString("vi-VN")}đ vượt quá 40% đơn hàng tối thiểu (${vMin.toLocaleString("vi-VN")}đ).`
+        );
+      }
+    }
+  }
+
   router.post("/promotions", guardFor("promotions"), wrap(async (req, res) => {
+    const payload = req.body || {};
     const {
       type = "voucher",
       hasProduct,
@@ -2284,6 +2377,8 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     if (!enableProduct && !enableInvoice && !enableVoucher) {
       throw new HttpError(400, "Vui lòng chọn ít nhất một loại áp dụng (Sản phẩm, Hóa đơn hoặc Voucher).");
     }
+
+    await validatePromotionEconomics(payload);
 
     let finalCode = "";
     if (code && String(code).trim()) {
@@ -2349,8 +2444,29 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   }));
 
   router.put("/promotions/:id", guardFor("promotions"), wrap(async (req, res) => {
-    const { id } = req.params;
-    const { name, code, discount, status, endDate, minInvoiceAmount } = req.body || {};
+    const id = Number(req.params.id);
+    const payload = req.body || {};
+    const {
+      name,
+      code,
+      description,
+      discount,
+      status,
+      isActive,
+      beginDate,
+      endDate,
+      minInvoiceAmount,
+      hasProduct,
+      hasInvoice,
+      hasVoucher,
+    } = payload;
+
+    const isFullRuleEdit =
+      hasProduct !== undefined || hasInvoice !== undefined || hasVoucher !== undefined;
+
+    if (isFullRuleEdit) {
+      await validatePromotionEconomics(payload);
+    }
 
     const updates = {};
     if (name) updates.name = String(name).trim();
@@ -2391,9 +2507,6 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     }
 
     // Nếu gửi đầy đủ cấu hình đa quy tắc (hasProduct/hasInvoice/hasVoucher) thì cập nhật lại quy tắc & metadata
-    const isFullRuleEdit =
-      hasProduct !== undefined || hasInvoice !== undefined || hasVoucher !== undefined;
-
     if (isFullRuleEdit || description !== undefined || payload.beginDateTime !== undefined || payload.endDateTime !== undefined) {
       await savePromotionMetaConfig(id, payload);
     }

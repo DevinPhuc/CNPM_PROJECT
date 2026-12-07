@@ -19,7 +19,29 @@ const SERVER_INSTANCE_ID = `srv_${SERVER_BOOT_TIME}_${Math.random().toString(36)
 
 const db = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const { handleSseConnection, broadcastRealtime, setServerInstanceId } = require("./realtime");
+const {
+  readPromoMeta,
+  isPromotionActiveNow,
+  calcSafeProductUnitDiscount,
+  calculatePromotionWaterfall,
+} = require("./utils/promoEngine");
 setServerInstanceId(SERVER_INSTANCE_ID);
+
+// Khóa chống race condition khi khách gửi nhiều request đặt hàng song song
+const activeCheckoutUsers = new Set();
+let promoOrderQueue = Promise.resolve();
+function withCheckoutLock(uid, fn) {
+  const userKey = String(uid || "guest");
+  if (activeCheckoutUsers.has(userKey)) {
+    return Promise.reject(new HttpError(429, "Đơn hàng của bạn đang được xử lý, vui lòng không bấm đặt hàng nhiều lần."));
+  }
+  activeCheckoutUsers.add(userKey);
+  const run = promoOrderQueue.then(() => fn());
+  promoOrderQueue = run.catch(() => {}).finally(() => {
+    activeCheckoutUsers.delete(userKey);
+  });
+  return run;
+}
 const app = express();
 app.use(express.json({ limit: "100kb" }));
 
@@ -251,31 +273,58 @@ const placeholder = "https://placehold.co/600x600/png?text=Jewels";
 const mainImage = (imgs = [], variantId) =>
   (imgs.find((i) => variantId && i.variant_id === variantId) || imgs.find((i) => i.is_primary) || imgs[0])?.image_url || placeholder;
 
-// Lấy các chiết khấu sản phẩm trực tiếp (Flash Sale) đang có hiệu lực trong ngày hôm nay theo thời gian thực
+// Lấy các chiết khấu sản phẩm trực tiếp (Flash Sale) đang có hiệu lực theo đúng khung giờ, loại giảm, giảm tối đa và giới hạn lượt dùng
 async function getActiveRealtimeProductDiscounts() {
-  const today = new Date().toISOString().slice(0, 10);
+  const nowMs = Date.now();
   try {
-    const { data: activeDiscounts } = await db.from("discounts")
-      .select("discount_id,name,code,begin_date,end_date,discount_by_product(variant_id,discount_percentage)")
-      .eq("is_active", true);
+    const promoMeta = readPromoMeta();
+    const [{ data: activeDiscounts }, { data: activeOrders }] = await Promise.all([
+      db.from("discounts")
+        .select("discount_id,name,code,begin_date,end_date,is_active,discount_by_product(variant_id,discount_percentage)")
+        .eq("is_active", true),
+      db.from("orders")
+        .select("discount_id")
+        .neq("status", "cancelled")
+        .neq("status", "returned"),
+    ]);
+
+    const usedCountByDiscount = {};
+    (activeOrders || []).forEach((o) => {
+      if (o.discount_id) usedCountByDiscount[o.discount_id] = (usedCountByDiscount[o.discount_id] || 0) + 1;
+    });
 
     const validDiscounts = (activeDiscounts || []).filter((d) => {
-      const startOk = !d.begin_date || d.begin_date <= today;
-      const endOk = !d.end_date || d.end_date >= today;
-      return startOk && endOk;
+      const metaEntry = promoMeta[String(d.discount_id)] || {};
+      if (!isPromotionActiveNow(d, metaEntry, nowMs)) return false;
+      const prodLimit = metaEntry?.productConfig?.usageLimit;
+      if (prodLimit != null && prodLimit !== "" && (usedCountByDiscount[d.discount_id] || 0) >= Number(prodLimit)) {
+        return false;
+      }
+      return true;
     });
 
     const variantDiscounts = {};
     validDiscounts.forEach((d) => {
+      const metaEntry = promoMeta[String(d.discount_id)] || {};
+      const prodCfg = metaEntry.productConfig || {};
       const pRules = [].concat(d.discount_by_product || []).filter(Boolean);
       pRules.forEach((rule) => {
-        if (rule.variant_id && Number(rule.discount_percentage) > 0) {
+        const discountType = prodCfg.discountType || "percent";
+        const discountValue = prodCfg.discountValue != null ? Number(prodCfg.discountValue) : Number(rule.discount_percentage || 0);
+        const maxDiscount = prodCfg.maxDiscount != null && prodCfg.maxDiscount !== "" ? Number(prodCfg.maxDiscount) : null;
+        if (rule.variant_id && discountValue > 0) {
+          const score = discountType === "percent" ? discountValue : 1000000 + discountValue;
           const cur = variantDiscounts[rule.variant_id];
-          if (!cur || cur.discountPercent < Number(rule.discount_percentage)) {
+          if (!cur || cur._score < score) {
             variantDiscounts[rule.variant_id] = {
-              discountPercent: Number(rule.discount_percentage),
+              discountId: d.discount_id,
+              discountType,
+              discountValue,
+              maxDiscount,
+              discountPercent: discountType === "percent" ? Math.min(40, discountValue) : 0,
               promoName: d.name,
               code: d.code,
+              _score: score,
             };
           }
         }
@@ -362,15 +411,8 @@ app.get("/api/products", wrap(async (req, res) => {
     const defVariant = inStockVariants[0] || variants[0] || null;
     const totalStock = inStockVariants.reduce((sum, v) => sum + (Number(v.stock_quantity) || 0), 0);
 
-    // Tính giá gốc và giá khuyến mãi thời gian thực
+    // Tính giá gốc và giá khuyến mãi thời gian thực (áp dụng đúng loại giảm %/cố định + giảm tối đa + trần an toàn 40%)
     let maxDiscountPercent = 0;
-    variants.forEach((v) => {
-      const disc = realtimeDiscounts[v.variant_id];
-      if (disc && disc.discountPercent > maxDiscountPercent) {
-        maxDiscountPercent = disc.discountPercent;
-      }
-    });
-
     const origPrices = variants.map((v) => Number(v.price ?? p.base_price));
     const origMin = origPrices.length ? Math.min(...origPrices) : Number(p.base_price);
     const origMax = origPrices.length ? Math.max(...origPrices) : Number(p.base_price);
@@ -378,7 +420,10 @@ app.get("/api/products", wrap(async (req, res) => {
     const salePrices = variants.map((v) => {
       const orig = Number(v.price ?? p.base_price);
       const disc = realtimeDiscounts[v.variant_id];
-      return disc ? Math.round(orig * (100 - disc.discountPercent) / 100) : orig;
+      const unitDisc = disc ? calcSafeProductUnitDiscount(orig, disc) : 0;
+      const effPct = orig > 0 && unitDisc > 0 ? Math.round((unitDisc / orig) * 100) : 0;
+      if (effPct > maxDiscountPercent) maxDiscountPercent = effPct;
+      return Math.max(0, orig - unitDisc);
     });
     const finalPrice = salePrices.length ? Math.min(...salePrices) : origMin;
     const finalMaxPrice = salePrices.length ? Math.max(...salePrices) : origMax;
@@ -420,9 +465,10 @@ app.get("/api/products/:id", wrap(async (req, res) => {
   const processedVariants = (p.product_variants || []).filter((v) => v.is_active).map((v) => {
     const disc = realtimeDiscounts[v.variant_id];
     const origPrice = Number(v.price ?? p.base_price);
-    const discPercent = disc ? disc.discountPercent : 0;
+    const unitDisc = disc ? calcSafeProductUnitDiscount(origPrice, disc) : 0;
+    const discPercent = origPrice > 0 && unitDisc > 0 ? Math.round((unitDisc / origPrice) * 100) : 0;
     if (discPercent > prodMaxDiscount) prodMaxDiscount = discPercent;
-    const finalPrice = discPercent > 0 ? Math.round(origPrice * (100 - discPercent) / 100) : origPrice;
+    const finalPrice = Math.max(0, origPrice - unitDisc);
     return {
       id: v.variant_id,
       material: v.material,
@@ -431,14 +477,16 @@ app.get("/api/products/:id", wrap(async (req, res) => {
       size: v.size === null ? null : Number(v.size),
       price: finalPrice,
       originalPrice: origPrice,
-      hasDiscount: discPercent > 0,
+      hasDiscount: unitDisc > 0,
       discountPercent: discPercent,
       stock: v.stock_quantity || 0,
     };
   });
 
   const basePriceNum = Number(p.base_price);
-  const finalBasePrice = prodMaxDiscount > 0 ? Math.round(basePriceNum * (100 - prodMaxDiscount) / 100) : basePriceNum;
+  const finalBasePrice = processedVariants.length
+    ? Math.min(...processedVariants.map((v) => v.price))
+    : basePriceNum;
 
   res.json({
     id: p.pro_id, name: p.name, description: p.description, category: p.categories?.name || "", catId: p.cat_id,
@@ -473,13 +521,14 @@ async function loadCart(uid) {
     const available = v.is_active && v.products?.is_active && v.stock_quantity > 0;
     const origPrice = Number(v.price);
     const disc = realtimeDiscounts[v.variant_id];
-    const discPercent = disc ? disc.discountPercent : 0;
-    const finalPrice = discPercent > 0 ? Math.round(origPrice * (100 - discPercent) / 100) : origPrice;
+    const unitDisc = disc ? calcSafeProductUnitDiscount(origPrice, disc) : 0;
+    const discPercent = origPrice > 0 && unitDisc > 0 ? Math.round((unitDisc / origPrice) * 100) : 0;
+    const finalPrice = Math.max(0, origPrice - unitDisc);
 
     return {
       id: r.cart_item_id, variantId: v.variant_id, productId: v.pro_id, name: v.products?.name || "", material: v.material,
       gemstone: v.gemstone, size: v.size === null ? null : Number(v.size), price: finalPrice, originalPrice: origPrice,
-      hasDiscount: discPercent > 0, discountPercent: discPercent, quantity: r.quantity,
+      hasDiscount: unitDisc > 0, discountPercent: discPercent, discountId: disc?.discountId || null, quantity: r.quantity,
       stock: v.stock_quantity || 0, available, image: mainImage(images[v.pro_id], v.variant_id),
       subtotal: finalPrice * r.quantity,
     };
@@ -537,329 +586,134 @@ app.delete("/api/cart/items/:id", auth, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// ---------- mã giảm giá ----------
-// Trả về { discount_id, label, amount } hoặc ném HttpError nếu mã không hợp lệ.
-// Hỗ trợ kết hợp đa quy tắc (Ví dụ mã NOEL: vừa giảm 10% cho sản phẩm A, vừa giảm 5% cho hóa đơn > 20tr)
-async function evaluateCode(code, lines, subtotal, uid) {
+// ---------- mã giảm giá (THÁC NƯỚC 3 TẦNG AN TOÀN KINH TẾ) ----------
+// Chống giảm 2 lần (double-dipping), áp dụng đúng Giảm tối đa, Nhiều bậc hóa đơn (Từ–Đến),
+// Tiền hàng tối thiểu sau giảm hóa đơn, Quyền nhận voucher riêng, và Trần tổng giảm 40% toàn đơn.
+async function evaluateCode(code, lines, _subtotal, uid) {
   const clean = String(code || "").trim().toUpperCase();
   if (!clean) throw new HttpError(400, "Vui lòng nhập mã giảm giá.");
+
   const d = one(must(await db.from("discounts")
     .select("discount_id,name,code,begin_date,end_date,is_active,discount_by_voucher(*),discount_by_invoice(*),discount_by_product(*)")
     .ilike("code", clean).limit(1)));
-  const today = new Date().toISOString().slice(0, 10);
-  if (!d || !d.is_active || (d.begin_date && d.begin_date > today) || (d.end_date && d.end_date < today)) {
-    throw new HttpError(400, "Mã giảm giá không hợp lệ hoặc đã hết hạn.");
-  }
-  const list = (x) => [].concat(x || []).filter(Boolean);
-  const voucher = list(d.discount_by_voucher)[0];
-  const invoice = list(d.discount_by_invoice)[0];
-  const products = list(d.discount_by_product);
+  if (!d) throw new HttpError(400, "Mã giảm giá không hợp lệ hoặc không tồn tại.");
 
-  let productDiscountAmount = 0;
-  let invoiceDiscountAmount = 0;
-  let voucherDiscountAmount = 0;
-  const appliedDetails = [];
+  const promoMeta = readPromoMeta();
+  const metaEntry = promoMeta[String(d.discount_id)] || {};
 
-  // 1. Kiểm tra lượt dùng voucher (nếu có)
-  if (voucher) {
-    if (voucher.usage_limit != null && voucher.times_used >= voucher.usage_limit) {
-      throw new HttpError(400, "Mã giảm giá đã hết lượt sử dụng.");
-    }
-    if (voucher.limit_per_cus != null) {
-      const used = must(await db.from("orders").select("order_id").eq("customer_id", uid).eq("discount_id", d.discount_id).neq("status", "cancelled")).length;
-      if (used >= voucher.limit_per_cus) throw new HttpError(400, "Bạn đã dùng hết lượt cho mã này.");
-    }
-    if (Number(voucher.discount_percentage) > 0) {
-      voucherDiscountAmount = Math.round((subtotal * Number(voucher.discount_percentage)) / 100);
-      appliedDetails.push(`Giảm ${voucher.discount_percentage}% toàn đơn (-${voucherDiscountAmount.toLocaleString("vi-VN")}đ)`);
-    }
-  }
+  // Đếm chính xác lượt dùng toàn hệ thống & theo khách (chỉ tính đơn hợp lệ chưa hủy/hoàn)
+  const { data: promoOrders } = await db.from("orders")
+    .select("order_id,customer_id")
+    .eq("discount_id", d.discount_id)
+    .neq("status", "cancelled")
+    .neq("status", "returned");
 
-  // 2. Kiểm tra giảm giá theo sản phẩm cụ thể cấu hình trong chương trình
-  const matchedLines = [];
-  if (products.length) {
-    products.forEach((rule) => {
-      const line = lines.find((l) => l.variantId === rule.variant_id);
-      if (line) {
-        const itemDisc = Math.round((line.subtotal * Number(rule.discount_percentage)) / 100);
-        productDiscountAmount += itemDisc;
-        matchedLines.push(line);
-        appliedDetails.push(`Giảm ${rule.discount_percentage}% cho "${line.name}" (-${itemDisc.toLocaleString("vi-VN")}đ)`);
-      }
-    });
+  const globalUsedOrders = (promoOrders || []).length;
+  const userUsedOrders = uid
+    ? (promoOrders || []).filter((o) => String(o.customer_id) === String(uid)).length
+    : 0;
+
+  const result = calculatePromotionWaterfall({
+    d,
+    metaEntry,
+    lines,
+    uid,
+    globalUsedOrders,
+    userUsedOrders,
+  });
+
+  if (!result.eligible) {
+    throw new HttpError(400, result.error || "Đơn hàng chưa đạt điều kiện áp dụng mã giảm giá này.");
   }
 
-  // 3. Kiểm tra giảm giá theo hóa đơn nếu đạt mức tối thiểu
-  let invoiceMet = false;
-  let minInvoicePrice = 0;
-  if (invoice) {
-    minInvoicePrice = Number(invoice.min_total_price);
-    invoiceMet = invoice.condition_type === "exact" ? subtotal === minInvoicePrice : subtotal >= minInvoicePrice;
-    if (invoiceMet) {
-      invoiceDiscountAmount = Math.round((subtotal * Number(invoice.discount_percentage)) / 100);
-      appliedDetails.push(`Giảm ${invoice.discount_percentage}% cho hóa đơn từ ${minInvoicePrice.toLocaleString("vi-VN")}đ (-${invoiceDiscountAmount.toLocaleString("vi-VN")}đ)`);
-    }
-  }
-
-  // Lấy tên sản phẩm chỉ định nếu có để thông báo lỗi rõ ràng
-  let targetProductLabel = "sản phẩm chỉ định";
-  if (products.length) {
-    const vIds = products.map((p) => p.variant_id).filter(Boolean);
-    if (vIds.length) {
-      try {
-        const { data: vList } = await db.from("product_variants").select("products(name)").in("variant_id", vIds).limit(1);
-        if (vList && vList[0]?.products?.name) targetProductLabel = vList[0].products.name;
-      } catch {}
-    }
-  }
-
-  // RÀNG BUỘC ĐIỀU KIỆN ÁP DỤNG:
-  // Đối với chương trình COMBO: BẮT BUỘC PHẢI ĐỦ TẤT CẢ CÁC ĐIỀU KIỆN (cả sản phẩm VÀ hóa đơn) mới áp dụng được mã!
-  if (products.length && invoice) {
-    const hasProduct = matchedLines.length > 0;
-    if (!hasProduct && !invoiceMet) {
-      const missing = Math.max(0, minInvoicePrice - subtotal);
-      throw new HttpError(400, `Chương trình combo "${d.name}" yêu cầu giỏ hàng phải có "${targetProductLabel}" VÀ tổng đơn hàng từ ${minInvoicePrice.toLocaleString("vi-VN")}đ (hiện còn thiếu ${missing.toLocaleString("vi-VN")}đ).`);
-    }
-    if (!hasProduct) {
-      throw new HttpError(400, `Chương trình combo "${d.name}" yêu cầu giỏ hàng phải có "${targetProductLabel}" mới áp dụng được mã này.`);
-    }
-    if (!invoiceMet) {
-      const missing = Math.max(0, minInvoicePrice - subtotal);
-      throw new HttpError(400, `Chương trình combo "${d.name}" yêu cầu tổng đơn hàng đạt từ ${minInvoicePrice.toLocaleString("vi-VN")}đ (hiện còn thiếu ${missing.toLocaleString("vi-VN")}đ).`);
-    }
-  } else if (invoice && !invoiceMet) {
-    const missing = Math.max(0, minInvoicePrice - subtotal);
-    throw new HttpError(400, `Mã "${clean}" yêu cầu tổng đơn hàng từ ${minInvoicePrice.toLocaleString("vi-VN")}đ (hiện còn thiếu ${missing.toLocaleString("vi-VN")}đ).`);
-  } else if (products.length && !matchedLines.length) {
-    throw new HttpError(400, `Mã "${clean}" chỉ áp dụng cho sản phẩm "${targetProductLabel}", giỏ hàng chưa có sản phẩm phù hợp.`);
-  }
-
-  const totalDiscount = voucherDiscountAmount + productDiscountAmount + invoiceDiscountAmount;
-
-  if (totalDiscount <= 0) {
-    throw new HttpError(400, "Đơn hàng chưa đạt điều kiện áp dụng mã giảm giá này.");
-  }
-
-  const descLabel = appliedDetails.length ? `${d.name} (${appliedDetails.join(", ")})` : d.name;
-
-  return {
-    discount_id: d.discount_id,
-    code: d.code,
-    label: descLabel,
-    amount: Math.min(totalDiscount, subtotal),
-    voucher: !!voucher,
-    details: appliedDetails,
-  };
+  return result;
 }
 
 async function getAvailablePromotionsForCart(cart, uid) {
-  const today = new Date().toISOString().slice(0, 10);
+  const nowMs = Date.now();
+  const promoMeta = readPromoMeta();
   const list = (x) => [].concat(x || []).filter(Boolean);
 
-  const { data: rawDiscounts } = await db.from("discounts")
-    .select("discount_id,name,code,begin_date,end_date,is_active,discount_by_voucher(*),discount_by_invoice(*),discount_by_product(*)")
-    .eq("is_active", true);
+  const [{ data: rawDiscounts }, { data: activeOrders }] = await Promise.all([
+    db.from("discounts")
+      .select("discount_id,name,code,begin_date,end_date,is_active,discount_by_voucher(*),discount_by_invoice(*),discount_by_product(*)")
+      .eq("is_active", true),
+    db.from("orders")
+      .select("discount_id,customer_id")
+      .neq("status", "cancelled")
+      .neq("status", "returned"),
+  ]);
 
   const activeDiscounts = (rawDiscounts || []).filter((d) => {
     if (!d.code || !String(d.code).trim()) return false;
-    const startOk = !d.begin_date || d.begin_date <= today;
-    const endOk = !d.end_date || d.end_date >= today;
-    return startOk && endOk;
+    const metaEntry = promoMeta[String(d.discount_id)] || {};
+    return isPromotionActiveNow(d, metaEntry, nowMs);
   });
 
   if (!activeDiscounts.length) return [];
 
-  // Lấy danh sách tên sản phẩm cho các variant trong quy tắc giảm giá
-  const allVarIds = [];
-  activeDiscounts.forEach((d) => {
-    list(d.discount_by_product).forEach((p) => {
-      if (p.variant_id) allVarIds.push(p.variant_id);
-    });
+  const globalOrderCounts = {};
+  const userOrderCounts = {};
+  (activeOrders || []).forEach((o) => {
+    if (!o.discount_id) return;
+    globalOrderCounts[o.discount_id] = (globalOrderCounts[o.discount_id] || 0) + 1;
+    if (uid && String(o.customer_id) === String(uid)) {
+      userOrderCounts[o.discount_id] = (userOrderCounts[o.discount_id] || 0) + 1;
+    }
   });
 
-  let varNameMap = {};
-  if (allVarIds.length) {
-    try {
-      const { data: vRows } = await db.from("product_variants")
-        .select("variant_id,pro_id,products(name)")
-        .in("variant_id", [...new Set(allVarIds)]);
-      (vRows || []).forEach((v) => {
-        varNameMap[v.variant_id] = v.products?.name || `Sản phẩm #${v.pro_id}`;
-      });
-    } catch (e) {
-      console.warn("Lỗi load product_variants cho promotions:", e.message);
-    }
-  }
-
-  // Lấy lịch sử dùng voucher của khách hàng
-  let userOrderCounts = {};
-  if (uid) {
-    try {
-      const { data: userOrders } = await db.from("orders")
-        .select("discount_id")
-        .eq("customer_id", uid)
-        .neq("status", "cancelled");
-      (userOrders || []).forEach((o) => {
-        if (o.discount_id) userOrderCounts[o.discount_id] = (userOrderCounts[o.discount_id] || 0) + 1;
-      });
-    } catch (e) {
-      console.warn("Lỗi load orders cho user promotions:", e.message);
-    }
-  }
-
-  const subtotal = cart?.subtotal || 0;
   const lines = cart?.lines || [];
 
-  const evaluated = activeDiscounts.map((d) => {
-    const voucher = list(d.discount_by_voucher)[0];
-    const invoice = list(d.discount_by_invoice)[0];
-    const products = list(d.discount_by_product);
+  const evaluated = activeDiscounts
+    .filter((d) => {
+      // Ẩn voucher phát riêng khỏi danh sách gợi ý của khách không được phát
+      const metaEntry = promoMeta[String(d.discount_id)] || {};
+      const grants = Array.isArray(metaEntry.voucherGrants) ? metaEntry.voucherGrants : [];
+      if (grants.length > 0 && uid) {
+        return grants.some((g) => String(g.customerId) === String(uid));
+      }
+      return true;
+    })
+    .map((d) => {
+      const metaEntry = promoMeta[String(d.discount_id)] || {};
+      const res = calculatePromotionWaterfall({
+        d,
+        metaEntry,
+        lines,
+        uid,
+        globalUsedOrders: globalOrderCounts[d.discount_id] || 0,
+        userUsedOrders: userOrderCounts[d.discount_id] || 0,
+        nowMs,
+      });
 
-    let eligible = true;
-    let reason = "Đủ điều kiện áp dụng";
-    let missingAmount = 0;
-    let targetProductNames = [];
+      const hasProd = list(d.discount_by_product).length > 0;
+      const hasInv = list(d.discount_by_invoice).length > 0 || (metaEntry.invoiceTiersConfig?.length > 0);
+      const hasVouch = list(d.discount_by_voucher).length > 0;
+      const type = (hasProd && hasInv) || (hasProd && hasVouch) || (hasInv && hasVouch)
+        ? "combo"
+        : hasInv
+          ? "invoice"
+          : hasProd
+            ? "product"
+            : "voucher";
 
-    // Tên các sản phẩm mục tiêu nếu có
-    products.forEach((p) => {
-      const name = varNameMap[p.variant_id];
-      if (name && !targetProductNames.includes(name)) targetProductNames.push(name);
+      return {
+        id: d.discount_id,
+        code: d.code,
+        name: d.name,
+        description: metaEntry.description || res.label || d.name,
+        type,
+        eligible: Boolean(res.eligible),
+        discountAmount: res.eligible ? Number(res.amount || 0) : 0,
+        potentialDiscount: Number(res.amount || 0),
+        reason: res.eligible ? (res.wasCapped ? "Đủ điều kiện (đã áp trần tối đa 40%)" : "Đủ điều kiện áp dụng") : (res.error || "Chưa đủ điều kiện"),
+        minTotal: res.minTotal || null,
+        missingAmount: res.missingAmount || 0,
+        endDate: d.end_date,
+        percent: metaEntry.voucherConfig?.discountValue || metaEntry.productConfig?.discountValue || list(d.discount_by_invoice)[0]?.discount_percentage || list(d.discount_by_voucher)[0]?.discount_percentage || 0,
+      };
     });
 
-    // 1. Kiểm tra giới hạn lượt dùng
-    if (voucher) {
-      if (voucher.usage_limit != null && voucher.times_used >= voucher.usage_limit) {
-        eligible = false;
-        reason = "Mã giảm giá đã hết lượt sử dụng";
-      } else if (voucher.limit_per_cus != null && (userOrderCounts[d.discount_id] || 0) >= voucher.limit_per_cus) {
-        eligible = false;
-        reason = "Bạn đã dùng hết lượt cho mã này";
-      }
-    }
-
-    // 2. Tính toán mức giảm theo sản phẩm
-    let productDiscount = 0;
-    let matchedLines = [];
-    if (products.length) {
-      products.forEach((rule) => {
-        const line = lines.find((l) => l.variantId === rule.variant_id);
-        if (line) {
-          const disc = Math.round((line.subtotal * Number(rule.discount_percentage)) / 100);
-          productDiscount += disc;
-          matchedLines.push(line);
-        }
-      });
-    }
-
-    // 3. Tính toán mức giảm theo hóa đơn
-    let invoiceDiscount = 0;
-    let invoiceMet = false;
-    let minInvoice = 0;
-    if (invoice) {
-      minInvoice = Number(invoice.min_total_price || 0);
-      invoiceMet = invoice.condition_type === "exact" ? subtotal === minInvoice : subtotal >= minInvoice;
-      if (invoiceMet) {
-        invoiceDiscount = Math.round((subtotal * Number(invoice.discount_percentage)) / 100);
-      } else {
-        missingAmount = Math.max(0, minInvoice - subtotal);
-      }
-    }
-
-    // 4. Mức giảm voucher toàn đơn
-    let voucherDiscount = 0;
-    if (voucher && Number(voucher.discount_percentage) > 0) {
-      voucherDiscount = Math.round((subtotal * Number(voucher.discount_percentage)) / 100);
-    }
-
-    const totalDiscount = voucherDiscount + productDiscount + invoiceDiscount;
-
-    // Phân loại kiểu khuyến mãi
-    let type = "voucher";
-    let desc = "";
-    const prodLabel = targetProductNames.length ? targetProductNames.join(", ") : "sản phẩm chỉ định";
-
-    if (products.length && invoice) {
-      type = "combo";
-      const pDisc = products[0]?.discount_percentage || 10;
-      const iDisc = invoice.discount_percentage || 5;
-      desc = `Giảm ${pDisc}% cho ${prodLabel} & Giảm thêm ${iDisc}% cho đơn từ ${minInvoice.toLocaleString("vi-VN")}đ`;
-
-      if (eligible) {
-        const hasMatchedProduct = matchedLines.length > 0;
-        // Bắt buộc phải đủ TẤT CẢ các điều kiện (cả sản phẩm VÀ giá trị hóa đơn) mới đủ điều kiện
-        if (hasMatchedProduct && invoiceMet) {
-          eligible = true;
-          reason = "Đủ tất cả điều kiện combo (sản phẩm & hóa đơn)";
-        } else {
-          eligible = false;
-          if (!hasMatchedProduct && !invoiceMet) {
-            reason = `Cần có "${prodLabel}" trong giỏ VÀ mua thêm ${missingAmount.toLocaleString("vi-VN")}đ`;
-          } else if (!hasMatchedProduct) {
-            reason = `Cần có "${prodLabel}" trong giỏ hàng để áp dụng combo`;
-          } else {
-            reason = `Cần mua thêm ${missingAmount.toLocaleString("vi-VN")}đ để đạt mức ${minInvoice.toLocaleString("vi-VN")}đ`;
-          }
-        }
-      }
-    } else if (invoice) {
-      type = "invoice";
-      desc = `Giảm ${invoice.discount_percentage}% cho đơn hàng từ ${minInvoice.toLocaleString("vi-VN")}đ`;
-      if (eligible) {
-        if (invoiceMet) {
-          eligible = true;
-          reason = "Đơn hàng đủ điều kiện áp dụng";
-        } else {
-          eligible = false;
-          reason = `Đơn tối thiểu ${minInvoice.toLocaleString("vi-VN")}đ (còn thiếu ${missingAmount.toLocaleString("vi-VN")}đ)`;
-        }
-      }
-    } else if (products.length) {
-      type = "product";
-      const pDisc = products[0]?.discount_percentage || 10;
-      desc = `Giảm ${pDisc}% cho ${prodLabel}`;
-      if (eligible) {
-        if (matchedLines.length > 0) {
-          eligible = true;
-          reason = "Có sản phẩm áp dụng trong giỏ hàng";
-        } else {
-          eligible = false;
-          reason = `Áp dụng khi giỏ hàng có "${prodLabel}"`;
-        }
-      }
-    } else {
-      type = "voucher";
-      const vDisc = voucher?.discount_percentage || 10;
-      desc = `Giảm ${vDisc}% cho toàn bộ đơn hàng`;
-      if (eligible) {
-        eligible = true;
-        reason = "Mã áp dụng cho toàn bộ đơn hàng";
-      }
-    }
-
-    const calculatedDiscountAmount = eligible ? Math.min(totalDiscount, subtotal) : 0;
-
-    return {
-      id: d.discount_id,
-      code: d.code,
-      name: d.name,
-      description: desc,
-      type,
-      eligible,
-      discountAmount: calculatedDiscountAmount,
-      potentialDiscount: totalDiscount,
-      reason,
-      minTotal: minInvoice || null,
-      missingAmount,
-      endDate: d.end_date,
-      percent: invoice?.discount_percentage || voucher?.discount_percentage || products[0]?.discount_percentage || 0,
-    };
-  });
-
-  // Xếp mức độ ưu tiên từ trên xuống:
-  // 1. Đủ điều kiện xếp trước
-  // 2. Trong nhóm đủ điều kiện: Tiết kiệm nhiều nhất xếp trên
-  // 3. Trong nhóm chưa đủ điều kiện: Số tiền thiếu ít nhất xếp trên (dễ đạt nhất)
   evaluated.sort((a, b) => {
     if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
     if (a.eligible) return b.discountAmount - a.discountAmount;
@@ -883,6 +737,7 @@ app.post("/api/vouchers/validate", auth, wrap(async (req, res) => {
 
 // ---------- đơn hàng ----------
 app.post("/api/orders", auth, wrap(async (req, res) => {
+  await withCheckoutLock(req.uid, async () => {
   const { recipientName, phone, address, addressId, method, code } = req.body || {};
   if (!PAYMENT_METHODS.includes(method)) throw new HttpError(400, "Phương thức thanh toán không hợp lệ.");
 
@@ -919,10 +774,11 @@ app.post("/api/orders", auth, wrap(async (req, res) => {
   const taxable = Math.max(0, cart.subtotal - discountAmount);
   const vatRate = 8;
   const vatAmount = Math.round(taxable * (vatRate / 100));
-  const shipping = shippingFor(cart.subtotal);
+  // Miễn phí vận chuyển xét theo giá trị hàng thực thu SAU giảm giá (tránh lỗ phí ship)
+  const shipping = shippingFor(taxable);
   const total = taxable + vatAmount + shipping;
 
-  const isPaidOnline = Boolean(method !== "cod" || req.body?.paid);
+  const isPaidOnline = method !== "cod";
   const order = one(must(await db.from("orders").insert({
     customer_id: req.uid,
     discount_id: discount?.discount_id || null,
@@ -956,7 +812,7 @@ app.post("/api/orders", auth, wrap(async (req, res) => {
 
   // trừ kho, tăng lượt dùng voucher, dọn giỏ
   for (const l of cart.lines) {
-    await db.from("product_variants").update({ stock_quantity: l.stock - l.quantity }).eq("variant_id", l.variantId);
+    await db.from("product_variants").update({ stock_quantity: Math.max(0, l.stock - l.quantity) }).eq("variant_id", l.variantId);
   }
   if (discount?.voucher) {
     const v = one(must(await db.from("discount_by_voucher").select("times_used").eq("discount_id", discount.discount_id).limit(1)));
@@ -1014,6 +870,7 @@ app.post("/api/orders", auth, wrap(async (req, res) => {
     hasInvoice: Boolean(invoice),
     invoiceId: invoice?.invoice_id || null,
     invoiceCode: invoice ? `HD-${String(invoice.invoice_id).padStart(5, "0")}` : null,
+  });
   });
 }));
 

@@ -839,18 +839,22 @@ h6 {
   overflow-y: auto;
 }
 
-#invoiceSplitLayout.no-detail {
+#invoiceSplitLayout.no-detail,
+#stockManagementLayout.no-detail {
   grid-template-columns: minmax(0, 1fr);
 }
 
-#invoiceDetailPanel {
-  padding: 15px 16px;
+#invoiceDetailPanel,
+#receiptDetailPanel {
+  padding: 0;
   top: 76px;
   max-height: none;
-  overflow: visible;
+  overflow: hidden;
+  border-radius: 16px;
 }
 
-#invoiceDetailPanel[hidden] {
+#invoiceDetailPanel[hidden],
+#receiptDetailPanel[hidden] {
   display: none !important;
 }
 
@@ -6979,6 +6983,581 @@ html[data-theme="dark"] .inv-doc-grand-lbl,
 html[data-theme="dark"] .inv-doc-grand-val {
   color: #6ee7b7 !important;
 }
+
+/* ==========================================================================
+   SUBFORM CHI TIẾT HÓA ĐƠN (3 KHỐI: SẢN PHẨM · TỔNG KẾT · THÔNG TIN CHUNG)
+   ========================================================================== */
+.inv-sf-wrap {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+}
+
+.inv-sf-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #eceef0;
+  background: #ffffff;
+}
+
+.inv-sf-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.inv-sf-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #111827;
+  letter-spacing: -0.01em;
+}
+
+.inv-sf-void-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.inv-sf-pending-tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.inv-sf-pdf-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 9px;
+  border: 1px solid #d9dde2;
+  background: #ffffff;
+  color: #1f2937;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.inv-sf-pdf-btn:hover {
+  border-color: #244336;
+  background: #f4f8f5;
+  color: #244336;
+}
+
+.inv-sf-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #fafbfc;
+}
+
+.inv-sf-card {
+  border: 1px solid #e7eaee;
+  border-radius: 13px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.inv-sf-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  background: #f8fafc;
+  border-bottom: 1px solid #eef0f3;
+  flex-wrap: wrap;
+}
+
+.inv-sf-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #111827;
+}
+
+.inv-sf-card-title.is-prod svg { color: #2563eb; }
+.inv-sf-card-title.is-pay svg { color: #059669; }
+.inv-sf-card-title.is-info svg { color: #2563eb; }
+
+.inv-sf-card-meta {
+  font-size: 12px;
+  color: #6b7280;
+  font-weight: 600;
+}
+
+/* BẢNG SẢN PHẨM TRONG HÓA ĐƠN */
+.inv-sf-table-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) 44px minmax(0, 1.05fr) auto;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #fcfcfd;
+  border-bottom: 1px solid #eef0f3;
+  font-size: 11px;
+  font-weight: 700;
+  color: #6b7280;
+}
+
+.inv-sf-prod-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 215px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #d5cfc0 transparent;
+}
+
+.inv-sf-prod-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.inv-sf-prod-list::-webkit-scrollbar-thumb {
+  background: #d5cfc0;
+  border-radius: 999px;
+}
+
+.inv-sf-prod-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) 44px minmax(0, 1.05fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 1px solid #f2f4f7;
+}
+
+.inv-sf-prod-row:last-child {
+  border-bottom: none;
+}
+
+.inv-sf-prod-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.inv-sf-prod-thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid #eceef0;
+  background: #f8fafc;
+  flex: 0 0 auto;
+}
+
+.inv-sf-prod-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.inv-sf-prod-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #111827;
+  line-height: 1.3;
+}
+
+.inv-sf-prod-spec {
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.inv-sf-qty-cell {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #374151;
+  white-space: nowrap;
+}
+
+.inv-sf-price-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+}
+
+.inv-sf-price-orig {
+  color: #6b7280;
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-sf-price-disc {
+  color: #9ca3af;
+}
+
+.inv-sf-price-disc.has-disc {
+  color: #059669;
+  font-weight: 700;
+}
+
+.inv-sf-sub-cell {
+  text-align: right;
+  font-size: 13px;
+  font-weight: 800;
+  color: #111827;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.inv-sf-empty-row {
+  padding: 14px;
+  text-align: center;
+  font-size: 12.5px;
+  color: #6b7280;
+  font-style: italic;
+}
+
+/* TỔNG KẾT THANH TOÁN */
+.inv-sf-total-inline {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.inv-sf-total-lbl {
+  font-size: 12px;
+  color: #6b7280;
+  font-weight: 600;
+}
+
+.inv-sf-total-val {
+  font-size: 19px;
+  font-weight: 900;
+  color: #111827;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.inv-sf-pay-grid,
+.inv-sf-info-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 18px;
+  padding: 13px 14px;
+}
+
+.inv-sf-pay-col {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.inv-sf-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.inv-sf-kv.is-full {
+  grid-column: 1 / -1;
+}
+
+.inv-sf-k {
+  font-size: 11.5px;
+  color: #6b7280;
+  font-weight: 500;
+}
+
+.inv-sf-k-sub {
+  font-size: 11px;
+  color: #9ca3af;
+}
+
+.inv-sf-v {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #111827;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.inv-sf-v.is-green {
+  color: #16a34a;
+}
+
+.inv-sf-v.is-amber {
+  color: #b45309;
+}
+
+.inv-sf-v.is-bold {
+  font-weight: 800;
+}
+
+/* FOOTER XỬ LÝ ĐƠN HÀNG / PHIẾU NHẬP */
+.inv-sf-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid #eceef0;
+  background: #ffffff;
+}
+
+.inv-sf-footer-lbl {
+  font-size: 13px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.inv-sf-footer-status {
+  font-size: 13px;
+  font-weight: 700;
+  color: #15803d;
+}
+
+.inv-sf-footer-status.is-void {
+  color: #b91c1c;
+}
+
+.inv-sf-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 15px;
+  border-radius: 9px;
+  border: none;
+  background: var(--admin-green, #244336);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.12s ease;
+}
+
+.inv-sf-action-btn:hover {
+  background: #1a3328;
+}
+
+.inv-sf-action-btn:active {
+  transform: translateY(1px);
+}
+
+/* DARK MODE CHO SUBFORM HÓA ĐƠN MỚI */
+html[data-theme="dark"] .inv-sf-wrap,
+html[data-theme="dark"] .inv-sf-topbar,
+html[data-theme="dark"] .inv-sf-card,
+html[data-theme="dark"] .inv-sf-footer {
+  background: var(--ignara-card) !important;
+  border-color: var(--ignara-line-2) !important;
+}
+
+html[data-theme="dark"] .inv-sf-body,
+html[data-theme="dark"] .inv-sf-card-head,
+html[data-theme="dark"] .inv-sf-table-head {
+  background: var(--ignara-card-2) !important;
+  border-color: var(--ignara-line-2) !important;
+}
+
+html[data-theme="dark"] .inv-sf-title,
+html[data-theme="dark"] .inv-sf-card-title,
+html[data-theme="dark"] .inv-sf-prod-name,
+html[data-theme="dark"] .inv-sf-sub-cell,
+html[data-theme="dark"] .inv-sf-total-val,
+html[data-theme="dark"] .inv-sf-v,
+html[data-theme="dark"] .inv-sf-footer-lbl {
+  color: var(--ignara-ink) !important;
+}
+
+html[data-theme="dark"] .inv-sf-card-meta,
+html[data-theme="dark"] .inv-sf-table-head,
+html[data-theme="dark"] .inv-sf-prod-spec,
+html[data-theme="dark"] .inv-sf-qty-cell,
+html[data-theme="dark"] .inv-sf-price-orig,
+html[data-theme="dark"] .inv-sf-price-disc,
+html[data-theme="dark"] .inv-sf-total-lbl,
+html[data-theme="dark"] .inv-sf-k,
+html[data-theme="dark"] .inv-sf-k-sub {
+  color: var(--ignara-muted) !important;
+}
+
+html[data-theme="dark"] .inv-sf-v.is-green,
+html[data-theme="dark"] .inv-sf-price-disc.has-disc,
+html[data-theme="dark"] .inv-sf-footer-status {
+  color: #6ee7b7 !important;
+}
+
+html[data-theme="dark"] .inv-sf-v.is-amber {
+  color: #fcd34d !important;
+}
+
+html[data-theme="dark"] .inv-sf-pending-tag {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+
+html[data-theme="dark"] .inv-sf-action-btn {
+  background: #2f5c49;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .inv-sf-action-btn:hover {
+  background: #3a7059;
+}
+
+html[data-theme="dark"] .inv-sf-pdf-btn {
+  background: var(--ignara-card-2);
+  border-color: var(--ignara-line-2);
+  color: var(--ignara-ink);
+}
+
+html[data-theme="dark"] .inv-sf-prod-row {
+  border-bottom-color: rgba(255, 255, 255, 0.07);
+}
+
+/* ==========================================================================
+   CHÚ THÍCH (LEGEND) CHO 2 BIỂU ĐỒ BÁO CÁO (THU-CHI-LỢI NHUẬN & SẢN PHẨM × QUÝ)
+   ========================================================================== */
+.report-chart-legend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #e7ece6;
+}
+
+.report-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #374151;
+}
+
+.report-legend-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex: 0 0 auto;
+  display: inline-block;
+}
+
+.report-legend-swatch.g-rev {
+  background: linear-gradient(180deg, #528c64, var(--admin-green));
+}
+
+.report-legend-swatch.g-cost {
+  background: linear-gradient(180deg, #e08a8a, #c0392b);
+}
+
+.report-legend-swatch.g-profit {
+  background: linear-gradient(180deg, #d8b46a, #b18a4b);
+}
+
+.report-legend-val {
+  font-weight: 700;
+  color: #111827;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-quarter-legend {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #e7ece6;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.report-quarter-legend.is-single {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.report-quarter-legend.is-many {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.report-q-leg-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.report-q-leg-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #111827;
+  margin-bottom: 2px;
+}
+
+.report-q-leg-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 11.8px;
+  line-height: 1.35;
+  color: #4b5563;
+}
+
+.report-q-leg-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-top: 3px;
+  flex: 0 0 auto;
+}
+
+.report-q-leg-name {
+  min-width: 0;
+  word-break: break-word;
+}
+
+.report-q-leg-empty {
+  font-size: 11.5px;
+  color: #9ca3af;
+  font-style: italic;
+}
+
+@media (max-width: 900px) {
+  .report-quarter-legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+html[data-theme="dark"] .report-chart-legend,
+html[data-theme="dark"] .report-quarter-legend {
+  border-top-color: rgba(255, 255, 255, 0.1);
+}
+
+html[data-theme="dark"] .report-legend-item,
+html[data-theme="dark"] .report-q-leg-row {
+  color: var(--ignara-muted) !important;
+}
+
+html[data-theme="dark"] .report-legend-val,
+html[data-theme="dark"] .report-q-leg-title {
+  color: var(--ignara-ink) !important;
+}
+
+
 
 
 
