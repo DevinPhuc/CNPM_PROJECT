@@ -3510,7 +3510,7 @@
       removePaginationBar("stockTable");
       table.innerHTML = '<div class="admin-empty">Không tìm thấy phiếu nhập nào</div>';
       state.selectedReceiptId = null;
-      renderReceiptDetailPanel(null, true);
+      renderReceiptDetailPanel(null);
       return;
     }
 
@@ -3537,17 +3537,16 @@
       `${state.receiptSortDescending ? "desc" : "asc"}::${filter}`
     );
 
-    if (!pageRows.some((receipt) => Number(receipt.id) === Number(state.selectedReceiptId))) {
-      state.selectedReceiptId = pageRows[0].id;
+    if (state.selectedReceiptId !== null &&
+        !pageRows.some((receipt) => Number(receipt.id) === Number(state.selectedReceiptId))) {
+      state.selectedReceiptId = null;
     }
 
-    const receiptGrid = "90px 130px 110px 76px 98px 109px 110px";
-    table.innerHTML = buildRowHeader(["Mã phiếu", "Nhà cung cấp", "Mặt hàng", "Số lượng", "Ngày nhập", "Tổng tiền", "Trạng thái"], receiptGrid) +
+    const receiptGrid = "minmax(0, 0.75fr) minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr)";
+    table.innerHTML = buildRowHeader(["Mã phiếu", "Nhà cung cấp", "Ngày nhập", "Tổng tiền", "Trạng thái"], receiptGrid) +
       pageRows.map((item) => {
-        const items = item.items || [];
-        const totalQuantity = items.reduce((sum, receiptItem) => sum + (Number(receiptItem.quantity) || 0), 0);
         return `
-          <div class="admin-row clickable-row receipt-list-row receipt-status-${getReceiptStatusKey(item)} ${Number(state.selectedReceiptId) === Number(item.id) ? "selected-row" : ""}"
+          <div class="admin-row clickable-row receipt-list-row receipt-status-${getReceiptStatusKey(item)} ${state.selectedReceiptId !== null && Number(state.selectedReceiptId) === Number(item.id) ? "selected-row" : ""}"
                id="receipt-row-${Number(item.id)}"
                role="button"
                tabindex="0"
@@ -3556,8 +3555,6 @@
                style="grid-template-columns: ${receiptGrid};">
             <strong class="receipt-list-code">${escapeReceiptHtml(item.code)}</strong>
             <span class="receipt-list-supplier">${escapeReceiptHtml(item.supplier || "--")}</span>
-            <strong class="receipt-list-item-count" style="color:var(--admin-green);">${items.length} loại hàng</strong>
-            <span class="receipt-list-quantity" style="font-weight:600; color:#10b981;">${totalQuantity}</span>
             <small class="receipt-list-date">${formatDate(item.date)}</small>
             <strong class="receipt-list-total" style="color:var(--admin-gold);">${formatMoney(item.totalAmount)}</strong>
             <span class="receipt-list-status">${renderStatusBadge(item.status || RECEIPT_STATUS_LABELS.received)}</span>
@@ -3584,20 +3581,19 @@
     renderReceiptDetailPanel(id);
   };
 
-  function renderReceiptDetailPanel(id, noResults = false) {
+  function renderReceiptDetailPanel(id) {
     const panel = document.getElementById("receiptDetailPanel");
     if (!panel) return;
     const receipt = state.stock.find((item) => Number(item.id) === Number(id));
     if (!receipt) {
-      panel.innerHTML = `
-        <div class="admin-detail-placeholder">
-          <span style="font-size:36px; display:block; margin-bottom:12px;">📦</span>
-          <h4>${noResults ? "Không có phiếu nhập" : "Chi tiết phiếu nhập"}</h4>
-          <p>${noResults ? "Không tìm thấy phiếu nhập phù hợp với điều kiện tìm kiếm." : "Nhấp vào một phiếu trong danh sách để xem thông tin chi tiết tại đây."}</p>
-        </div>
-      `;
+      panel.setAttribute("hidden", "");
+      document.getElementById("stockManagementLayout")?.classList.add("no-detail");
+      panel.innerHTML = "";
       return;
     }
+
+    panel.removeAttribute("hidden");
+    document.getElementById("stockManagementLayout")?.classList.remove("no-detail");
 
     const statusKey = getReceiptStatusKey(receipt);
     const items = receipt.items || [];
@@ -3609,59 +3605,66 @@
       : "";
 
     panel.innerHTML = `
-      <div class="side-detail-content">
-        <div class="side-detail-header" style="align-items: flex-start; margin-bottom: 12px;">
-          <div>
-            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
-              <span class="detail-badge" style="background: #fef3c7; color: #92400e; font-weight: 700;">
-                CHI TIẾT PHIẾU NHẬP
-              </span>
-              <strong style="color: #64748b; font-size: 13px;">${escapeReceiptHtml(receipt.code)}</strong>
+      <div class="side-detail-content receipt-detail-content">
+        <div class="receipt-detail-header">
+          <div class="receipt-detail-summary">
+            <div class="receipt-detail-kicker">
+              <span class="detail-badge">CHI TIẾT PHIẾU NHẬP</span>
+              <strong>${escapeReceiptHtml(receipt.code)}</strong>
             </div>
-            <!-- Số tiền đầu tiên to rõ nhất ngay tại đầu phiếu nhập -->
-            <div style="font-size: 28px; font-weight: 900; color: #b45309; letter-spacing: -0.5px; line-height: 1.15; margin: 4px 0 2px 0;">
-              ${formatMoney(receipt.totalAmount)}
-            </div>
-            <small style="color: #64748b; font-size: 12px; display: block; margin-top: 2px;">
-              Ngày nhập: <strong>${escapeReceiptHtml(formatDate(receipt.date))}</strong>
-            </small>
+            <div class="receipt-detail-amount">${formatMoney(receipt.totalAmount)}</div>
+            <p class="receipt-detail-date">Ngày nhập: <strong>${escapeReceiptHtml(formatDate(receipt.date))}</strong></p>
           </div>
-          <div>
+          <div class="receipt-detail-status">
             ${renderStatusBadge(RECEIPT_STATUS_LABELS[statusKey])}
           </div>
         </div>
 
-        <div style="margin-top:8px;">
-          <strong class="inv-items-heading" style="display:block;margin-bottom:9px;">Danh sách mặt hàng (${items.length})</strong>
-          <div style="display:grid;gap:8px;">
+        <section class="receipt-info-card" aria-label="Thông tin nhập kho">
+          <h3>THÔNG TIN NHẬP KHO</h3>
+          <dl>
+            <div class="receipt-info-row">
+              <dt>Nhà cung cấp:</dt>
+              <dd>${escapeReceiptHtml(receipt.supplier || "--")}</dd>
+            </div>
+            <div class="receipt-info-row">
+              <dt>Ngày nhập:</dt>
+              <dd>${escapeReceiptHtml(formatDate(receipt.date))}</dd>
+            </div>
+            <div class="receipt-info-row">
+              <dt>Ghi chú:</dt>
+              <dd>${escapeReceiptHtml(receipt.note || "--")}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="receipt-items-section" aria-label="Danh sách mặt hàng nhập">
+          <div class="receipt-items-heading">
+            <h3>DANH SÁCH MẶT HÀNG (${items.length} MÓN)</h3>
+            <span>Tổng: ${totalQuantity} SP</span>
+          </div>
+          <div class="receipt-item-list">
             ${items.length ? items.map((item) => `
-              <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px; gap:10px;">
-                  <strong style="font-size:13.5px; color:#0f172a; line-height:1.4; flex:1;">${escapeReceiptHtml(item.productName || "Sản phẩm")}</strong>
-                  <div style="text-align:right; flex-shrink:0;">
-                    <span style="font-size:11px; color:#64748b; margin-right:4px;">Thành tiền:</span>
-                    <strong style="font-size:14.5px; font-weight:800; color:#b45309;">${formatMoney(item.subtotal)}</strong>
-                  </div>
+              <article class="receipt-item-card">
+                <div class="receipt-item-head">
+                  <strong>${escapeReceiptHtml(item.productName || "Sản phẩm")}</strong>
+                  <span>Thành tiền: <strong>${formatMoney(item.subtotal)}</strong></span>
                 </div>
-                <div style="display:flex;justify-content:space-between;gap:8px;">
-                  <span style="color:var(--admin-muted);">Thành tiền</span>
-                  <strong style="color:var(--admin-gold);">${formatMoney(item.subtotal)}</strong>
+                <div class="receipt-item-metrics">
+                  <span>Số lượng: <strong>${Number(item.quantity) || 0}</strong></span>
+                  <span>Đơn giá nhập: <strong>${formatMoney(item.unitCost)}</strong></span>
                 </div>
-              </div>
+              </article>
             `).join("") : '<div class="admin-empty">Phiếu chưa có chi tiết mặt hàng.</div>'}
           </div>
+        </section>
+
+        <div class="receipt-total-card">
+          <span>TỔNG TIỀN PHIẾU NHẬP:</span>
+          <strong>${formatMoney(receipt.totalAmount)}</strong>
         </div>
 
-        <div style="display:flex; justify-content:space-between; align-items:center; background:linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%); border:1.5px solid #f59e0b; border-radius:8px; padding:11px 14px; margin-top:8px; box-shadow:0 1px 3px rgba(245,158,11,0.1);">
-          <span style="font-size:13px; font-weight:800; color:#78350f; text-transform:uppercase; letter-spacing:0.5px;">
-            Tổng tiền phiếu nhập:
-          </span>
-          <strong style="font-size:19px; font-weight:900; color:#b45309;">
-            ${formatMoney(receipt.totalAmount)}
-          </strong>
-        </div>
-
-        ${actions ? `<div style="margin-top:16px;">${actions}</div>` : ""}
+        ${actions ? `<div class="receipt-detail-actions">${actions}</div>` : ""}
       </div>
     `;
   }
