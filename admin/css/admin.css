@@ -470,11 +470,11 @@ h6 {
   padding: 20px 22px;
 }
 
-.admin-kpi+.admin-kpi {
+.admin-kpi + .admin-kpi {
   border-left: 1px solid var(--admin-line);
 }
 
-.admin-kpi>span {
+.admin-kpi > span {
   color: var(--admin-muted);
   font-size: 12px;
 }
@@ -733,18 +733,18 @@ h6 {
   display: none !important;
 }
 
-#stockTable>.header-row,
-#stockTable>.receipt-list-row {
+#stockTable > .header-row,
+#stockTable > .receipt-list-row {
   width: 100%;
   min-width: 100%;
   box-sizing: border-box;
 }
 
-#stockTable>.receipt-list-row>* {
+#stockTable > .receipt-list-row > * {
   min-width: 0;
 }
 
-#stockTable>.header-row>* {
+#stockTable > .header-row > * {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -767,11 +767,11 @@ h6 {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  #stockTable>.header-row {
+  #stockTable > .header-row {
     display: none !important;
   }
 
-  #stockTable>.receipt-list-row {
+  #stockTable > .receipt-list-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto !important;
     grid-template-areas:
@@ -786,9 +786,9 @@ h6 {
     box-sizing: border-box;
   }
 
-  #stockTable>.receipt-list-row.selected-row,
-  #stockTable>.receipt-list-row.selected-row.receipt-status-pending,
-  #stockTable>.receipt-list-row.selected-row.receipt-status-received {
+  #stockTable > .receipt-list-row.selected-row,
+  #stockTable > .receipt-list-row.selected-row.receipt-status-pending,
+  #stockTable > .receipt-list-row.selected-row.receipt-status-received {
     background: #fdf6ec !important;
     border-left: 4px solid var(--admin-gold) !important;
     padding-left: 11px;
@@ -817,9 +817,9 @@ h6 {
   }
 }
 
-#stockTable>.receipt-list-row.selected-row,
-#stockTable>.receipt-list-row.selected-row.receipt-status-pending,
-#stockTable>.receipt-list-row.selected-row.receipt-status-received {
+#stockTable > .receipt-list-row.selected-row,
+#stockTable > .receipt-list-row.selected-row.receipt-status-pending,
+#stockTable > .receipt-list-row.selected-row.receipt-status-received {
   background: #fdf6ec !important;
   border-left: 4px solid var(--admin-gold) !important;
   box-shadow:
@@ -1381,24 +1381,30 @@ h6 {
 }
 
 .product-thumb-one {
-  background: linear-gradient(135deg,
-      #d4c8a9 0 34%,
-      #f1eee6 34% 65%,
-      #aaa98b 65%);
+  background: linear-gradient(
+    135deg,
+    #d4c8a9 0 34%,
+    #f1eee6 34% 65%,
+    #aaa98b 65%
+  );
 }
 
 .product-thumb-two {
-  background: linear-gradient(135deg,
-      #c7d0c3 0 35%,
-      #edf0e9 35% 68%,
-      #899d8c 68%);
+  background: linear-gradient(
+    135deg,
+    #c7d0c3 0 35%,
+    #edf0e9 35% 68%,
+    #899d8c 68%
+  );
 }
 
 .product-thumb-three {
-  background: linear-gradient(135deg,
-      #dbc3bd 0 34%,
-      #f3ece8 34% 67%,
-      #b18577 67%);
+  background: linear-gradient(
+    135deg,
+    #dbc3bd 0 34%,
+    #f3ece8 34% 67%,
+    #b18577 67%
+  );
 }
 
 .product-card h3 {
@@ -1808,7 +1814,9 @@ h6 {
   color: var(--admin-muted);
   cursor: pointer;
   white-space: nowrap;
-  transition: color 0.24s ease, background-color 0.2s ease;
+  transition:
+    color 0.24s ease,
+    background-color 0.2s ease;
 }
 
 .analytics-tab-btn:not(.active):hover,
@@ -1913,13 +1921,13 @@ h6 {
 /* BỘ LỌC PILL (SEGMENTED CONTROL) CHO 2 BẢNG BÁO CÁO CHÍNH - Đã đồng bộ cùng .analytics-filter-tabs ở trên */
 
 /* BIỂU ĐỒ CỘT NHÓM (thu / chi / lợi nhuận theo quý) */
-.report-duo-grid>.chart-card {
+.report-duo-grid > .chart-card {
   display: flex;
   flex-direction: column;
 }
 
 /* Biểu đồ cao bằng bảng bên trái: vùng vẽ giãn hết chiều cao thẻ */
-.report-duo-grid>.chart-card .bar-chart-container {
+.report-duo-grid > .chart-card .bar-chart-container {
   flex: 1 1 auto;
   height: auto;
   min-height: 220px;
@@ -2041,7 +2049,7 @@ h6 {
   padding: 16px;
 }
 
-.stat-box+.stat-box {
+.stat-box + .stat-box {
   border-left: 1px solid var(--admin-line);
 }
 
@@ -2208,14 +2216,13 @@ h6 {
   }
 
   .stat-box,
-  .stat-box+.stat-box {
+  .stat-box + .stat-box {
     border-bottom: 1px solid var(--admin-line);
     border-left: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-
   *,
   *::before,
   *::after {
@@ -2396,7 +2403,6 @@ h6 {
   color: #ffffff;
 }
 
-
 /* ENHANCED ANALYTICS CHART STYLING */
 .donut-legend-card {
   display: flex;
@@ -2522,8 +2528,10 @@ html[data-theme="light"] {
   --ignara-line: rgba(20, 20, 24, 0.08);
   --ignara-line-2: rgba(20, 20, 24, 0.15);
   --ignara-top-light: rgba(255, 255, 255, 0.75);
-  --ignara-shadow: 0 1px 2px rgba(30, 24, 20, 0.05), 0 16px 34px -22px rgba(30, 24, 20, 0.32);
-  --ignara-shadow-lg: 0 2px 6px rgba(30, 24, 20, 0.08), 0 30px 60px -24px rgba(30, 24, 20, 0.4);
+  --ignara-shadow:
+    0 1px 2px rgba(30, 24, 20, 0.05), 0 16px 34px -22px rgba(30, 24, 20, 0.32);
+  --ignara-shadow-lg:
+    0 2px 6px rgba(30, 24, 20, 0.08), 0 30px 60px -24px rgba(30, 24, 20, 0.4);
   --ignara-thumb: #1d1e21;
   --ignara-on-thumb: #f7f6f4;
   --ignara-accent-glow: rgba(52, 91, 74, 0.28);
@@ -2561,8 +2569,10 @@ html[data-theme="dark"] {
   --ignara-line: rgba(255, 255, 255, 0.07);
   --ignara-line-2: rgba(255, 255, 255, 0.13);
   --ignara-top-light: rgba(255, 255, 255, 0.06);
-  --ignara-shadow: 0 1px 1px rgba(0, 0, 0, 0.25), 0 22px 40px -22px rgba(0, 0, 0, 0.75);
-  --ignara-shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.4), 0 34px 70px -24px rgba(0, 0, 0, 0.9);
+  --ignara-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.25), 0 22px 40px -22px rgba(0, 0, 0, 0.75);
+  --ignara-shadow-lg:
+    0 2px 6px rgba(0, 0, 0, 0.4), 0 34px 70px -24px rgba(0, 0, 0, 0.9);
   --ignara-thumb: #f3f1ed;
   --ignara-on-thumb: #26282c;
   --ignara-accent-glow: rgba(238, 82, 48, 0.42);
@@ -2590,7 +2600,9 @@ html[data-theme="dark"] {
   place-items: center;
   cursor: pointer;
   flex-shrink: 0;
-  box-shadow: inset 0 1px 0 var(--ignara-top-light), var(--ignara-shadow);
+  box-shadow:
+    inset 0 1px 0 var(--ignara-top-light),
+    var(--ignara-shadow);
   transition:
     background-color 0.22s var(--ignara-ease-out),
     border-color 0.22s var(--ignara-ease-out),
@@ -2610,7 +2622,9 @@ html[data-theme="dark"] {
 }
 
 .admin-theme-btn .theme-icon {
-  transition: transform 0.5s var(--ignara-ease-spring), opacity 0.25s ease;
+  transition:
+    transform 0.5s var(--ignara-ease-spring),
+    opacity 0.25s ease;
 }
 
 /* Light mode shows Moon icon (to switch to Dark) or Sun/Moon; in Hình 1: Dark mode shows Sun icon, Light mode shows Moon icon */
@@ -2680,7 +2694,9 @@ html[data-theme="dark"] .admin-theme-btn .theme-icon-moon {
   background: var(--ignara-card);
   border: 1px solid var(--ignara-line-2);
   color: var(--ignara-ink);
-  box-shadow: inset 0 1px 0 var(--ignara-top-light), var(--ignara-shadow);
+  box-shadow:
+    inset 0 1px 0 var(--ignara-top-light),
+    var(--ignara-shadow);
   transition:
     background-color 0.22s var(--ignara-ease-out),
     border-color 0.22s var(--ignara-ease-out),
@@ -2714,7 +2730,9 @@ html[data-theme="dark"] .admin-theme-btn .theme-icon-moon {
   background: var(--ignara-panel);
   color: var(--ignara-ink);
   border: 1px solid var(--ignara-line-2);
-  box-shadow: inset 0 1px 0 var(--ignara-top-light), var(--ignara-shadow-lg);
+  box-shadow:
+    inset 0 1px 0 var(--ignara-top-light),
+    var(--ignara-shadow-lg);
   transform-origin: top right;
   animation: ignaraPopoverSpring 0.34s var(--ignara-ease-spring);
 }
@@ -2793,7 +2811,9 @@ html[data-theme="dark"] .admin-theme-btn .theme-icon-moon {
 .dropdown-theme-item svg {
   color: var(--ignara-muted);
   flex-shrink: 0;
-  transition: transform 0.35s var(--ignara-ease-spring), color 0.18s ease;
+  transition:
+    transform 0.35s var(--ignara-ease-spring),
+    color 0.18s ease;
 }
 
 .dropdown-theme-item:hover {
@@ -2814,7 +2834,9 @@ html[data-theme="dark"] .admin-theme-btn .theme-icon-moon {
   transform: scale(0.6);
   font-weight: 800;
   color: var(--ignara-ink);
-  transition: opacity 0.2s ease, transform 0.28s var(--ignara-ease-spring);
+  transition:
+    opacity 0.2s ease,
+    transform 0.28s var(--ignara-ease-spring);
 }
 
 .dropdown-theme-item.is-active {
@@ -3008,7 +3030,9 @@ html[data-theme="dark"] .admin-theme-btn .theme-icon-moon {
 .admin-kpi {
   position: relative;
   overflow: hidden;
-  box-shadow: inset 0 1px 0 var(--ignara-top-light), var(--ignara-shadow);
+  box-shadow:
+    inset 0 1px 0 var(--ignara-top-light),
+    var(--ignara-shadow);
   transition:
     transform 0.38s var(--ignara-ease-out),
     box-shadow 0.38s var(--ignara-ease-out),
@@ -3035,12 +3059,16 @@ html[data-theme="dark"] .admin-theme-btn .theme-icon-moon {
 
 .admin-kpi:hover {
   transform: translateY(-4px);
-  box-shadow: inset 0 1px 0 var(--ignara-top-light), var(--ignara-shadow-lg);
+  box-shadow:
+    inset 0 1px 0 var(--ignara-top-light),
+    var(--ignara-shadow-lg);
 }
 
 .admin-kpi strong {
   font-variant-numeric: tabular-nums;
-  transition: transform 0.28s var(--ignara-ease-spring), color 0.22s ease;
+  transition:
+    transform 0.28s var(--ignara-ease-spring),
+    color 0.22s ease;
 }
 
 .admin-kpi:hover strong {
@@ -3055,7 +3083,9 @@ html[data-theme="dark"] .admin-theme-btn .theme-icon-moon {
 
 .admin-module.active .admin-panel,
 .admin-module.active .stat-box {
-  box-shadow: inset 0 1px 0 var(--ignara-top-light), var(--ignara-shadow);
+  box-shadow:
+    inset 0 1px 0 var(--ignara-top-light),
+    var(--ignara-shadow);
   transition:
     transform 0.35s var(--ignara-ease-out),
     box-shadow 0.35s var(--ignara-ease-out),
@@ -3078,7 +3108,9 @@ html[data-theme="dark"] .admin-theme-btn .theme-icon-moon {
 
 .stat-box:hover {
   transform: translateY(-3px);
-  box-shadow: inset 0 1px 0 var(--ignara-top-light), var(--ignara-shadow-lg);
+  box-shadow:
+    inset 0 1px 0 var(--ignara-top-light),
+    var(--ignara-shadow-lg);
 }
 
 /* Table rows smooth hover & stagger */
@@ -3255,10 +3287,14 @@ html[data-theme="dark"] .admin-row.clickable-row:hover {
 
 html[data-theme="dark"] .admin-row.clickable-row.selected-row,
 html[data-theme="dark"] .admin-row.clickable-row.selected-row:hover,
-html[data-theme="dark"] #stockTable>.receipt-list-row.selected-row,
-html[data-theme="dark"] #stockTable>.receipt-list-row.selected-row.receipt-status-pending,
-html[data-theme="dark"] #stockTable>.receipt-list-row.selected-row.receipt-status-received,
-html[data-theme="dark"] #stockTable>.receipt-list-row.selected-row:hover {
+html[data-theme="dark"] #stockTable > .receipt-list-row.selected-row,
+html[data-theme="dark"]
+  #stockTable
+  > .receipt-list-row.selected-row.receipt-status-pending,
+html[data-theme="dark"]
+  #stockTable
+  > .receipt-list-row.selected-row.receipt-status-received,
+html[data-theme="dark"] #stockTable > .receipt-list-row.selected-row:hover {
   background: var(--ignara-card-2) !important;
   color: var(--ignara-ink) !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
@@ -3271,16 +3307,27 @@ html[data-theme="dark"] #stockTable>.receipt-list-row.selected-row:hover {
 }
 
 html[data-theme="dark"] .admin-row.clickable-row.selected-row strong,
-html[data-theme="dark"] .admin-row.clickable-row.selected-row span:not(.status-badge):not(.table-tag),
-html[data-theme="dark"] #stockTable>.receipt-list-row.selected-row .receipt-list-code,
-html[data-theme="dark"] #stockTable>.receipt-list-row.selected-row .receipt-list-supplier,
-html[data-theme="dark"] #stockTable>.receipt-list-row.selected-row .receipt-list-total {
+html[data-theme="dark"]
+  .admin-row.clickable-row.selected-row
+  span:not(.status-badge):not(.table-tag),
+html[data-theme="dark"]
+  #stockTable
+  > .receipt-list-row.selected-row
+  .receipt-list-code,
+html[data-theme="dark"]
+  #stockTable
+  > .receipt-list-row.selected-row
+  .receipt-list-supplier,
+html[data-theme="dark"]
+  #stockTable
+  > .receipt-list-row.selected-row
+  .receipt-list-total {
   color: var(--ignara-ink) !important;
 }
 
 /* Hình 1: Dòng chữ "Hoạt động" (.badge-success) của dòng được chọn hiện sáng màu xanh lá */
 .admin-row.selected-row .status-badge.badge-success,
-#stockTable>.receipt-list-row.selected-row .status-badge.badge-success {
+#stockTable > .receipt-list-row.selected-row .status-badge.badge-success {
   background: #dcfce7 !important;
   color: #15803d !important;
   border: 1px solid #22c55e !important;
@@ -3289,14 +3336,21 @@ html[data-theme="dark"] #stockTable>.receipt-list-row.selected-row .receipt-list
 }
 
 .admin-row.selected-row .status-badge.badge-success::before,
-#stockTable>.receipt-list-row.selected-row .status-badge.badge-success::before {
+#stockTable
+  > .receipt-list-row.selected-row
+  .status-badge.badge-success::before {
   background: #16a34a !important;
   box-shadow: 0 0 6px rgba(22, 163, 74, 0.65);
 }
 
 html[data-theme="dark"] .admin-row.selected-row .status-badge.badge-success,
-html[data-theme="dark"] .admin-row.clickable-row.selected-row .status-badge.badge-success,
-html[data-theme="dark"] #stockTable>.receipt-list-row.selected-row .status-badge.badge-success {
+html[data-theme="dark"]
+  .admin-row.clickable-row.selected-row
+  .status-badge.badge-success,
+html[data-theme="dark"]
+  #stockTable
+  > .receipt-list-row.selected-row
+  .status-badge.badge-success {
   background: rgba(16, 185, 129, 0.2) !important;
   color: #4ade80 !important;
   border: 1px solid #34d399 !important;
@@ -3305,15 +3359,25 @@ html[data-theme="dark"] #stockTable>.receipt-list-row.selected-row .status-badge
   box-shadow: 0 0 14px rgba(16, 185, 129, 0.34) !important;
 }
 
-html[data-theme="dark"] .admin-row.selected-row .status-badge.badge-success::before,
-html[data-theme="dark"] .admin-row.clickable-row.selected-row .status-badge.badge-success::before,
-html[data-theme="dark"] #stockTable>.receipt-list-row.selected-row .status-badge.badge-success::before {
+html[data-theme="dark"]
+  .admin-row.selected-row
+  .status-badge.badge-success::before,
+html[data-theme="dark"]
+  .admin-row.clickable-row.selected-row
+  .status-badge.badge-success::before,
+html[data-theme="dark"]
+  #stockTable
+  > .receipt-list-row.selected-row
+  .status-badge.badge-success::before {
   background: #4ade80 !important;
   box-shadow: 0 0 7px #4ade80;
 }
 
 html[data-theme="dark"] .admin-row.clickable-row.selected-row small,
-html[data-theme="dark"] #stockTable>.receipt-list-row.selected-row .receipt-list-date {
+html[data-theme="dark"]
+  #stockTable
+  > .receipt-list-row.selected-row
+  .receipt-list-date {
   color: var(--ignara-muted) !important;
 }
 
@@ -3386,7 +3450,9 @@ html[data-theme="dark"] .chart-card {
   border-color: var(--ignara-line-2) !important;
   border-radius: 10px;
   color: var(--ignara-ink) !important;
-  box-shadow: inset 0 1px 0 var(--ignara-top-light), var(--ignara-shadow);
+  box-shadow:
+    inset 0 1px 0 var(--ignara-top-light),
+    var(--ignara-shadow);
 }
 
 html[data-theme="dark"] .chart-card h3,
@@ -3429,7 +3495,9 @@ html[data-theme="dark"] .analytics-filter-container {
   border-color: var(--ignara-line-2) !important;
   border-radius: 10px;
   color: var(--ignara-ink) !important;
-  box-shadow: inset 0 1px 0 var(--ignara-top-light), var(--ignara-shadow);
+  box-shadow:
+    inset 0 1px 0 var(--ignara-top-light),
+    var(--ignara-shadow);
 }
 
 html[data-theme="dark"] .analytics-filter-container .analytics-filter-tabs,
@@ -3446,12 +3514,16 @@ html[data-theme="dark"] .pill-slider-thumb {
 }
 
 html[data-theme="dark"] .analytics-filter-container label,
-html[data-theme="dark"] .analytics-filter-container .analytics-tab-btn:not(.active),
+html[data-theme="dark"]
+  .analytics-filter-container
+  .analytics-tab-btn:not(.active),
 html[data-theme="dark"] .analytics-filter-container .filter-notice {
   color: var(--ignara-muted) !important;
 }
 
-html[data-theme="dark"] .analytics-filter-container .analytics-tab-btn:not(.active):hover {
+html[data-theme="dark"]
+  .analytics-filter-container
+  .analytics-tab-btn:not(.active):hover {
   background: rgba(255, 255, 255, 0.05) !important;
   color: var(--ignara-ink) !important;
 }
@@ -3493,12 +3565,14 @@ html[data-theme="dark"] .bar-value-tag {
 .bars .bar-col.has-revenue .bar-fill,
 .bars .grp-bar {
   transform-origin: bottom center;
-  animation: ignaraChartBarRise 0.68s cubic-bezier(0.22, 1, 0.36, 1) var(--bar-delay, 0ms) backwards;
+  animation: ignaraChartBarRise 0.68s cubic-bezier(0.22, 1, 0.36, 1)
+    var(--bar-delay, 0ms) backwards;
   will-change: height, opacity;
 }
 
 .bars .bar-value-tag {
-  animation: ignaraTipIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--bar-delay, 0ms) + 260ms) backwards;
+  animation: ignaraTipIn 0.28s cubic-bezier(0.22, 1, 0.36, 1)
+    calc(var(--bar-delay, 0ms) + 260ms) backwards;
 }
 
 /* Các thẻ/khung nền sáng trong Khuyến mãi, Tài khoản, Đơn hàng: đảm bảo chữ đậm/đen trên nền sáng */
@@ -3751,7 +3825,9 @@ html[data-theme="dark"] .report-duo-card {
   border-color: var(--ignara-line-2) !important;
   border-radius: 10px;
   color: var(--ignara-ink) !important;
-  box-shadow: inset 0 1px 0 var(--ignara-top-light), var(--ignara-shadow);
+  box-shadow:
+    inset 0 1px 0 var(--ignara-top-light),
+    var(--ignara-shadow);
 }
 
 html[data-theme="dark"] .report-duo-card .report-duo-head h3 {
@@ -3776,13 +3852,19 @@ html[data-theme="dark"] .report-duo-card .pill-seg-btn:not(.active):hover {
   background: rgba(255, 255, 255, 0.05);
 }
 
-html[data-theme="dark"] .report-duo-card .pill-filter:not(.pill-ready) .pill-seg-btn.active {
+html[data-theme="dark"]
+  .report-duo-card
+  .pill-filter:not(.pill-ready)
+  .pill-seg-btn.active {
   background: var(--ignara-pill-grad) !important;
   color: #ffffff !important;
   box-shadow: 0 4px 12px -2px var(--ignara-accent-glow) !important;
 }
 
-html[data-theme="dark"] .report-duo-card .pill-filter.pill-ready .pill-seg-btn.active {
+html[data-theme="dark"]
+  .report-duo-card
+  .pill-filter.pill-ready
+  .pill-seg-btn.active {
   background: transparent !important;
   box-shadow: none !important;
   color: #ffffff !important;
@@ -3830,19 +3912,25 @@ html[data-theme="dark"] .report-duo-card .admin-empty {
 }
 
 /* Dòng dữ liệu trên nền tối (giống Hình 5) */
-html[data-theme="dark"] .report-duo-card .admin-row:not(.header-row):not(.admin-row-header) {
+html[data-theme="dark"]
+  .report-duo-card
+  .admin-row:not(.header-row):not(.admin-row-header) {
   background: transparent !important;
   color: var(--ignara-ink-2) !important;
   border-bottom-color: var(--ignara-line) !important;
 }
 
-html[data-theme="dark"] .report-duo-card .admin-row:not(.header-row):not(.admin-row-header):hover {
+html[data-theme="dark"]
+  .report-duo-card
+  .admin-row:not(.header-row):not(.admin-row-header):hover {
   background: var(--ignara-card-2) !important;
   color: var(--ignara-ink) !important;
 }
 
 html[data-theme="dark"] .report-duo-card .admin-row.clickable-row.selected-row,
-html[data-theme="dark"] .report-duo-card .admin-row.clickable-row.selected-row:hover {
+html[data-theme="dark"]
+  .report-duo-card
+  .admin-row.clickable-row.selected-row:hover {
   background: var(--ignara-card-2) !important;
   color: var(--ignara-ink) !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
@@ -3856,12 +3944,17 @@ html[data-theme="dark"] .report-duo-card .admin-row.clickable-row.selected-row:h
 
 /* Dòng đang chọn trong 2 bảng báo cáo: giữ nền ấm kể cả ở dark theme (card vốn nền trắng) */
 html[data-theme="dark"] .report-duo-card .admin-row.clickable-row.selected-row,
-html[data-theme="dark"] .report-duo-card .admin-row.clickable-row.selected-row:hover {
+html[data-theme="dark"]
+  .report-duo-card
+  .admin-row.clickable-row.selected-row:hover {
   background: #fdf6ec !important;
   color: #111827 !important;
 }
 
-html[data-theme="dark"] .report-duo-card .admin-row:not(.header-row):not(.admin-row-header) strong {
+html[data-theme="dark"]
+  .report-duo-card
+  .admin-row:not(.header-row):not(.admin-row-header)
+  strong {
   color: var(--ignara-ink) !important;
 }
 
@@ -3877,13 +3970,18 @@ html[data-theme="dark"] .report-duo-card .admin-row.header-row strong {
 }
 
 /* Dòng "Tổng cộng" trong bảng báo cáo */
-html[data-theme="dark"] .report-duo-card .admin-row.admin-row-header:not(.header-row) {
+html[data-theme="dark"]
+  .report-duo-card
+  .admin-row.admin-row-header:not(.header-row) {
   background: var(--ignara-card-2) !important;
   border-top: 2px solid #e0b36a !important;
   color: var(--ignara-ink) !important;
 }
 
-html[data-theme="dark"] .report-duo-card .admin-row.admin-row-header:not(.header-row) strong {
+html[data-theme="dark"]
+  .report-duo-card
+  .admin-row.admin-row-header:not(.header-row)
+  strong {
   color: var(--ignara-ink) !important;
 }
 
@@ -3904,7 +4002,7 @@ html[data-theme="dark"] .admin-row.breakdown-row-total strong {
   white-space: nowrap;
 }
 
-.admin-topbar>div:first-child {
+.admin-topbar > div:first-child {
   min-width: 0;
 }
 
@@ -3976,7 +4074,9 @@ html[data-theme="dark"] .admin-row.breakdown-row-total strong {
   font-weight: 600;
   color: #111827;
   cursor: pointer;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .admin-pagination-bar .admin-page-size-select:hover {
@@ -4331,7 +4431,10 @@ html[data-theme="dark"] .adv-result-info {
   font-weight: 700;
   cursor: pointer;
   box-shadow: 0 4px 12px rgba(185, 40, 23, 0.22);
-  transition: background 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
+  transition:
+    background 0.18s ease,
+    transform 0.15s ease,
+    box-shadow 0.18s ease;
 }
 
 .promo-create-btn:hover {
@@ -4389,7 +4492,9 @@ html[data-theme="dark"] .adv-result-info {
   background: #ffffff;
   color: #111827;
   font-size: 13.5px;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .promo-search-input:focus {
@@ -4410,7 +4515,9 @@ html[data-theme="dark"] .adv-result-info {
   background: #f9fafb;
   color: #374151;
   cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease;
 }
 
 .promo-search-btn:hover {
@@ -4515,15 +4622,18 @@ html[data-theme="dark"] .adv-result-info {
 }
 
 .promo-table {
-  min-width: 680px;
+  min-width: 0;
+  width: 100%;
 }
 
 .promo-grid-row {
   display: grid;
-  grid-template-columns: 32px 38px minmax(175px, 1.45fr) 92px minmax(135px, 1.15fr) 76px 96px;
-  gap: 10px;
+  grid-template-columns:
+    24px 36px minmax(115px, 1.05fr) 82px minmax(108px, 1fr)
+    64px 96px;
+  gap: 6px;
   align-items: center;
-  padding: 13px 16px;
+  padding: 11px 10px;
   border-bottom: 1px solid #f0f2f5;
 }
 
@@ -4540,7 +4650,9 @@ html[data-theme="dark"] .adv-result-info {
 .promo-grid-row.promo-data-row {
   cursor: pointer;
   background: #ffffff;
-  transition: background 0.16s ease, box-shadow 0.16s ease;
+  transition:
+    background 0.16s ease,
+    box-shadow 0.16s ease;
 }
 
 .promo-grid-row.promo-data-row:hover {
@@ -4652,10 +4764,18 @@ html[data-theme="dark"] .adv-result-info {
   margin-top: 2px;
 }
 
-.promo-schedule-tag.st-active { color: #111827; }
-.promo-schedule-tag.st-upcoming { color: #1d4ed8; }
-.promo-schedule-tag.st-expired { color: #6b7280; }
-.promo-schedule-tag.st-paused { color: #4b5563; }
+.promo-schedule-tag.st-active {
+  color: #111827;
+}
+.promo-schedule-tag.st-upcoming {
+  color: #1d4ed8;
+}
+.promo-schedule-tag.st-expired {
+  color: #6b7280;
+}
+.promo-schedule-tag.st-paused {
+  color: #4b5563;
+}
 
 .promo-enable-pill {
   display: inline-flex;
@@ -4698,7 +4818,10 @@ html[data-theme="dark"] .adv-result-info {
   background: transparent;
   color: #4b5563;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .promo-icon-btn:hover {
@@ -4870,9 +4993,15 @@ html[data-theme="dark"] .adv-result-info {
   color: #111827;
 }
 
-.promo-detail-box-title.is-product svg { color: #2563eb; }
-.promo-detail-box-title.is-invoice svg { color: #d97706; }
-.promo-detail-box-title.is-voucher svg { color: #7e22ce; }
+.promo-detail-box-title.is-product svg {
+  color: #2563eb;
+}
+.promo-detail-box-title.is-invoice svg {
+  color: #d97706;
+}
+.promo-detail-box-title.is-voucher svg {
+  color: #7e22ce;
+}
 
 .promo-box-highlight {
   font-size: 14px;
@@ -5052,8 +5181,12 @@ html[data-theme="dark"] .adv-result-info {
   white-space: nowrap;
 }
 
-.promo-recipient-status.is-unused { color: #059669; }
-.promo-recipient-status.is-used { color: #6b7280; }
+.promo-recipient-status.is-unused {
+  color: #059669;
+}
+.promo-recipient-status.is-used {
+  color: #6b7280;
+}
 
 .promo-detail-empty {
   padding: 56px 24px;
@@ -5473,17 +5606,55 @@ html[data-theme="dark"] .promo-rule-toggle-desc {
   color: var(--ignara-muted) !important;
 }
 
-html[data-theme="dark"] .promo-schedule-tag.st-active { color: #f3f4f6 !important; }
-html[data-theme="dark"] .promo-schedule-tag.st-upcoming { color: #60a5fa !important; }
-html[data-theme="dark"] .promo-type-pill.pill-product { background: rgba(37, 99, 235, 0.18); color: #93c5fd; border-color: rgba(59, 130, 246, 0.3); }
-html[data-theme="dark"] .promo-type-pill.pill-invoice { background: rgba(234, 179, 8, 0.16); color: #fde047; border-color: rgba(234, 179, 8, 0.3); }
-html[data-theme="dark"] .promo-type-pill.pill-voucher { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border-color: rgba(168, 85, 247, 0.32); }
-html[data-theme="dark"] .promo-enable-pill.is-on { background: rgba(22, 163, 74, 0.18); color: #86efac; border-color: rgba(34, 197, 94, 0.3); }
-html[data-theme="dark"] .promo-enable-pill.is-off { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.25); }
-html[data-theme="dark"] .promo-pin-btn.is-pinned { background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.38); color: #fca5a5; }
-html[data-theme="dark"] .promo-stat-chip.is-issued { background: rgba(168, 85, 247, 0.2); color: #e9d5ff; }
-html[data-theme="dark"] .promo-stat-chip.is-used { background: rgba(22, 163, 74, 0.2); color: #86efac; }
-html[data-theme="dark"] .promo-issue-summary { background: rgba(168, 85, 247, 0.14); border-color: rgba(168, 85, 247, 0.3); color: #e9d5ff; }
+html[data-theme="dark"] .promo-schedule-tag.st-active {
+  color: #f3f4f6 !important;
+}
+html[data-theme="dark"] .promo-schedule-tag.st-upcoming {
+  color: #60a5fa !important;
+}
+html[data-theme="dark"] .promo-type-pill.pill-product {
+  background: rgba(37, 99, 235, 0.18);
+  color: #93c5fd;
+  border-color: rgba(59, 130, 246, 0.3);
+}
+html[data-theme="dark"] .promo-type-pill.pill-invoice {
+  background: rgba(234, 179, 8, 0.16);
+  color: #fde047;
+  border-color: rgba(234, 179, 8, 0.3);
+}
+html[data-theme="dark"] .promo-type-pill.pill-voucher {
+  background: rgba(168, 85, 247, 0.18);
+  color: #d8b4fe;
+  border-color: rgba(168, 85, 247, 0.32);
+}
+html[data-theme="dark"] .promo-enable-pill.is-on {
+  background: rgba(22, 163, 74, 0.18);
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.3);
+}
+html[data-theme="dark"] .promo-enable-pill.is-off {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  border-color: rgba(148, 163, 184, 0.25);
+}
+html[data-theme="dark"] .promo-pin-btn.is-pinned {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.38);
+  color: #fca5a5;
+}
+html[data-theme="dark"] .promo-stat-chip.is-issued {
+  background: rgba(168, 85, 247, 0.2);
+  color: #e9d5ff;
+}
+html[data-theme="dark"] .promo-stat-chip.is-used {
+  background: rgba(22, 163, 74, 0.2);
+  color: #86efac;
+}
+html[data-theme="dark"] .promo-issue-summary {
+  background: rgba(168, 85, 247, 0.14);
+  border-color: rgba(168, 85, 247, 0.3);
+  color: #e9d5ff;
+}
 
 /* ==========================================================================
    JEWELS ATELIER VISUAL REFRESH CHO QUẢN LÝ KHUYẾN MÃI (EMERALD & CHAMPAGNE GOLD)
@@ -5527,7 +5698,11 @@ html[data-theme="dark"] .promo-issue-summary { background: rgba(168, 85, 247, 0.
   background: #ffffff;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease, background 0.18s ease;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.15s ease,
+    background 0.18s ease;
 }
 
 .promo-kpi-card:hover {
@@ -5565,9 +5740,18 @@ html[data-theme="dark"] .promo-issue-summary { background: rgba(168, 85, 247, 0.
   display: inline-block;
 }
 
-.promo-kpi-dot.dot-live { background: #16a34a; box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.16); }
-.promo-kpi-dot.dot-soon { background: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16); }
-.promo-kpi-dot.dot-stop { background: #9ca3af; box-shadow: 0 0 0 3px rgba(156, 163, 175, 0.2); }
+.promo-kpi-dot.dot-live {
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.16);
+}
+.promo-kpi-dot.dot-soon {
+  background: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+}
+.promo-kpi-dot.dot-stop {
+  background: #9ca3af;
+  box-shadow: 0 0 0 3px rgba(156, 163, 175, 0.2);
+}
 
 /* CARD BẢNG & THANH TÌM KIẾM */
 .promo-list-card,
@@ -5785,21 +5969,27 @@ html[data-theme="dark"] .promo-issue-summary { background: rgba(168, 85, 247, 0.
   color: #1e40af;
   border-color: #cfe3fe;
 }
-.promo-type-pill.pill-product::before { background: #2563eb; }
+.promo-type-pill.pill-product::before {
+  background: #2563eb;
+}
 
 .promo-type-pill.pill-invoice {
   background: #fdf7e6;
   color: #8a5c14;
   border-color: #efe0b4;
 }
-.promo-type-pill.pill-invoice::before { background: #c58f2a; }
+.promo-type-pill.pill-invoice::before {
+  background: #c58f2a;
+}
 
 .promo-type-pill.pill-voucher {
   background: #f5effd;
   color: #6b21a8;
   border-color: #e4d4fb;
 }
-.promo-type-pill.pill-voucher::before { background: #9333ea; }
+.promo-type-pill.pill-voucher::before {
+  background: #9333ea;
+}
 
 /* PANEL CHI TIẾT PHẢI: PHONG CÁCH ATELIER */
 .promo-detail-header {
@@ -5936,7 +6126,11 @@ html[data-theme="dark"] .promo-kpi-card {
 }
 
 html[data-theme="dark"] .promo-kpi-card.is-active {
-  background: linear-gradient(180deg, rgba(224, 179, 106, 0.14) 0%, rgba(52, 91, 74, 0.14) 100%) !important;
+  background: linear-gradient(
+    180deg,
+    rgba(224, 179, 106, 0.14) 0%,
+    rgba(52, 91, 74, 0.14) 100%
+  ) !important;
   border-color: rgba(224, 179, 106, 0.55) !important;
 }
 
@@ -6143,7 +6337,9 @@ html[data-theme="dark"] .promo-save-pill {
   color: #1c2822;
   font-size: 13.5px;
   font-weight: 500;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
 }
 
 .promo-field textarea {
@@ -6165,7 +6361,9 @@ html[data-theme="dark"] .promo-save-pill {
   border-radius: 14px;
   background: #ffffff;
   overflow: hidden;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .promo-accordion-card.is-enabled {
@@ -6207,9 +6405,18 @@ html[data-theme="dark"] .promo-save-pill {
   justify-content: center;
 }
 
-.promo-acc-icon.is-product { background: #eef6ff; color: #2563eb; }
-.promo-acc-icon.is-invoice { background: #fdf6e7; color: #b18a4b; }
-.promo-acc-icon.is-voucher { background: #f5effd; color: #7e22ce; }
+.promo-acc-icon.is-product {
+  background: #eef6ff;
+  color: #2563eb;
+}
+.promo-acc-icon.is-invoice {
+  background: #fdf6e7;
+  color: #b18a4b;
+}
+.promo-acc-icon.is-voucher {
+  background: #f5effd;
+  color: #7e22ce;
+}
 
 .promo-accordion-body {
   padding: 16px 18px 18px;
@@ -6957,7 +7164,9 @@ html[data-theme="dark"] .inv-doc-items-list::-webkit-scrollbar-thumb {
   font-weight: 700;
   cursor: pointer;
   box-shadow: 0 4px 12px rgba(30, 59, 46, 0.2);
-  transition: transform 0.15s ease, box-shadow 0.18s ease;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.18s ease;
 }
 
 .inv-doc-print-btn:hover {
@@ -7017,9 +7226,122 @@ html[data-theme="dark"] .inv-doc-grand-val {
 /* ==========================================================================
    SUBFORM CHI TIẾT HÓA ĐƠN (3 KHỐI: SẢN PHẨM · TỔNG KẾT · THÔNG TIN CHUNG)
    ========================================================================== */
+/* Xóa bỏ thanh trượt ngang ở bảng Hóa đơn (#invoicesTable) và Khuyến mãi (#promotionsTable) */
+#invoicesTable,
+#promotionsTable {
+  overflow-x: hidden;
+}
+
+#invoicesTable .admin-row,
+#promotionsTable .admin-row {
+  min-width: 0 !important;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+#invoicesTable .admin-row > *,
+#promotionsTable .admin-row > * {
+  min-width: 0;
+}
+
+.admin-table-wrap:has(#invoicesTable),
+.admin-table-wrap:has(#promotionsTable) {
+  overflow-x: hidden;
+}
+
+/* Bo tròn khung trang Hóa đơn */
+.admin-module[data-module="invoices"] .admin-panel {
+  border-radius: 12px;
+}
+
+/* Đồng bộ thanh trượt dọc ở subform Khuyến mãi với Hóa đơn & Nhập hàng */
+#promotionDetailPanel {
+  scrollbar-width: thin;
+  scrollbar-color: #d5cfc0 transparent;
+}
+
+#promotionDetailPanel::-webkit-scrollbar {
+  width: 6px;
+}
+
+#promotionDetailPanel::-webkit-scrollbar-thumb {
+  background: #d5cfc0;
+  border-radius: 999px;
+}
+
+/* Thu gọn khoảng cách, cỡ chữ (giống trang Hóa đơn) & cột bảng Khuyến mãi để hiển thị đủ cột Thao tác */
+#promotionsTable .admin-row {
+  gap: 6px !important;
+  padding: 9px 10px !important;
+  font-size: 12px !important;
+  grid-template-columns:
+    22px 34px 120px minmax(78px, 0.55fr)
+    minmax(88px, 0.95fr) 64px 96px !important;
+}
+
+#promotionsTable .admin-row.header-row {
+  font-size: 11px !important;
+}
+
+#promotionsTable .admin-row > :nth-child(3) {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#promotionsTable .admin-row:not(.header-row) strong {
+  font-size: 12px !important;
+}
+
+#promotionsTable .admin-row:not(.header-row) small,
+#promotionsTable .admin-row:not(.header-row) code {
+  font-size: 11px !important;
+}
+
+#promotionsTable .table-tag,
+#promotionsTable .status-badge {
+  font-size: 10.5px !important;
+  padding: 2px 6px !important;
+}
+
+#promotionsTable .promo-actions-cell,
+#promotionsTable .table-actions {
+  gap: 3px !important;
+  justify-content: flex-end;
+}
+
+@media (min-width: 1281px) {
+  .admin-management-layout.split-layout:has(#invoiceDetailPanel),
+  .admin-management-layout.split-layout:has(#receiptDetailPanel) {
+    align-items: stretch;
+    min-height: 620px;
+  }
+
+  .admin-management-layout.split-layout:has(#invoiceDetailPanel)
+    > .admin-table-col,
+  .admin-management-layout.split-layout:has(#receiptDetailPanel)
+    > .admin-table-col {
+    min-height: 620px;
+  }
+
+  #invoiceDetailPanel,
+  #receiptDetailPanel {
+    position: static;
+    height: 0;
+    min-height: 100%;
+    max-height: none;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+}
+
 .inv-sf-wrap {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
   background: #ffffff;
 }
 
@@ -7031,6 +7353,7 @@ html[data-theme="dark"] .inv-doc-grand-val {
   padding: 14px 18px;
   border-bottom: 1px solid #eceef0;
   background: #ffffff;
+  flex-shrink: 0;
 }
 
 .inv-sf-topbar-left {
@@ -7093,6 +7416,20 @@ html[data-theme="dark"] .inv-doc-grand-val {
   flex-direction: column;
   gap: 12px;
   background: #fafbfc;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #d5cfc0 transparent;
+}
+
+.inv-sf-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.inv-sf-body::-webkit-scrollbar-thumb {
+  background: #d5cfc0;
+  border-radius: 999px;
 }
 
 .inv-sf-card {
@@ -7100,6 +7437,7 @@ html[data-theme="dark"] .inv-doc-grand-val {
   border-radius: 13px;
   background: #ffffff;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .inv-sf-card-head {
@@ -7122,9 +7460,15 @@ html[data-theme="dark"] .inv-doc-grand-val {
   color: #111827;
 }
 
-.inv-sf-card-title.is-prod svg { color: #2563eb; }
-.inv-sf-card-title.is-pay svg { color: #059669; }
-.inv-sf-card-title.is-info svg { color: #2563eb; }
+.inv-sf-card-title.is-prod svg {
+  color: #2563eb;
+}
+.inv-sf-card-title.is-pay svg {
+  color: #059669;
+}
+.inv-sf-card-title.is-info svg {
+  color: #2563eb;
+}
 
 .inv-sf-card-meta {
   font-size: 12px;
@@ -7148,11 +7492,7 @@ html[data-theme="dark"] .inv-doc-grand-val {
 .inv-sf-prod-list {
   display: flex;
   flex-direction: column;
-  max-height: 215px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: #d5cfc0 transparent;
+  overflow: visible;
 }
 
 .inv-sf-prod-list::-webkit-scrollbar {
@@ -7343,6 +7683,7 @@ html[data-theme="dark"] .inv-doc-grand-val {
   padding: 12px 18px;
   border-top: 1px solid #eceef0;
   background: #ffffff;
+  flex-shrink: 0;
 }
 
 .inv-sf-footer-lbl {
@@ -7374,7 +7715,9 @@ html[data-theme="dark"] .inv-doc-grand-val {
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.16s ease, transform 0.12s ease;
+  transition:
+    background 0.16s ease,
+    transform 0.12s ease;
 }
 
 .inv-sf-action-btn:hover {
@@ -7586,8 +7929,3 @@ html[data-theme="dark"] .report-legend-val,
 html[data-theme="dark"] .report-q-leg-title {
   color: var(--ignara-ink) !important;
 }
-
-
-
-
-
