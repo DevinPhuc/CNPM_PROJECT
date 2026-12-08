@@ -1934,8 +1934,6 @@
       removePaginationBar("invoicesTable");
       table.innerHTML =
         '<div class="admin-empty">Không tìm thấy hóa đơn nào</div>';
-      state.selectedInvoiceId = null;
-      renderInvoiceDetailPanel(null);
       return;
     }
 
@@ -1950,10 +1948,10 @@
       filter,
     );
 
-    // Không tự mở subform khi chưa chọn; nếu hóa đơn đang mở không thuộc trang hiện tại thì ẩn subform
+    // Giữ nguyên subform đang mở khi chuyển trang; chỉ ẩn nếu hóa đơn không còn tồn tại
     if (
       state.selectedInvoiceId &&
-      !pageRows.some((r) => r.id === state.selectedInvoiceId)
+      !(state.invoices || []).some((r) => r.id === state.selectedInvoiceId)
     ) {
       state.selectedInvoiceId = null;
     }
@@ -4519,8 +4517,6 @@
       removePaginationBar("stockTable");
       table.innerHTML =
         '<div class="admin-empty">Không tìm thấy phiếu nhập nào</div>';
-      state.selectedReceiptId = null;
-      renderReceiptDetailPanel(null);
       return;
     }
 
@@ -4553,9 +4549,10 @@
       `${state.receiptSortDescending ? "desc" : "asc"}::${filter}`,
     );
 
+    // Giữ nguyên subform đang mở khi chuyển trang; chỉ ẩn nếu phiếu nhập không còn tồn tại
     if (
       state.selectedReceiptId !== null &&
-      !pageRows.some(
+      !(state.stock || []).some(
         (receipt) => Number(receipt.id) === Number(state.selectedReceiptId),
       )
     ) {
