@@ -37,6 +37,9 @@ export interface DbVariant {
   gemstone: string | null;
   size: number | null;
   price: number;
+  originalPrice?: number;
+  discountPercent?: number;
+  hasDiscount?: boolean;
   stock: number;
 }
 
@@ -45,6 +48,10 @@ export interface DbProduct {
   name: string;
   price: string;
   numericPrice: number;
+  originalPrice?: string;
+  originalNumericPrice?: number;
+  hasDiscount?: boolean;
+  discountPercent?: number;
   tag?: string;
   category: string;
   catId: number;
@@ -65,6 +72,9 @@ export interface DbCartItem {
   productId: number;
   name: string;
   price: number;
+  originalPrice?: number;
+  discountPercent?: number;
+  hasDiscount?: boolean;
   img: string;
   qty: number;
   variant: string;
@@ -121,6 +131,26 @@ export interface DbVoucher {
   limitPerCus: number;
   endDate?: string | null;
   isActive: boolean;
+}
+
+export interface DbPromotion {
+  id: number;
+  code: string;
+  name: string;
+  description: string;
+  type: "voucher" | "invoice" | "product" | "combo";
+  eligible: boolean;
+  discountAmount: number;
+  potentialDiscount: number;
+  reason: string;
+  minTotal: number | null;
+  missingAmount: number;
+  endDate?: string | null;
+  percent: number;
+  hasVoucherRule: boolean;
+  usageLimit?: number;
+  timesUsed?: number;
+  remainingCount?: number;
 }
 
 // Map ảnh sản phẩm để hoạt động mượt trên cả trình duyệt web, VS Code Live Server và Android Studio WebView
@@ -201,13 +231,59 @@ function getCategoryIcon(name: string): string {
 }
 
 // ==========================================
-// 1. LẤY DANH SÁCH DANH MỤC & SẢN PHẨM TỪ SUPABASE
+// 1. LẤY DANH SÁCH DANH MỤC & SẢN PHẨM TỪ SUPABASE (KÈM GIẢM GIÁ THỜI GIAN THỰC NHƯ WEB)
 // ==========================================
+async function fetchRealtimeVariantDiscounts(): Promise<
+  Record<number, { discountPercent: number; promoName: string; code: string }>
+> {
+  const today = new Date().toISOString().slice(0, 10);
+  try {
+    const { data: activeDiscounts } = await supabase
+      .from("discounts")
+      .select(
+        "discount_id,name,code,begin_date,end_date,discount_by_product(variant_id,discount_percentage)"
+      )
+      .eq("is_active", true);
+
+    const validDiscounts = (activeDiscounts || []).filter((d: any) => {
+      const startOk = !d.begin_date || d.begin_date <= today;
+      const endOk = !d.end_date || d.end_date >= today;
+      return startOk && endOk;
+    });
+
+    const variantDiscounts: Record<
+      number,
+      { discountPercent: number; promoName: string; code: string }
+    > = {};
+    validDiscounts.forEach((d: any) => {
+      const pRules = ([] as any[])
+        .concat(d.discount_by_product || [])
+        .filter(Boolean);
+      pRules.forEach((rule: any) => {
+        if (rule.variant_id && Number(rule.discount_percentage) > 0) {
+          const pct = Number(rule.discount_percentage);
+          const cur = variantDiscounts[rule.variant_id];
+          if (!cur || cur.discountPercent < pct) {
+            variantDiscounts[rule.variant_id] = {
+              discountPercent: pct,
+              promoName: d.name || "",
+              code: d.code || "",
+            };
+          }
+        }
+      });
+    });
+    return variantDiscounts;
+  } catch {
+    return {};
+  }
+}
+
 export async function fetchStoreCatalog(): Promise<{
   categories: DbCategory[];
   products: DbProduct[];
 }> {
-  const [catRes, prodRes, imgRes] = await Promise.all([
+  const [catRes, prodRes, imgRes, realtimeDiscounts] = await Promise.all([
     supabase
       .from("categories")
       .select("cat_id,name,parent_cat_id")
@@ -224,6 +300,7 @@ export async function fetchStoreCatalog(): Promise<{
       .from("product_images")
       .select("pro_id,variant_id,image_url,is_primary")
       .order("img_id"),
+    fetchRealtimeVariantDiscounts(),
   ]);
 
   const categories: DbCategory[] = (catRes.data || []).map((c: any) => ({
@@ -246,19 +323,39 @@ export async function fetchStoreCatalog(): Promise<{
       const activeVariants = (p.product_variants || []).filter(
         (v: any) => v.is_active
       );
-      const variantObjects: DbVariant[] = activeVariants.map((v: any) => ({
-        id: v.variant_id,
-        label: formatVariantLabel(v),
-        material: v.material || "Vàng 18K",
-        gemstone: v.gemstone || null,
-        size: v.size === null ? null : Number(v.size),
-        price: Number(v.price ?? p.base_price),
-        stock: Number(v.stock_quantity ?? 0),
-      }));
+      let maxDiscountPercent = 0;
+
+      const variantObjects: DbVariant[] = activeVariants.map((v: any) => {
+        const origPrice = Number(v.price ?? p.base_price);
+        const disc = realtimeDiscounts[v.variant_id];
+        const discPct = disc ? disc.discountPercent : 0;
+        if (discPct > maxDiscountPercent) maxDiscountPercent = discPct;
+        const salePrice =
+          discPct > 0
+            ? Math.round((origPrice * (100 - discPct)) / 100)
+            : origPrice;
+        return {
+          id: v.variant_id,
+          label: formatVariantLabel(v),
+          material: v.material || "Vàng 18K",
+          gemstone: v.gemstone || null,
+          size: v.size === null ? null : Number(v.size),
+          price: salePrice,
+          originalPrice: origPrice,
+          discountPercent: discPct,
+          hasDiscount: discPct > 0,
+          stock: Number(v.stock_quantity ?? 0),
+        };
+      });
 
       const inStockVariants = variantObjects.filter((v) => v.stock > 0);
       const defVar = inStockVariants[0] || variantObjects[0] || null;
       const totalStock = variantObjects.reduce((s, v) => s + v.stock, 0);
+      const origMinPrice = variantObjects.length
+        ? Math.min(
+            ...variantObjects.map((v) => v.originalPrice ?? v.price)
+          )
+        : Number(p.base_price);
       const minPrice = variantObjects.length
         ? Math.min(...variantObjects.map((v) => v.price))
         : Number(p.base_price);
@@ -286,6 +383,10 @@ export async function fetchStoreCatalog(): Promise<{
         name: p.name,
         price: minPrice.toLocaleString("vi-VN") + "đ",
         numericPrice: minPrice,
+        originalPrice: origMinPrice.toLocaleString("vi-VN") + "đ",
+        originalNumericPrice: origMinPrice,
+        hasDiscount: maxDiscountPercent > 0 && origMinPrice > minPrice,
+        discountPercent: maxDiscountPercent,
         tag: tags[idx % tags.length],
         category: p.categories?.name || "Nhẫn",
         catId: p.cat_id,
@@ -680,6 +781,8 @@ export async function fetchCustomerCart(userId: string): Promise<DbCartItem[]> {
     .in("pro_id", proIds)
     .order("img_id");
 
+  const realtimeDiscounts = await fetchRealtimeVariantDiscounts();
+
   const imgMap: Record<number, any[]> = {};
   (imgs || []).forEach((i: any) => {
     if (!imgMap[i.pro_id]) imgMap[i.pro_id] = [];
@@ -695,12 +798,22 @@ export async function fetchCustomerCart(userId: string): Promise<DbCartItem[]> {
         pImgs.find((i) => i.variant_id === v.variant_id) ||
         pImgs.find((i) => i.is_primary) ||
         pImgs[0];
+      const origPrice = Number(v.price || 0);
+      const disc = realtimeDiscounts[v.variant_id];
+      const discPct = disc ? disc.discountPercent : 0;
+      const finalPrice =
+        discPct > 0
+          ? Math.round((origPrice * (100 - discPct)) / 100)
+          : origPrice;
       return {
         id: r.cart_item_id,
         variantId: v.variant_id,
         productId: v.pro_id,
         name: v.products?.name || "Trang sức SaiGon Jewelry",
-        price: Number(v.price || 0),
+        price: finalPrice,
+        originalPrice: origPrice,
+        discountPercent: discPct,
+        hasDiscount: discPct > 0,
         img: resolveImageUrl(chosenImg?.image_url, v.pro_id),
         qty: Number(r.quantity || 1),
         variant: formatVariantLabel(v),
@@ -977,6 +1090,263 @@ export async function releaseVoucherInDb(
   }
 
   return fetchActiveVouchers();
+}
+
+// ==========================================
+// ĐÁNH GIÁ ĐIỀU KIỆN MÃ KHUYẾN MÃI & ƯU ĐÃI GIỐNG WEB (HÌNH 4)
+// ==========================================
+export async function fetchAvailablePromotionsForCheckout(
+  items: DbCartItem[],
+  userId: string
+): Promise<DbPromotion[]> {
+  const today = new Date().toISOString().slice(0, 10);
+  const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
+
+  const { data: rawDiscounts } = await supabase
+    .from("discounts")
+    .select(
+      "discount_id,name,code,begin_date,end_date,is_active,discount_by_voucher(*),discount_by_invoice(*),discount_by_product(*)"
+    )
+    .eq("is_active", true);
+
+  const activeDiscounts = (rawDiscounts || []).filter((d: any) => {
+    if (!d.code || !String(d.code).trim()) return false;
+    const startOk = !d.begin_date || d.begin_date <= today;
+    const endOk = !d.end_date || d.end_date >= today;
+    return startOk && endOk;
+  });
+
+  if (!activeDiscounts.length) return [];
+
+  const list = (x: any) => ([] as any[]).concat(x || []).filter(Boolean);
+
+  // Lấy tên sản phẩm mục tiêu cho discount_by_product
+  const allVarIds: number[] = [];
+  activeDiscounts.forEach((d: any) => {
+    list(d.discount_by_product).forEach((p: any) => {
+      if (p.variant_id) allVarIds.push(Number(p.variant_id));
+    });
+  });
+
+  const varNameMap: Record<number, string> = {};
+  if (allVarIds.length) {
+    try {
+      const { data: vRows } = await supabase
+        .from("product_variants")
+        .select("variant_id,pro_id,products(name)")
+        .in("variant_id", Array.from(new Set(allVarIds)));
+      (vRows || []).forEach((v: any) => {
+        varNameMap[v.variant_id] =
+          v.products?.name || `Sản phẩm #${v.pro_id}`;
+      });
+    } catch {}
+  }
+
+  // Đếm số lần khách hàng đã dùng mỗi mã (loại trừ đơn đã hủy)
+  const userOrderCounts: Record<number, number> = {};
+  if (userId) {
+    try {
+      const { data: uOrders } = await supabase
+        .from("orders")
+        .select("discount_id")
+        .eq("customer_id", userId)
+        .neq("status", "cancelled")
+        .not("discount_id", "is", null);
+      (uOrders || []).forEach((o: any) => {
+        if (o.discount_id) {
+          userOrderCounts[o.discount_id] =
+            (userOrderCounts[o.discount_id] || 0) + 1;
+        }
+      });
+    } catch {}
+  }
+
+  const evaluated: DbPromotion[] = activeDiscounts.map((d: any) => {
+    const voucher = list(d.discount_by_voucher)[0];
+    const invoice = list(d.discount_by_invoice)[0];
+    const products = list(d.discount_by_product);
+
+    let eligible = true;
+    let reason = "Đủ điều kiện áp dụng";
+    let missingAmount = 0;
+    const targetProductNames: string[] = [];
+
+    products.forEach((p: any) => {
+      const name = varNameMap[p.variant_id];
+      if (name && !targetProductNames.includes(name)) {
+        targetProductNames.push(name);
+      }
+    });
+
+    // 1. Kiểm tra giới hạn lượt dùng voucher
+    if (voucher) {
+      if (
+        voucher.usage_limit != null &&
+        Number(voucher.times_used || 0) >= Number(voucher.usage_limit)
+      ) {
+        eligible = false;
+        reason = "Mã giảm giá đã hết lượt sử dụng";
+      } else if (
+        voucher.limit_per_cus != null &&
+        (userOrderCounts[d.discount_id] || 0) >= Number(voucher.limit_per_cus)
+      ) {
+        eligible = false;
+        reason = "Bạn đã dùng hết lượt cho mã này";
+      }
+    }
+
+    // 2. Tính mức giảm theo sản phẩm
+    let productDiscount = 0;
+    const matchedLines: DbCartItem[] = [];
+    if (products.length) {
+      products.forEach((rule: any) => {
+        const line = items.find((l) => l.variantId === Number(rule.variant_id));
+        if (line) {
+          const lineSub = line.price * line.qty;
+          productDiscount += Math.round(
+            (lineSub * Number(rule.discount_percentage)) / 100
+          );
+          matchedLines.push(line);
+        }
+      });
+    }
+
+    // 3. Tính mức giảm theo hóa đơn
+    let invoiceDiscount = 0;
+    let invoiceMet = false;
+    let minInvoice = 0;
+    if (invoice) {
+      minInvoice = Number(invoice.min_total_price || 0);
+      invoiceMet =
+        invoice.condition_type === "exact"
+          ? subtotal === minInvoice
+          : subtotal >= minInvoice;
+      if (invoiceMet) {
+        invoiceDiscount = Math.round(
+          (subtotal * Number(invoice.discount_percentage)) / 100
+        );
+      } else {
+        missingAmount = Math.max(0, minInvoice - subtotal);
+      }
+    }
+
+    // 4. Mức giảm voucher toàn đơn
+    let voucherDiscount = 0;
+    if (voucher && Number(voucher.discount_percentage) > 0) {
+      voucherDiscount = Math.round(
+        (subtotal * Number(voucher.discount_percentage)) / 100
+      );
+    }
+
+    const totalDiscount = voucherDiscount + productDiscount + invoiceDiscount;
+
+    // Phân loại kiểu khuyến mãi giống hệt web
+    let type: "voucher" | "invoice" | "product" | "combo" = "voucher";
+    let desc = "";
+    const prodLabel = targetProductNames.length
+      ? targetProductNames.join(", ")
+      : "sản phẩm chỉ định";
+
+    if (products.length && invoice) {
+      type = "combo";
+      const pDisc = products[0]?.discount_percentage || 10;
+      const iDisc = invoice.discount_percentage || 5;
+      desc = `Giảm ${pDisc}% cho ${prodLabel} & Giảm thêm ${iDisc}% cho đơn từ ${minInvoice.toLocaleString("vi-VN")}đ`;
+      if (eligible) {
+        const hasMatchedProduct = matchedLines.length > 0;
+        if (hasMatchedProduct && invoiceMet) {
+          eligible = true;
+          reason = "Đủ tất cả điều kiện combo (sản phẩm & hóa đơn)";
+        } else {
+          eligible = false;
+          if (!hasMatchedProduct && !invoiceMet) {
+            reason = `Cần có "${prodLabel}" trong giỏ VÀ mua thêm ${missingAmount.toLocaleString("vi-VN")}đ`;
+          } else if (!hasMatchedProduct) {
+            reason = `Cần có "${prodLabel}" trong giỏ hàng để áp dụng combo`;
+          } else {
+            reason = `Cần mua thêm ${missingAmount.toLocaleString("vi-VN")}đ để đạt mức ${minInvoice.toLocaleString("vi-VN")}đ`;
+          }
+        }
+      }
+    } else if (invoice) {
+      type = "invoice";
+      desc = `Giảm ${invoice.discount_percentage}% cho đơn hàng từ ${minInvoice.toLocaleString("vi-VN")}đ`;
+      if (eligible) {
+        if (invoiceMet) {
+          eligible = true;
+          reason = "Đơn hàng đủ điều kiện áp dụng";
+        } else {
+          eligible = false;
+          reason = `Đơn tối thiểu ${minInvoice.toLocaleString("vi-VN")}đ (còn thiếu ${missingAmount.toLocaleString("vi-VN")}đ)`;
+        }
+      }
+    } else if (products.length) {
+      type = "product";
+      const pDisc = products[0]?.discount_percentage || 10;
+      desc = `Giảm ${pDisc}% cho ${prodLabel}`;
+      if (eligible) {
+        if (matchedLines.length > 0) {
+          eligible = true;
+          reason = "Có sản phẩm áp dụng trong giỏ hàng";
+        } else {
+          eligible = false;
+          reason = `Áp dụng khi giỏ hàng có "${prodLabel}"`;
+        }
+      }
+    } else {
+      type = "voucher";
+      const vDisc = voucher?.discount_percentage || 10;
+      desc = `Giảm ${vDisc}% cho toàn bộ đơn hàng`;
+      if (eligible) {
+        eligible = true;
+        reason = "Mã áp dụng cho toàn bộ đơn hàng";
+      }
+    }
+
+    const calculatedDiscountAmount = eligible
+      ? Math.min(totalDiscount, subtotal)
+      : 0;
+    const usageLimit = voucher ? Number(voucher.usage_limit ?? 100) : undefined;
+    const timesUsed = voucher ? Math.max(0, Number(voucher.times_used ?? 0)) : undefined;
+    const remainingCount =
+      usageLimit !== undefined && timesUsed !== undefined
+        ? Math.max(0, usageLimit - timesUsed)
+        : undefined;
+
+    return {
+      id: Number(d.discount_id),
+      code: String(d.code).toUpperCase(),
+      name: String(d.name || voucher?.voucher_name || d.code),
+      description: desc,
+      type,
+      eligible,
+      discountAmount: calculatedDiscountAmount,
+      potentialDiscount: totalDiscount,
+      reason,
+      minTotal: minInvoice || null,
+      missingAmount,
+      endDate: d.end_date || null,
+      percent: Number(
+        invoice?.discount_percentage ||
+          voucher?.discount_percentage ||
+          products[0]?.discount_percentage ||
+          0
+      ),
+      hasVoucherRule: Boolean(voucher),
+      usageLimit,
+      timesUsed,
+      remainingCount,
+    };
+  });
+
+  // Sắp xếp ưu tiên giống Web: Đủ điều kiện xếp trên -> Tiết kiệm nhiều nhất -> Thiếu ít nhất
+  evaluated.sort((a, b) => {
+    if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
+    if (a.eligible) return b.discountAmount - a.discountAmount;
+    return (a.missingAmount || Infinity) - (b.missingAmount || Infinity);
+  });
+
+  return evaluated;
 }
 
 export async function fetchCustomerNotifications(

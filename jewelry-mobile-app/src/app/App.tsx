@@ -53,8 +53,10 @@ import {
   DbNotification,
   DbOrder,
   DbProduct,
+  DbPromotion,
   DbVoucher,
   fetchActiveVouchers,
+  fetchAvailablePromotionsForCheckout,
   fetchCustomerCart,
   fetchCustomerNotifications,
   fetchCustomerOrders,
@@ -1316,12 +1318,41 @@ function ProductDetailScreen({
         </h1>
 
         {/* Product Price */}
-        <p
-          className="text-xl font-['Inter'] font-bold mt-2.5"
-          style={{ color: "#9a6b24" }}
-        >
-          {displayPrice}
-        </p>
+        {(() => {
+          const origPriceNum = matchedVarObj?.originalPrice ?? product.originalNumericPrice;
+          const discPct = matchedVarObj?.discountPercent ?? product.discountPercent ?? 0;
+          const isDisc = Boolean(
+            (matchedVarObj ? matchedVarObj.hasDiscount : product.hasDiscount) &&
+              discPct > 0 &&
+              origPriceNum &&
+              origPriceNum > (matchedVarObj?.price ?? product.numericPrice)
+          );
+          return (
+            <div className="flex items-center flex-wrap gap-2.5 mt-2.5">
+              <p
+                className="text-xl font-['Inter'] font-bold"
+                style={{ color: isDisc ? "#dc2626" : "#9a6b24" }}
+              >
+                {displayPrice}
+              </p>
+              {isDisc && origPriceNum && (
+                <>
+                  <span className="text-sm font-['Inter'] text-[#94a3b8] line-through">
+                    {formatCurrency(origPriceNum)}
+                  </span>
+                  <span
+                    className="px-2.5 py-0.5 rounded-full text-[11px] font-['Inter'] font-bold text-white"
+                    style={{
+                      background: "linear-gradient(135deg, #dc2626, #b91c1c)",
+                    }}
+                  >
+                    🔥 GIẢM -{discPct}%
+                  </span>
+                </>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Product Description */}
         <p
@@ -2048,17 +2079,29 @@ function ShopScreen({
                     boxShadow: "0 8px 24px rgba(184, 146, 42, 0.12)",
                   }}
                 >
-                  {/* Ảnh sản phẩm + Badge góc trái trên giống Hình 3 */}
+                  {/* Ảnh sản phẩm + Badge góc trái trên giống Web (Hình 2) */}
                   <div
                     onClick={() => onSelectProduct(p)}
                     className="relative w-full aspect-square bg-secondary overflow-hidden cursor-pointer"
                   >
-                    <span
-                      className="absolute top-3 left-3 z-10 px-3 py-1 rounded-full text-[10px] font-['Inter'] font-bold uppercase tracking-wider text-white shadow-sm"
-                      style={{ background: "rgba(24, 20, 16, 0.86)" }}
-                    >
-                      {getProductBadge(p)}
-                    </span>
+                    {p.hasDiscount && (p.discountPercent ?? 0) > 0 ? (
+                      <span
+                        className="absolute top-3 left-3 z-10 px-3 py-1 rounded-full text-[10px] font-['Inter'] font-bold uppercase tracking-wider text-white"
+                        style={{
+                          background: "linear-gradient(135deg, #dc2626, #b91c1c)",
+                          boxShadow: "0 2px 6px rgba(220,38,38,0.35)",
+                        }}
+                      >
+                        🔥 GIẢM -{p.discountPercent}%
+                      </span>
+                    ) : (
+                      <span
+                        className="absolute top-3 left-3 z-10 px-3 py-1 rounded-full text-[10px] font-['Inter'] font-bold uppercase tracking-wider text-white shadow-sm"
+                        style={{ background: "rgba(24, 20, 16, 0.86)" }}
+                      >
+                        {getProductBadge(p)}
+                      </span>
+                    )}
                     <img
                       src={p.img}
                       alt={p.name}
@@ -2066,7 +2109,7 @@ function ShopScreen({
                     />
                   </div>
 
-                  {/* Nội dung thẻ sản phẩm giống Hình 3 */}
+                  {/* Nội dung thẻ sản phẩm giống Hình 2 */}
                   <div className="p-4">
                     <div
                       onClick={() => onSelectProduct(p)}
@@ -2083,12 +2126,21 @@ function ShopScreen({
                       </h3>
 
                       <div className="flex items-center justify-between mt-2">
-                        <span
-                          className="text-base font-['Inter'] font-bold"
-                          style={{ color: "#8c5e1a" }}
-                        >
-                          {p.price}
-                        </span>
+                        <div className="flex flex-col">
+                          <span
+                            className="text-base font-['Inter'] font-bold"
+                            style={{
+                              color: p.hasDiscount ? "#dc2626" : "#8c5e1a",
+                            }}
+                          >
+                            {p.price}
+                          </span>
+                          {p.hasDiscount && p.originalPrice && (
+                            <span className="text-xs font-['Inter'] text-[#94a3b8] line-through">
+                              {p.originalPrice}
+                            </span>
+                          )}
+                        </div>
                         <span
                           className="text-xs font-['Inter'] font-semibold"
                           style={{ color: "#9a6b24" }}
@@ -2482,7 +2534,18 @@ function HomeScreen({
               className="flex items-center gap-3 bg-card rounded-2xl p-3 shadow-sm cursor-pointer active:scale-[0.99] transition-transform"
               style={{ border: `1px solid ${BORDER_GOLD_LIGHT}` }}
             >
-              <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0 bg-secondary">
+              <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0 bg-secondary relative">
+                {p.hasDiscount && (p.discountPercent ?? 0) > 0 && (
+                  <span
+                    className="absolute top-1 left-1 z-10 px-1.5 py-0.5 rounded-full text-[8px] font-['Inter'] font-bold text-white"
+                    style={{
+                      background: "linear-gradient(135deg, #dc2626, #b91c1c)",
+                      boxShadow: "0 2px 5px rgba(220,38,38,0.35)",
+                    }}
+                  >
+                    🔥 -{p.discountPercent}%
+                  </span>
+                )}
                 <img
                   src={p.img}
                   alt={p.name}
@@ -2490,12 +2553,25 @@ function HomeScreen({
                 />
               </div>
               <div className="flex-1 min-w-0">
-                <span
-                  className="text-[9px] font-['Inter'] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full"
-                  style={{ background: "#fdf0c8", color: PRIMARY_GOLD }}
-                >
-                  {p.tag || p.category}
-                </span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {p.hasDiscount && (p.discountPercent ?? 0) > 0 ? (
+                    <span
+                      className="text-[9px] font-['Inter'] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full text-white"
+                      style={{
+                        background: "linear-gradient(135deg, #dc2626, #b91c1c)",
+                      }}
+                    >
+                      🔥 GIẢM -{p.discountPercent}%
+                    </span>
+                  ) : (
+                    <span
+                      className="text-[9px] font-['Inter'] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full"
+                      style={{ background: "#fdf0c8", color: PRIMARY_GOLD }}
+                    >
+                      {p.tag || p.category}
+                    </span>
+                  )}
+                </div>
                 <p className="text-sm font-['Playfair_Display'] font-semibold text-foreground leading-snug mt-1">
                   {p.name}
                 </p>
@@ -2512,12 +2588,19 @@ function HomeScreen({
                     (Còn {p.stock})
                   </span>
                 </div>
-                <p
-                  className="text-sm font-['Inter'] font-semibold mt-1"
-                  style={{ color: PRIMARY_GOLD }}
-                >
-                  {p.price}
-                </p>
+                <div className="flex items-baseline gap-2 mt-1 flex-wrap">
+                  <p
+                    className="text-sm font-['Inter'] font-bold"
+                    style={{ color: p.hasDiscount ? "#dc2626" : PRIMARY_GOLD }}
+                  >
+                    {p.price}
+                  </p>
+                  {p.hasDiscount && p.originalPrice && (
+                    <span className="text-[11px] font-['Inter'] text-[#94a3b8] line-through">
+                      {p.originalPrice}
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="flex flex-col gap-2 items-center shrink-0">
                 <button
@@ -2567,7 +2650,18 @@ function HomeScreen({
               className="shrink-0 w-36 bg-card rounded-2xl overflow-hidden shadow-sm cursor-pointer active:scale-95 transition-transform"
               style={{ border: `1px solid ${BORDER_GOLD_LIGHT}` }}
             >
-              <div className="w-full h-36 bg-secondary">
+              <div className="w-full h-36 bg-secondary relative">
+                {item.hasDiscount && (item.discountPercent ?? 0) > 0 && (
+                  <span
+                    className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-full text-[9px] font-['Inter'] font-bold text-white"
+                    style={{
+                      background: "linear-gradient(135deg, #dc2626, #b91c1c)",
+                      boxShadow: "0 2px 5px rgba(220,38,38,0.35)",
+                    }}
+                  >
+                    🔥 GIẢM -{item.discountPercent}%
+                  </span>
+                )}
                 <img
                   src={item.img}
                   alt={item.name}
@@ -2578,12 +2672,19 @@ function HomeScreen({
                 <p className="text-xs font-['Playfair_Display'] font-semibold text-foreground leading-snug line-clamp-2">
                   {item.name}
                 </p>
-                <p
-                  className="text-xs font-['Inter'] font-semibold mt-1"
-                  style={{ color: PRIMARY_GOLD }}
-                >
-                  {item.price}
-                </p>
+                <div className="flex flex-col mt-1">
+                  <p
+                    className="text-xs font-['Inter'] font-bold"
+                    style={{ color: item.hasDiscount ? "#dc2626" : PRIMARY_GOLD }}
+                  >
+                    {item.price}
+                  </p>
+                  {item.hasDiscount && item.originalPrice && (
+                    <span className="text-[10px] font-['Inter'] text-[#94a3b8] line-through">
+                      {item.originalPrice}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           ))}
@@ -3747,36 +3848,33 @@ function OrderScreen({
   const [submitting, setSubmitting] = useState(false);
   const [orderCode, setOrderCode] = useState(() => "HD51411063");
 
-  // State quản lý danh sách Voucher đang hoạt động & giữ chỗ Voucher
-  const [vouchers, setVouchers] = useState<DbVoucher[]>([]);
-  const [voucherModalOpen, setVoucherModalOpen] = useState(false);
-  const [loadingVouchers, setLoadingVouchers] = useState(false);
-  const [updatingVoucherId, setUpdatingVoucherId] = useState<number | null>(
-    null
-  );
-  const [selectedVoucher, setSelectedVoucher] = useState<DbVoucher | null>(
-    null
-  );
+  // State quản lý danh sách Mã khuyến mãi & Ưu đãi giống Web (Hình 4)
+  const [promotions, setPromotions] = useState<DbPromotion[]>([]);
+  const [loadingPromotions, setLoadingPromotions] = useState(false);
+  const [updatingPromoId, setUpdatingPromoId] = useState<number | null>(null);
+  const [selectedPromo, setSelectedPromo] = useState<DbPromotion | null>(null);
+  const [showManualCodeInput, setShowManualCodeInput] = useState(false);
+  const [manualCode, setManualCode] = useState("");
+  const [manualCodeError, setManualCodeError] = useState("");
   const reservedVoucherIdRef = React.useRef<number | null>(null);
   const orderConfirmedRef = React.useRef<boolean>(false);
 
-  // Tải danh sách các mã voucher đang hoạt động từ Supabase
-  const loadVouchers = async () => {
-    setLoadingVouchers(true);
+  // Tải danh sách mã khuyến mãi và đánh giá điều kiện giống hệt Web
+  const loadPromotions = async () => {
+    setLoadingPromotions(true);
     try {
-      const list = await fetchActiveVouchers();
-      setVouchers(list);
+      const list = await fetchAvailablePromotionsForCheckout(items, user.id);
+      setPromotions(list);
     } catch {
       // ignore
     } finally {
-      setLoadingVouchers(false);
+      setLoadingPromotions(false);
     }
   };
 
   useEffect(() => {
-    loadVouchers();
+    loadPromotions();
     return () => {
-      // Nếu thoát khỏi trang Tổng quan đơn hàng mà chưa xác nhận đặt hàng, hoàn trả lại lượt giữ chỗ voucher
       if (reservedVoucherIdRef.current && !orderConfirmedRef.current) {
         releaseVoucherInDb(reservedVoucherIdRef.current).catch(() => {});
         reservedVoucherIdRef.current = null;
@@ -3784,47 +3882,75 @@ function OrderScreen({
     };
   }, []);
 
-  // Xử lý chọn hoặc bỏ chọn mã voucher (Giữ chỗ & hiện thông báo "Đã tải dữ liệu")
-  const handleToggleSelectVoucher = async (v: DbVoucher) => {
-    if (updatingVoucherId !== null) return;
-    setUpdatingVoucherId(v.discountId);
+  // Áp dụng hoặc bỏ chọn mã khuyến mãi (kiểm tra đủ điều kiện giống Web + giữ chỗ voucher nếu có)
+  const handleToggleSelectPromo = async (p: DbPromotion) => {
+    if (updatingPromoId !== null) return;
+    setManualCodeError("");
+    const isCurrentlySelected = selectedPromo?.id === p.id;
+
+    if (!isCurrentlySelected && !p.eligible) {
+      onShowToast?.(p.reason || "Đơn hàng chưa đủ điều kiện áp dụng mã này.");
+      return;
+    }
+
+    setUpdatingPromoId(p.id);
     onShowToast?.("Đã tải dữ liệu");
 
     try {
-      const isCurrentlySelected = selectedVoucher?.discountId === v.discountId;
-
       if (isCurrentlySelected) {
-        // Bỏ chọn mã voucher hiện tại -> Hoàn trả lại số lượng giữ chỗ (times_used - 1)
-        const updatedList = await releaseVoucherInDb(v.discountId);
-        reservedVoucherIdRef.current = null;
-        setSelectedVoucher(null);
-        setVouchers(updatedList);
-      } else {
-        // Nếu đang giữ chỗ một mã voucher khác trước đó -> Trả lại số lượng cho mã cũ trước
-        if (selectedVoucher) {
-          await releaseVoucherInDb(selectedVoucher.discountId);
+        if (p.hasVoucherRule && reservedVoucherIdRef.current === p.id) {
+          await releaseVoucherInDb(p.id);
           reservedVoucherIdRef.current = null;
         }
-        // Giữ chỗ mã voucher mới vừa chọn (times_used + 1)
-        const updatedList = await reserveVoucherInDb(v.discountId);
-        reservedVoucherIdRef.current = v.discountId;
-        const refreshed =
-          updatedList.find((x) => x.discountId === v.discountId) || v;
-        setSelectedVoucher(refreshed);
-        setVouchers(updatedList);
+        setSelectedPromo(null);
+        await loadPromotions();
+      } else {
+        if (
+          selectedPromo &&
+          selectedPromo.hasVoucherRule &&
+          reservedVoucherIdRef.current === selectedPromo.id
+        ) {
+          await releaseVoucherInDb(selectedPromo.id);
+          reservedVoucherIdRef.current = null;
+        }
+        if (p.hasVoucherRule) {
+          await reserveVoucherInDb(p.id);
+          reservedVoucherIdRef.current = p.id;
+        }
+        setSelectedPromo(p);
+        await loadPromotions();
       }
     } catch (e: any) {
-      onShowToast?.(e?.message || "Không thể chọn mã voucher này.");
+      onShowToast?.(e?.message || "Không thể áp dụng mã khuyến mãi này.");
     } finally {
-      setUpdatingVoucherId(null);
+      setUpdatingPromoId(null);
     }
+  };
+
+  const handleApplyManualCode = async () => {
+    const clean = manualCode.trim().toUpperCase();
+    setManualCodeError("");
+    if (!clean) {
+      setManualCodeError("Vui lòng nhập mã khuyến mãi.");
+      return;
+    }
+    const found = promotions.find((p) => p.code.toUpperCase() === clean);
+    if (!found) {
+      setManualCodeError("Mã giảm giá không hợp lệ hoặc đã hết hạn.");
+      return;
+    }
+    if (!found.eligible) {
+      setManualCodeError(found.reason || "Đơn hàng chưa đủ điều kiện.");
+      return;
+    }
+    await handleToggleSelectPromo(found);
   };
 
   const handleBackFromOrder = async () => {
     if (reservedVoucherIdRef.current && !orderConfirmedRef.current) {
       const toRelease = reservedVoucherIdRef.current;
       reservedVoucherIdRef.current = null;
-      setSelectedVoucher(null);
+      setSelectedPromo(null);
       releaseVoucherInDb(toRelease).catch(() => {});
     }
     onBack();
@@ -3836,11 +3962,10 @@ function OrderScreen({
   const shippingDiscount = isFreeShipping ? 83500 : 0;
   const shippingFinal = shippingOriginal - shippingDiscount;
 
-  const voucherDiscountAmount = selectedVoucher
-    ? Math.round((subtotal * selectedVoucher.discountPercentage) / 100)
-    : 0;
+  const voucherDiscountAmount = selectedPromo ? selectedPromo.discountAmount : 0;
   const total = Math.max(0, subtotal - voucherDiscountAmount + shippingFinal);
   const totalItemCount = items.reduce((acc, item) => acc + item.qty, 0);
+  const eligiblePromoCount = promotions.filter((p) => p.eligible).length;
 
   const handleConfirmOrder = async () => {
     setSubmitting(true);
@@ -3850,7 +3975,7 @@ function OrderScreen({
         user,
         items,
         paymentMethod,
-        selectedVoucher?.discountId || null,
+        selectedPromo?.id || null,
         voucherDiscountAmount
       );
       orderConfirmedRef.current = true;
@@ -4077,46 +4202,319 @@ function OrderScreen({
           </div>
         </div>
 
-        {/* Khu vực Voucher SaiGon Jewelry -> Chọn mã (Hình 2 & Hình 3) */}
-        <button
-          type="button"
-          onClick={() => {
-            setVoucherModalOpen(true);
-            loadVouchers();
-          }}
-          className="mx-4 mt-3 w-[calc(100%-2rem)] rounded-2xl px-4 py-3.5 flex items-center gap-3 bg-white shadow-2xs cursor-pointer active:scale-[0.99] transition-transform text-left"
+        {/* Khu vực Mã khuyến mãi & Ưu đãi giống Web (Hình 4) */}
+        <div
+          className="mx-4 mt-3 rounded-2xl p-4 bg-white shadow-2xs"
           style={{ border: `1px solid ${BORDER_GOLD_LIGHT}` }}
         >
-          <Tag size={15} color={PRIMARY_GOLD} className="shrink-0" />
-          <div className="flex-1 min-w-0">
-            <span className="text-sm font-['Inter'] font-medium text-[#141210] block">
-              Voucher SaiGon Jewelry
-            </span>
-            {selectedVoucher && (
-              <span className="text-[11px] font-['Inter'] text-[#9a6b24] font-semibold">
-                Đã chọn: {selectedVoucher.voucherName} (−
-                {selectedVoucher.discountPercentage}%)
+          {/* Header: 🎁 Mã khuyến mãi & Ưu đãi + Badge X MÃ KHẢ DỤNG */}
+          <div
+            className="flex items-center justify-between pb-3 mb-3"
+            style={{ borderBottom: "1px solid #f1eadc" }}
+          >
+            <div className="flex items-center gap-2">
+              <span className="text-base">🎁</span>
+              <span className="text-sm font-['Inter'] font-bold text-[#141210]">
+                Mã khuyến mãi &amp; Ưu đãi
+              </span>
+            </div>
+            {eligiblePromoCount > 0 && (
+              <span
+                className="px-2.5 py-1 rounded-full text-[10px] font-['Inter'] font-bold uppercase tracking-wider"
+                style={{
+                  background: "#ecfdf5",
+                  color: "#059669",
+                  border: "1px solid #a7f3d0",
+                }}
+              >
+                {eligiblePromoCount} mã khả dụng
               </span>
             )}
           </div>
-          {selectedVoucher ? (
-            <span className="text-sm font-['Inter'] font-bold text-[#16a34a] shrink-0">
-              −{formatCurrency(voucherDiscountAmount)}
-            </span>
-          ) : (
-            <span
-              className="text-xs font-['Inter'] font-semibold px-2.5 py-1 rounded-full shrink-0"
+
+          {/* Thẻ đang áp dụng mã */}
+          {selectedPromo && (
+            <div
+              className="mb-3 rounded-2xl p-3 flex items-center justify-between gap-2"
               style={{
-                background: "#fdf6e7",
-                color: "#9a6b24",
-                border: `1px solid ${BORDER_GOLD_LIGHT}`,
+                background: "#fdf8ef",
+                border: `1.5px solid ${PRIMARY_GOLD}`,
               }}
             >
-              Chọn mã
-            </span>
+              <div className="min-w-0">
+                <p
+                  className="text-[10px] font-['Inter'] font-bold uppercase tracking-wider"
+                  style={{ color: "#059669" }}
+                >
+                  ✓ ĐANG ÁP DỤNG MÃ
+                </p>
+                <p className="text-xs font-['Inter'] font-bold text-[#141210] mt-0.5">
+                  {selectedPromo.code} · {selectedPromo.name}
+                </p>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="text-sm font-['Inter'] font-bold text-[#b45309]">
+                  −{formatCurrency(selectedPromo.discountAmount)}
+                </p>
+                <button
+                  type="button"
+                  disabled={updatingPromoId !== null}
+                  onClick={() => handleToggleSelectPromo(selectedPromo)}
+                  className="text-[11px] font-['Inter'] font-semibold text-[#dc2626] underline cursor-pointer mt-0.5"
+                >
+                  Bỏ chọn
+                </button>
+              </div>
+            </div>
           )}
-          <ChevronRight size={14} color="#b5a68e" className="shrink-0" />
-        </button>
+
+          {/* Danh sách mã khuyến mãi (scroll được giống Hình 4) */}
+          <div
+            className="flex flex-col gap-3 max-h-[320px] overflow-y-auto pr-0.5"
+            style={{ scrollbarWidth: "thin" }}
+          >
+            {loadingPromotions && promotions.length === 0 ? (
+              <div className="py-6 text-center text-xs font-['Inter'] text-[#6b6358]">
+                Đang tải danh sách mã khuyến mãi...
+              </div>
+            ) : promotions.length === 0 ? (
+              <div className="py-6 text-center text-xs font-['Inter'] text-[#6b6358]">
+                Hiện chưa có chương trình khuyến mãi nào đang diễn ra.
+              </div>
+            ) : (
+              promotions.map((p) => {
+                const isSelected = selectedPromo?.id === p.id;
+                const isEligible = p.eligible;
+                const isUpdating = updatingPromoId === p.id;
+
+                let typeIcon = "🎟️";
+                let typeBadgeText = "VOUCHER";
+                let typeBadgeStyle = {
+                  background: "#fef3c7",
+                  color: "#92400e",
+                };
+                if (p.type === "combo") {
+                  typeIcon = "🎁";
+                  typeBadgeText = "COMBO";
+                  typeBadgeStyle = {
+                    background: "#fdf2f8",
+                    color: "#9d174d",
+                  };
+                } else if (p.type === "invoice") {
+                  typeIcon = "🧾";
+                  typeBadgeText = "HÓA ĐƠN";
+                  typeBadgeStyle = {
+                    background: "#eff6ff",
+                    color: "#1e40af",
+                  };
+                } else if (p.type === "product") {
+                  typeIcon = "🏷️";
+                  typeBadgeText = "SẢN PHẨM";
+                  typeBadgeStyle = {
+                    background: "#f3e8ff",
+                    color: "#6b21a8",
+                  };
+                }
+
+                return (
+                  <div
+                    key={p.id}
+                    className="rounded-2xl p-3.5 transition-all"
+                    style={{
+                      background: isEligible ? "#ffffff" : "#f8fafc",
+                      border: isSelected
+                        ? `1.5px solid ${PRIMARY_GOLD}`
+                        : isEligible
+                          ? "1.5px solid #f5d061"
+                          : "1px solid #e2e8f0",
+                    }}
+                  >
+                    {/* Top row: Loại mã + Code + Trạng thái điều kiện */}
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className="px-2 py-0.5 rounded-md text-[10px] font-['Inter'] font-bold"
+                          style={typeBadgeStyle}
+                        >
+                          {typeIcon} {typeBadgeText}
+                        </span>
+                        <span
+                          className="px-2 py-0.5 rounded-md text-[11px] font-['Inter'] font-bold tracking-wide"
+                          style={{
+                            background: "#f1f5f9",
+                            color: "#0f172a",
+                          }}
+                        >
+                          {p.code}
+                        </span>
+                      </div>
+                      {isEligible ? (
+                        <span
+                          className="px-2 py-0.5 rounded-full text-[10px] font-['Inter'] font-bold"
+                          style={{
+                            background: "#dcfce7",
+                            color: "#15803d",
+                          }}
+                        >
+                          ✓ Đủ điều kiện
+                        </span>
+                      ) : (
+                        <span
+                          className="px-2 py-0.5 rounded-full text-[10px] font-['Inter'] font-semibold"
+                          style={{
+                            background: "#e2e8f0",
+                            color: "#475569",
+                          }}
+                        >
+                          Chưa đủ điều kiện
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Body: Tên + Mô tả + Cảnh báo nếu chưa đủ điều kiện */}
+                    <div className="mt-2">
+                      <p className="text-sm font-['Inter'] font-bold text-[#141210]">
+                        {p.name}
+                      </p>
+                      <p className="text-xs font-['Inter'] text-[#64748b] mt-0.5 leading-snug">
+                        {p.description}
+                      </p>
+                      {p.hasVoucherRule &&
+                        p.remainingCount !== undefined &&
+                        p.usageLimit !== undefined && (
+                          <p className="text-[11px] font-['Inter'] text-[#6b6358] mt-1">
+                            Số lượng:{" "}
+                            <strong className="text-[#141210]">
+                              {p.remainingCount}/{p.usageLimit}
+                            </strong>
+                          </p>
+                        )}
+                      {!isEligible && p.reason && (
+                        <div
+                          className="mt-2 px-2.5 py-2 rounded-xl text-[11px] font-['Inter'] font-medium leading-snug"
+                          style={{
+                            background: "#fef3c7",
+                            color: "#b45309",
+                          }}
+                        >
+                          ⚠️ {p.reason}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Footer: Tiết kiệm / Ưu đãi + Nút Áp dụng / Chưa đạt ĐK */}
+                    <div
+                      className="flex items-center justify-between gap-2 mt-3 pt-2.5"
+                      style={{ borderTop: "1px dashed #e2e8f0" }}
+                    >
+                      <div className="text-xs font-['Inter']">
+                        {isEligible ? (
+                          <span className="text-[#475569]">
+                            Tiết kiệm:{" "}
+                            <strong className="text-[#b45309] font-bold">
+                              −{formatCurrency(p.discountAmount)}
+                            </strong>
+                          </span>
+                        ) : (
+                          <span className="text-[#64748b] font-medium">
+                            {p.percent
+                              ? `Ưu đãi: -${p.percent}%`
+                              : "Chưa đạt điều kiện"}
+                          </span>
+                        )}
+                      </div>
+
+                      {isSelected ? (
+                        <button
+                          type="button"
+                          disabled={updatingPromoId !== null}
+                          onClick={() => handleToggleSelectPromo(p)}
+                          className="px-3.5 py-1.5 rounded-xl text-xs font-['Inter'] font-bold cursor-pointer active:scale-95 transition-transform"
+                          style={{
+                            background: "#dcfce7",
+                            color: "#15803d",
+                            border: "1px solid #86efac",
+                          }}
+                        >
+                          {isUpdating ? "Đang tải..." : "✓ Đang dùng"}
+                        </button>
+                      ) : isEligible ? (
+                        <button
+                          type="button"
+                          disabled={updatingPromoId !== null}
+                          onClick={() => handleToggleSelectPromo(p)}
+                          className="px-4 py-1.5 rounded-xl text-xs font-['Inter'] font-bold text-white cursor-pointer active:scale-95 transition-transform"
+                          style={{ background: "#85581f" }}
+                        >
+                          {isUpdating ? "Đang tải..." : "Áp dụng"}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          className="px-3 py-1.5 rounded-xl text-xs font-['Inter'] font-semibold cursor-not-allowed"
+                          style={{
+                            background: "#e2e8f0",
+                            color: "#64748b",
+                          }}
+                        >
+                          Chưa đạt ĐK
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Nhập mã giảm giá thủ công giống Hình 4 */}
+          <div
+            className="mt-3 pt-3"
+            style={{ borderTop: "1px solid #f1eadc" }}
+          >
+            <button
+              type="button"
+              onClick={() => setShowManualCodeInput(!showManualCodeInput)}
+              className="text-xs font-['Inter'] font-semibold underline cursor-pointer"
+              style={{ color: "#9a6b24" }}
+            >
+              {showManualCodeInput
+                ? "▲ Thu gọn ô nhập mã"
+                : "▼ Bạn có mã giảm giá khác? Nhập tại đây"}
+            </button>
+
+            {showManualCodeInput && (
+              <div className="mt-2.5 flex gap-2">
+                <input
+                  type="text"
+                  value={manualCode}
+                  onChange={(e) => {
+                    setManualCode(e.target.value);
+                    setManualCodeError("");
+                  }}
+                  placeholder="Nhập mã ưu đãi..."
+                  className="flex-1 px-3 py-2 rounded-xl text-xs font-['Inter'] bg-[#faf8f5] outline-none uppercase"
+                  style={{ border: `1px solid ${BORDER_GOLD_LIGHT}` }}
+                />
+                <button
+                  type="button"
+                  onClick={handleApplyManualCode}
+                  className="px-4 py-2 rounded-xl text-xs font-['Inter'] font-bold text-white cursor-pointer active:scale-95"
+                  style={{ background: "#85581f" }}
+                >
+                  Áp dụng
+                </button>
+              </div>
+            )}
+
+            {manualCodeError && (
+              <p className="text-[11px] font-['Inter'] text-[#dc2626] mt-1.5">
+                {manualCodeError}
+              </p>
+            )}
+          </div>
+        </div>
 
         {/* Collapsible Order Summary ("Tóm tắt đơn hàng") */}
         <div
@@ -4154,11 +4552,10 @@ function OrderScreen({
                 {formatCurrency(shippingFinal)}
               </span>
             </div>
-            {selectedVoucher && (
+            {selectedPromo && (
               <div className="flex justify-between py-1">
                 <span className="text-xs font-['Inter'] text-[#16a34a]">
-                  Voucher ({selectedVoucher.voucherName} −
-                  {selectedVoucher.discountPercentage}%)
+                  Mã ưu đãi ({selectedPromo.code})
                 </span>
                 <span className="text-xs font-['Inter'] font-bold text-[#16a34a]">
                   −{formatCurrency(voucherDiscountAmount)}
@@ -4204,158 +4601,6 @@ function OrderScreen({
             </span>
           </div>
         </div>
-
-        {/* Modal Chọn Mã Voucher Hệ Thống (Hình 3 - discount_by_voucher) */}
-        {voucherModalOpen && (
-          <div
-            className="fixed inset-0 z-[110] bg-black/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
-            onClick={() => setVoucherModalOpen(false)}
-          >
-            <div
-              className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-[380px] max-h-[82vh] flex flex-col overflow-hidden shadow-2xl"
-              style={{ border: `1px solid ${BORDER_GOLD_LIGHT}` }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Header Modal */}
-              <div
-                className="flex items-center justify-between px-4 py-3.5 bg-[#faf8f5]"
-                style={{ borderBottom: `1px solid ${BORDER_GOLD_LIGHT}` }}
-              >
-                <div>
-                  <p
-                    className="text-[10px] font-['Inter'] font-bold uppercase tracking-wider"
-                    style={{ color: "#9a6b24" }}
-                  >
-                    VOUCHER SAIGON JEWELRY
-                  </p>
-                  <h3 className="text-base font-['Playfair_Display'] font-bold text-[#141210]">
-                    Chọn mã giảm giá hệ thống
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setVoucherModalOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-[#141210] cursor-pointer"
-                  style={{ border: `1px solid ${BORDER_GOLD_LIGHT}` }}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              {/* Danh sách Voucher đang hoạt động */}
-              <div
-                className="p-4 overflow-y-auto flex flex-col gap-3"
-                style={{ scrollbarWidth: "none" }}
-              >
-                {loadingVouchers && vouchers.length === 0 ? (
-                  <div className="py-10 text-center text-xs font-['Inter'] text-[#6b6358]">
-                    Đang tải danh sách mã voucher...
-                  </div>
-                ) : vouchers.length === 0 ? (
-                  <div className="py-10 text-center text-xs font-['Inter'] text-[#6b6358]">
-                    Hiện không có mã voucher nào đang hoạt động.
-                  </div>
-                ) : (
-                  vouchers.map((v) => {
-                    const isSelected =
-                      selectedVoucher?.discountId === v.discountId;
-                    const isUpdating = updatingVoucherId === v.discountId;
-                    const estDiscount = Math.round(
-                      (subtotal * v.discountPercentage) / 100
-                    );
-                    const isOut = v.remainingCount <= 0 && !isSelected;
-
-                    return (
-                      <div
-                        key={v.discountId}
-                        className="rounded-2xl p-3.5 transition-all flex items-center justify-between gap-3"
-                        style={{
-                          background: isSelected ? "#fdf8ef" : "#ffffff",
-                          border: isSelected
-                            ? `1.5px solid ${PRIMARY_GOLD}`
-                            : `1px solid ${BORDER_GOLD_LIGHT}`,
-                          opacity: isOut ? 0.55 : 1,
-                        }}
-                      >
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="px-2 py-0.5 rounded-md text-[10px] font-['Inter'] font-bold text-white"
-                              style={{ background: "#8c5e1a" }}
-                            >
-                              −{v.discountPercentage}%
-                            </span>
-                            <p className="text-sm font-['Playfair_Display'] font-bold text-[#141210] truncate">
-                              {v.voucherName}
-                            </p>
-                          </div>
-
-                          <p className="text-xs font-['Inter'] font-semibold text-[#16a34a] mt-1">
-                            Giảm {formatCurrency(estDiscount)} trên đơn hiện tại
-                          </p>
-
-                          <div className="flex items-center gap-3 mt-1 text-[11px] font-['Inter'] text-[#6b6358]">
-                            <span>
-                              Số lượng:{" "}
-                              <strong className="text-[#141210]">
-                                {v.remainingCount}/{v.usageLimit}
-                              </strong>
-                            </span>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          disabled={isOut || updatingVoucherId !== null}
-                          onClick={() => handleToggleSelectVoucher(v)}
-                          className="px-3.5 py-2 rounded-xl text-xs font-['Inter'] font-bold shrink-0 cursor-pointer active:scale-95 transition-transform"
-                          style={
-                            isSelected
-                              ? {
-                                  background: "#fff1f2",
-                                  color: "#be123c",
-                                  border: "1px solid #fecdd3",
-                                }
-                              : {
-                                  background: PRIMARY_GOLD,
-                                  color: "#ffffff",
-                                }
-                          }
-                        >
-                          {isUpdating
-                            ? "Đang tải..."
-                            : isSelected
-                              ? "Bỏ chọn"
-                              : "Chọn mã"}
-                        </button>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              {/* Footer Modal */}
-              <div
-                className="px-4 py-3 bg-[#faf8f5] flex items-center justify-between"
-                style={{ borderTop: `1px solid ${BORDER_GOLD_LIGHT}` }}
-              >
-                <span className="text-xs font-['Inter'] text-[#6b6358]">
-                  {selectedVoucher
-                    ? `Đã chọn: ${selectedVoucher.voucherName} (−${formatCurrency(voucherDiscountAmount)})`
-                    : "Chưa chọn mã voucher"}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setVoucherModalOpen(false)}
-                  className="px-5 py-2 rounded-full text-xs font-['Inter'] font-bold text-white cursor-pointer"
-                  style={{ background: "#141210" }}
-                >
-                  Xong
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Payment Methods */}
         <div
