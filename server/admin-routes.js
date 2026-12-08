@@ -2863,7 +2863,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     const { supplierId, supplierName, note, date } = req.body || {};
     let supId = supplierId ? Number(supplierId) : null;
 
-    if (!itemList.length || itemList.some((it) => !it.productId || Number(it.quantity || 0) <= 0)) {
+    if (!itemList.length) {
       throw new HttpError(400, "Vui lòng chọn ít nhất một mặt hàng và nhập số lượng hợp lệ.");
     }
 
@@ -2889,34 +2889,96 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     }
 
     const normalizedItems = itemList.map((it) => ({
-      productId: Number(it.productId),
+      isNew: it.isNew === true,
+      productId: it.isNew === true ? null : Number(it.productId),
+      productName: String(it.productName || "").trim(),
+      categoryId: Number(it.categoryId),
       quantity: Number(it.quantity || 0),
       unitCost: Number(it.unitCost ?? it.amount ?? 0),
     }));
 
     if (!normalizedItems.length || normalizedItems.some((it) =>
-      !Number.isInteger(it.productId) || it.productId <= 0 ||
+      (it.isNew
+        ? !it.productName || !Number.isInteger(it.categoryId) || it.categoryId <= 0
+        : !Number.isInteger(it.productId) || it.productId <= 0) ||
       !Number.isInteger(it.quantity) || it.quantity <= 0 ||
       !Number.isFinite(it.unitCost) || it.unitCost < 0
     )) {
       throw new HttpError(400, "Dữ liệu mặt hàng nhập không hợp lệ.");
     }
 
-    const itemsWithVariants = [];
-    for (const item of normalizedItems) {
-      const variants = must(await db.from("product_variants")
-        .select("variant_id,pro_id")
-        .eq("pro_id", item.productId)
-        .order("variant_id")
-        .limit(1));
-      const variant = one(variants);
-      if (!variant) {
-        throw new HttpError(400, `Sản phẩm #${item.productId} chưa có biến thể để nhập kho.`);
+    const newProductNames = normalizedItems
+      .filter((item) => item.isNew)
+      .map((item) => item.productName);
+    if (newProductNames.length) {
+      const uniqueNames = new Set(newProductNames.map((name) => name.toLowerCase()));
+      if (uniqueNames.size !== newProductNames.length) {
+        throw new HttpError(400, "Tên sản phẩm mới không được trùng lặp trong cùng phiếu nhập.");
       }
-      itemsWithVariants.push({ ...item, variantId: variant.variant_id });
+
+      const existingProducts = must(await db.from("products")
+        .select("name")
+        .in("name", newProductNames));
+      const existingNames = new Set(
+        existingProducts.map((product) => String(product.name || "").toLowerCase()),
+      );
+      if (newProductNames.some((name) => existingNames.has(name.toLowerCase()))) {
+        throw new HttpError(409, "Tên sản phẩm đã tồn tại. Vui lòng chọn sản phẩm đó ở mục thêm loại sản phẩm.");
+      }
     }
 
-    const totalAmt = Math.round(normalizedItems.reduce((sum, it) => sum + (it.quantity * it.unitCost), 0));
+    const itemsWithVariants = [];
+    for (const item of normalizedItems) {
+      let productId = item.productId;
+      let variant;
+
+      if (item.isNew) {
+        const category = one(must(await db.from("categories")
+          .select("cat_id")
+          .eq("cat_id", item.categoryId)
+          .limit(1)));
+        if (!category) {
+          throw new HttpError(400, "Danh mục sản phẩm không tồn tại.");
+        }
+
+        const product = one(must(await db.from("products").insert({
+          name: item.productName,
+          cat_id: category.cat_id,
+          base_price: 0,
+          description: "",
+          is_active: false,
+        }).select("pro_id")));
+        productId = product.pro_id;
+        variant = one(must(await db.from("product_variants").insert({
+          pro_id: productId,
+          price: 0,
+          stock_quantity: 0,
+          material: "Chưa phân loại",
+          gemstone: null,
+          is_active: true,
+        }).select("variant_id,pro_id")));
+      } else {
+        const variants = must(await db.from("product_variants")
+          .select("variant_id,pro_id")
+          .eq("pro_id", item.productId)
+          .order("variant_id")
+          .limit(1));
+        variant = one(variants);
+      }
+
+      if (!variant) {
+        throw new HttpError(400, `Sản phẩm #${productId} chưa có biến thể để nhập kho.`);
+      }
+
+      itemsWithVariants.push({
+        ...item,
+        productId,
+        unitCost: item.unitCost,
+        variantId: variant.variant_id,
+      });
+    }
+
+    const totalAmt = Math.round(itemsWithVariants.reduce((sum, it) => sum + (it.quantity * it.unitCost), 0));
 
     const gr = one(must(await db.from("goods_receipt").insert({
       sup_id: supId,

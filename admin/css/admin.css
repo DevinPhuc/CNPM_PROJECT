@@ -1141,6 +1141,13 @@ h6 {
   }
 }
 
+@media (max-width: 700px) {
+  .receipt-item-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+    align-items: stretch !important;
+  }
+}
+
 .detail-badge {
   font-size: 10px;
   font-weight: 700;
@@ -3132,6 +3139,29 @@ html[data-theme="dark"] .admin-theme-btn .theme-icon-moon {
   padding: 20px 24px;
   border-radius: 12px;
   animation: ignaraPopoverSpring 0.34s var(--ignara-ease-spring) both;
+}
+
+.admin-modal.stock-receipt-modal {
+  box-sizing: border-box;
+  width: min(1040px, calc(100vw - 32px));
+  overflow-x: hidden;
+}
+
+.stock-receipt-modal #receiptItemsContainer {
+  width: 100%;
+  min-width: 0;
+}
+
+.stock-receipt-modal .receipt-item-row,
+.stock-receipt-modal .receipt-item-row > label {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.stock-receipt-modal input,
+.stock-receipt-modal select {
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .admin-modal .admin-modal-header {

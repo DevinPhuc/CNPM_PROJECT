@@ -712,6 +712,7 @@
     promotions: [],
     orders: [],
     stock: [],
+    categories: [],
     selectedReceiptId: null,
     receiptSortDescending: false,
     suppliers: [],
@@ -4345,13 +4346,15 @@
   // ---------- 8. QUẢN LÝ NHẬP HÀNG ----------
   async function loadStock(keyword = "") {
     try {
-      const [receipts, suppliers, products] = await Promise.all([
+      const [receipts, suppliers, products, categories] = await Promise.all([
         api("/receipts"),
         api("/suppliers"),
         api("/products"),
+        api("/categories"),
       ]);
       state.stock = receipts;
       state.suppliers = suppliers;
+      state.categories = categories;
       setProducts(products);
 
       const select = document.getElementById("stockSupplierSelect");
@@ -4387,15 +4390,6 @@
                 `<option value="${p.id}">${p.name} (Tồn hiện tại: ${p.stock})</option>`,
             )
             .join("");
-      }
-
-      const receiptItemsContainer = document.getElementById(
-        "receiptItemsContainer",
-      );
-      if (receiptItemsContainer && !receiptItemsContainer.dataset.initialized) {
-        receiptItemsContainer.dataset.initialized = "1";
-        const firstRow = buildReceiptItemRow(0, products || []);
-        receiptItemsContainer.innerHTML = firstRow;
       }
 
       renderStockTable(keyword);
@@ -4435,24 +4429,56 @@
     );
   }
 
-  function buildReceiptItemRow(index, productList = state.products || []) {
-    const productOptions = productList.length
-      ? productList
-          .map(
-            (p) =>
-              `<option value="${p.id}">${p.name} (Tồn: ${p.stock})</option>`,
-          )
-          .join("")
-      : '<option value="">-- Chưa có sản phẩm --</option>';
+  function buildReceiptItemRow(index, mode = "existing") {
+    const categoryOptions = (state.categories || [])
+      .map(
+        (category) =>
+          `<option value="${Number(category.cat_id)}">${escapeReceiptHtml(category.name)}</option>`,
+      )
+      .join("");
+
+    if (mode === "new") {
+      return `
+        <div class="receipt-item-row" data-index="${index}" data-product-mode="new" style="display:grid; grid-template-columns: minmax(160px, 1.8fr) minmax(130px, 1fr) minmax(90px, 0.7fr) minmax(130px, 1fr) 36px; gap:10px; align-items:end; padding:10px 12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
+          <strong class="receipt-item-heading" style="grid-column:1 / -1; font-size:12px; color:#1f2937;">Mặt hàng ${index + 1} · Sản phẩm mới</strong>
+          <label style="font-size:12px; color:#374151; font-weight:600;">
+            Tên sản phẩm mới
+            <input name="itemProductName" type="text" maxlength="200" required placeholder="Nhập tên sản phẩm" style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;" />
+          </label>
+          <label style="font-size:12px; color:#374151; font-weight:600;">
+            Danh mục
+            <select name="itemCategoryId" required style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;">
+              <option value="">-- Chọn danh mục --</option>
+              ${categoryOptions}
+            </select>
+          </label>
+          <label style="font-size:12px; color:#374151; font-weight:600;">
+            SL
+            <input name="itemQuantity" type="number" min="1" value="1" required style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;" />
+          </label>
+          <label style="font-size:12px; color:#374151; font-weight:600;">
+            Đơn giá nhập đầu tiên
+            <input name="itemUnitCost" type="number" min="0" step="1000" required placeholder="500000" style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;" />
+          </label>
+          <button type="button" class="receipt-remove-item" aria-label="Xóa hàng" title="Xóa hàng" style="height:40px; border:none; border-radius:8px; background:#fef2f2; color:#b91c1c; cursor:pointer; font-weight:700;">×</button>
+        </div>
+      `;
+    }
 
     return `
-      <div class="receipt-item-row" data-index="${index}" style="display:grid; grid-template-columns: minmax(160px, 1.8fr) minmax(90px, 0.7fr) minmax(130px, 1fr) 36px; gap:10px; align-items:end; padding:10px 12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
+      <div class="receipt-item-row" data-index="${index}" data-product-mode="existing" style="display:grid; grid-template-columns: minmax(130px, 1fr) minmax(170px, 1.5fr) minmax(90px, 0.7fr) minmax(130px, 1fr) 36px; gap:10px; align-items:end; padding:10px 12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
         <strong class="receipt-item-heading" style="grid-column:1 / -1; font-size:12px; color:#1f2937;">Mặt hàng ${index + 1}</strong>
         <label style="font-size:12px; color:#374151; font-weight:600;">
+          Danh mục
+          <select name="itemCategoryFilter" class="receipt-category-filter" required style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;">
+            <option value="">-- Chọn danh mục --</option>
+            ${categoryOptions}
+          </select>
+        </label>
+        <label style="font-size:12px; color:#374151; font-weight:600;">
           Sản phẩm
-          <select name="itemProductId" class="receipt-product-select" required style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;">
-            <option value="">-- Chọn sản phẩm --</option>
-            ${productOptions}
+          <select name="itemProductId" class="receipt-product-select" required disabled style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;">
+            <option value="">-- Chọn danh mục trước --</option>
           </select>
         </label>
         <label style="font-size:12px; color:#374151; font-weight:600;">
@@ -7954,6 +7980,7 @@
   // 8. Stock Form (Tạo phiếu nhập)
   const stockForm = document.getElementById("stockForm");
   const addReceiptItemBtn = document.getElementById("addReceiptItemBtn");
+  const addNewReceiptItemBtn = document.getElementById("addNewReceiptItemBtn");
   const receiptItemsContainer = document.getElementById(
     "receiptItemsContainer",
   );
@@ -7965,34 +7992,51 @@
       .forEach((row, index) => {
         row.dataset.index = String(index);
         const heading = row.querySelector(".receipt-item-heading");
-        if (heading) heading.textContent = `Mặt hàng ${index + 1}`;
+        if (heading) {
+          const suffix =
+            row.dataset.productMode === "new" ? " · Sản phẩm mới" : "";
+          heading.textContent = `Mặt hàng ${index + 1}${suffix}`;
+        }
       });
   }
 
-  function setupReceiptItemsForm() {
+  function clearReceiptItemsForm() {
     if (!receiptItemsContainer) return;
     receiptItemsContainer.innerHTML = "";
-    receiptItemsContainer.appendChild(
-      document
-        .createRange()
-        .createContextualFragment(buildReceiptItemRow(0, state.products || [])),
+  }
+
+  function appendReceiptItemRow(mode) {
+    if (!receiptItemsContainer) return;
+    const rows = receiptItemsContainer.querySelectorAll(".receipt-item-row");
+    receiptItemsContainer.insertAdjacentHTML(
+      "beforeend",
+      buildReceiptItemRow(rows.length, mode),
     );
     updateReceiptItemLabels();
+    const newRow = receiptItemsContainer.lastElementChild;
+    newRow?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    newRow
+      ?.querySelector(
+        mode === "new"
+          ? '[name="itemProductName"]'
+          : '[name="itemProductId"]',
+      )
+      ?.focus();
   }
 
   if (addReceiptItemBtn && receiptItemsContainer) {
     addReceiptItemBtn.addEventListener("click", () => {
-      const rows = receiptItemsContainer.querySelectorAll(".receipt-item-row");
-      receiptItemsContainer.insertAdjacentHTML(
-        "beforeend",
-        buildReceiptItemRow(rows.length, state.products || []),
-      );
-      updateReceiptItemLabels();
-      const newRow = receiptItemsContainer.lastElementChild;
-      newRow?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      newRow?.querySelector('[name="itemProductId"]')?.focus();
+      appendReceiptItemRow("existing");
     });
+  }
 
+  if (addNewReceiptItemBtn && receiptItemsContainer) {
+    addNewReceiptItemBtn.addEventListener("click", () => {
+      appendReceiptItemRow("new");
+    });
+  }
+
+  if (receiptItemsContainer) {
     receiptItemsContainer.addEventListener("click", (event) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
@@ -8001,15 +8045,80 @@
 
       const row = removeButton.closest(".receipt-item-row");
       if (!row) return;
-      const rows = receiptItemsContainer.querySelectorAll(".receipt-item-row");
-      if (rows.length <= 1) {
-        row.querySelector('[name="itemProductId"]').value = "";
-        row.querySelector('[name="itemQuantity"]').value = 1;
-        row.querySelector('[name="itemUnitCost"]').value = "";
-      } else {
-        row.remove();
-      }
+      row.remove();
       updateReceiptItemLabels();
+    });
+
+    receiptItemsContainer.addEventListener("change", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLSelectElement)) return;
+      const row = target.closest(".receipt-item-row");
+      if (target.matches(".receipt-category-filter")) {
+        const productSelect = row?.querySelector(".receipt-product-select");
+        if (!productSelect) return;
+        const categoryId = Number(target.value);
+        const matchingProducts = (state.products || []).filter(
+          (product) => Number(product.categoryId) === categoryId,
+        );
+        productSelect.innerHTML = categoryId
+          ? `<option value="">-- Chọn sản phẩm --</option>${matchingProducts
+              .map(
+                (product) =>
+                  `<option value="${Number(product.id)}">${escapeReceiptHtml(product.name)} (Tồn: ${product.stock})</option>`,
+              )
+              .join("")}`
+          : '<option value="">-- Chọn danh mục trước --</option>';
+        productSelect.disabled = !categoryId;
+        const costInput = row.querySelector('[name="itemUnitCost"]');
+        if (costInput) {
+          costInput.value = "";
+          costInput.title = "";
+        }
+        return;
+      }
+      if (!target.matches(".receipt-product-select")) return;
+      const costInput = row?.querySelector('[name="itemUnitCost"]');
+      if (!costInput) return;
+      costInput.title = "";
+      costInput.value = "";
+
+      const productId = Number(target.value);
+      if (!productId) return;
+      const product = (state.products || []).find(
+        (item) => Number(item.id) === productId,
+      );
+      const firstVariant = [...(product?.variants || [])].sort(
+        (a, b) => Number(a.variant_id) - Number(b.variant_id),
+      )[0];
+      const firstCost = (state.stock || [])
+        .flatMap((receipt) =>
+          (receipt.items || [])
+            .filter(
+              (item) =>
+                Number(item.productId) === productId &&
+                (!item.variantId ||
+                  !firstVariant ||
+                  Number(item.variantId) === Number(firstVariant.variant_id)),
+            )
+            .map((item) => ({
+              receiptId: Number(receipt.id),
+              detailId: Number(item.id),
+              unitCost: Number(item.unitCost),
+            })),
+        )
+        .filter(
+          (item) => Number.isFinite(item.unitCost) && item.unitCost >= 0,
+        )
+        .sort(
+          (a, b) =>
+            a.receiptId - b.receiptId || a.detailId - b.detailId,
+        )[0];
+
+      if (firstCost) {
+        costInput.value = String(firstCost.unitCost);
+        costInput.title =
+          "Giá tham khảo từ lần nhập đầu tiên; bạn có thể chỉnh sửa.";
+      }
     });
   }
 
@@ -8020,31 +8129,63 @@
       const rows = [
         ...receiptItemsContainer.querySelectorAll(".receipt-item-row"),
       ];
-      const items = rows
-        .map((row) => {
-          const productId = row.querySelector('[name="itemProductId"]').value;
-          const quantity = Number(
-            row.querySelector('[name="itemQuantity"]').value || 0,
-          );
-          const unitCost = Number(
-            row.querySelector('[name="itemUnitCost"]').value || 0,
-          );
-          return { productId, quantity, unitCost };
-        })
-        .filter(
-          (item) => item.productId && item.quantity > 0 && item.unitCost >= 0,
-        );
+      const items = rows.map((row) => {
+        const quantityInput = row.querySelector('[name="itemQuantity"]');
+        const costInput = row.querySelector('[name="itemUnitCost"]');
+        const quantity = Number(quantityInput?.value || 0);
+        const unitCost = Number(costInput?.value || 0);
+        const unitCostEmpty = !costInput?.value.trim();
 
-      if (items.length === 0) {
-        toast("Vui lòng chọn ít nhất một mặt hàng nhập kho.", "error");
+        if (row.dataset.productMode === "new") {
+          return {
+            isNew: true,
+            productName: row
+              .querySelector('[name="itemProductName"]')
+              ?.value.trim(),
+            categoryId: row.querySelector('[name="itemCategoryId"]')?.value,
+            quantity,
+            unitCost,
+            unitCostEmpty,
+          };
+        }
+
+        return {
+          productId: row.querySelector('[name="itemProductId"]')?.value,
+          quantity,
+          unitCost,
+          unitCostEmpty,
+        };
+      });
+
+      if (!items.length) {
+        toast(
+          "Vui lòng chọn một trong hai nút thêm sản phẩm để tạo dòng nhập hàng.",
+          "error",
+        );
         return;
       }
 
+      if (
+        items.some(
+          (item) =>
+            (!item.isNew && !item.productId) ||
+            (item.isNew && (!item.productName || !item.categoryId)) ||
+            item.quantity <= 0 ||
+            !Number.isFinite(item.unitCost) ||
+            item.unitCost < 0 ||
+            item.unitCostEmpty,
+        )
+      ) {
+        toast("Vui lòng nhập đầy đủ sản phẩm, số lượng và đơn giá hợp lệ.", "error");
+        return;
+      }
+
+      const receiptItems = items.map(({ unitCostEmpty, ...item }) => item);
       const body = {
         supplierId: fd.get("supplierId"),
         date: fd.get("date") || null,
         note: fd.get("note"),
-        items,
+        items: receiptItems,
       };
 
       try {
@@ -8055,7 +8196,7 @@
         );
         stockForm.reset();
         closeFormModal("stockModal");
-        setupReceiptItemsForm();
+        clearReceiptItemsForm();
         loadStock();
         loadProducts();
       } catch (err) {
@@ -8261,6 +8402,7 @@
         setProductImagePreview("");
         if (productImageFileInput) productImageFileInput.value = "";
       }
+      if (type === "stock") clearReceiptItemsForm();
       openFormModal(`${type}Modal`);
     });
   });
@@ -8277,6 +8419,7 @@
         const idInp = form.querySelector('[name="id"]');
         if (idInp) idInp.value = "";
       }
+      if (type === "stock") clearReceiptItemsForm();
       closeFormModal(`${type}Modal`);
     });
   });
