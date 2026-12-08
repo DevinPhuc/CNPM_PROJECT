@@ -14,7 +14,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="css/admin.css?v=20261206_12" />
+  <link rel="stylesheet" href="css/admin.css?v=20261208_4" />
   <script>
     (function () {
       try {
@@ -1307,17 +1307,11 @@
               </button>
             </div>
           </div>
-          <div class="admin-management-layout split-layout">
+          <div class="admin-management-layout split-layout no-detail" id="stockManagementLayout">
             <div class="admin-table-wrap">
               <div class="admin-list" id="stockTable"></div>
             </div>
-            <aside class="admin-side-detail" id="receiptDetailPanel">
-              <div class="admin-detail-placeholder">
-                <span style="font-size:36px; display:block; margin-bottom:12px;">📦</span>
-                <h4>Chi tiết phiếu nhập</h4>
-                <p>Nhấp vào một phiếu trong danh sách để xem thông tin chi tiết tại đây.</p>
-              </div>
-            </aside>
+            <aside class="admin-side-detail" id="receiptDetailPanel" hidden></aside>
           </div>
 
           <!-- MODAL TẠO PHIẾU NHẬP KHO -->
@@ -1523,6 +1517,7 @@
                   <div class="x-axis" id="sumChartXAxis"></div>
                 </div>
               </div>
+              <div class="report-chart-legend" id="sumChartLegend"></div>
             </div>
           </div>
 
@@ -1585,6 +1580,7 @@
                   <div class="x-axis" id="prodChartXAxis"></div>
                 </div>
               </div>
+              <div class="report-quarter-legend" id="prodChartLegend"></div>
             </div>
           </div>
 
@@ -1720,7 +1716,7 @@
   <script src="../shared/js/vendor/xlsx.full.min.js"></script>
   <script src="js/import-utils.js?v=20261207_1"></script>
   <script src="js/advanced-search.js?v=20261206_2"></script>
-  <script src="js/admin.js?v=20261207_2"></script>
+  <script src="js/admin.js?v=20261208_5"></script>
 </body>
 
 </html>

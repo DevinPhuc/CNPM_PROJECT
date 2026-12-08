@@ -1594,109 +1594,179 @@
 
     const itemsHtml = items.length > 0
       ? items.map((it) => {
-          const subtotalNum = it.subtotal || (it.quantity * (it.unit_price || 0));
-          const specs = [];
-          if (it.material) specs.push(it.material);
-          if (it.gemstone) specs.push(it.gemstone);
-          if (it.size != null && it.size !== "") specs.push(`Size ${it.size}`);
-          const specsHtml = specs.length
-            ? `<div class="inv-doc-item-specs">${specs.map((s) => `<span class="inv-doc-spec-chip">${escPromoHtml(s)}</span>`).join("")}</div>`
-            : "";
+          const qty = Number(it.quantity || 1);
+          const unitPrice = Number(it.unit_price || 0);
+          const subtotalNum = Number(it.subtotal || (qty * unitPrice));
+          const origLine = unitPrice * qty;
+          const itemDisc = origLine > subtotalNum ? (origLine - subtotalNum) : 0;
+          const specs = [it.material, it.gemstone, (it.size != null && it.size !== "" ? `Size ${it.size}` : null)].filter(Boolean).join(" · ");
 
           return `
-            <div class="inv-doc-item">
-              <img class="inv-doc-item-thumb" src="${escPromoHtml(resolveInvItemImg(it))}" alt="${escPromoHtml(it.product_name || "Trang sức")}" onerror="this.src='../shared/images/product-item1.jpg'" />
-              <div class="inv-doc-item-main">
-                <span class="inv-doc-item-name">${escPromoHtml(it.product_name || "Trang sức cao cấp")}</span>
-                ${specsHtml}
-                <div class="inv-doc-item-calc">
-                  <span class="inv-doc-sl-badge">SL: ${it.quantity}</span>
-                  ${it.unit_price ? `<span>Đơn giá: <strong>${formatMoney(it.unit_price)}</strong></span>` : ""}
+            <div class="inv-sf-prod-row">
+              <div class="inv-sf-prod-cell">
+                <img class="inv-sf-prod-thumb" src="${escPromoHtml(resolveInvItemImg(it))}" alt="${escPromoHtml(it.product_name || "Trang sức")}" onerror="this.src='../shared/images/product-item1.jpg'" />
+                <div class="inv-sf-prod-info">
+                  <span class="inv-sf-prod-name">${escPromoHtml(it.product_name || "Trang sức cao cấp")}</span>
+                  ${specs ? `<span class="inv-sf-prod-spec">${escPromoHtml(specs)}</span>` : ""}
                 </div>
               </div>
-              <div class="inv-doc-item-total">
-                <span class="inv-doc-item-total-lbl">Thành tiền</span>
-                <span class="inv-doc-item-total-val">${formatMoney(subtotalNum)}</span>
+              <div class="inv-sf-qty-cell">${qty} Món</div>
+              <div class="inv-sf-price-cell">
+                <span class="inv-sf-price-orig">Gốc: ${formatMoney(unitPrice)}</span>
+                <span class="inv-sf-price-disc ${itemDisc > 0 ? "has-disc" : ""}">
+                  ${itemDisc > 0 ? `-${formatMoney(itemDisc)}` : "Không giảm giá"}
+                </span>
               </div>
+              <div class="inv-sf-sub-cell">${formatMoney(subtotalNum)}</div>
             </div>
           `;
         }).join("")
-      : `<div style="color:#64748b; font-size:12.5px; font-style:italic; padding:12px; text-align:center; background:#faf8f3; border-radius:10px; border:1px dashed #e2dfd6;">Hóa đơn dịch vụ / Mua sắm lẻ tại quầy</div>`;
+      : `<div class="inv-sf-empty-row">Hóa đơn dịch vụ / Mua sắm lẻ tại quầy</div>`;
+
+    const productDiscTotal = items.reduce((s, it) => {
+      const orig = Number(it.unit_price || 0) * Number(it.quantity || 1);
+      const sub = Number(it.subtotal || orig);
+      return s + Math.max(0, orig - sub);
+    }, 0);
+    const totalDiscount = Number(inv.discountAmount || 0);
+    const hasVoucher = Boolean(inv.voucherCode);
+    const voucherDisc = hasVoucher ? totalDiscount : 0;
+    const invoiceDisc = hasVoucher ? 0 : totalDiscount;
+    const grandDiscount = productDiscTotal + totalDiscount;
 
     panel.innerHTML = `
-      <div class="inv-doc">
-        ${isVoid ? `
-          <div class="inv-doc-void-banner">
-            <strong>⚠️ HÓA ĐƠN ĐÃ THU HỒI / HỦY BỎ</strong> — Đơn hàng đã hoàn trả và hoàn tiền cho khách.
+      <div class="inv-sf-wrap">
+        <div class="inv-sf-topbar">
+          <div class="inv-sf-topbar-left">
+            <h3 class="inv-sf-title">Chi tiết ${escPromoHtml(inv.code)}</h3>
+            ${isVoid ? `<span class="inv-sf-void-tag">Đã thu hồi / Hoàn tiền</span>` : ""}
           </div>
-        ` : ""}
-
-        <div class="inv-doc-header">
-          <div>
-            <div class="inv-doc-eyebrow-row">
-              <span class="inv-doc-type-badge ${isVoid ? "is-void" : ""}">
-                ${isVoid ? "HÓA ĐƠN ĐÃ THU HỒI" : "HÓA ĐƠN BÁN HÀNG"}
-              </span>
-              ${inv.orderCode ? `<span style="font-size:11.5px; font-weight:700; color:#7c857e;">${escPromoHtml(inv.orderCode)}</span>` : ""}
-            </div>
-            <h3 class="inv-doc-code">${escPromoHtml(inv.code)}</h3>
-            <p class="inv-doc-meta">Ngày xuất: <strong>${formatDateTime(inv.date)}</strong></p>
-          </div>
-          <span class="inv-doc-status ${isVoid ? "is-void" : "is-paid"}">
-            ${isVoid ? "↩️ Đã hoàn tiền" : "✓ Đã thanh toán"}
-          </span>
+          <button type="button" class="inv-sf-pdf-btn" onclick="printInvoiceDetail(${inv.id})">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+            </svg>
+            <span>Xuất PDF</span>
+          </button>
         </div>
 
-        <div class="inv-doc-customer">
-          <div class="inv-doc-customer-top">
-            <span class="inv-doc-cust-name">👤 ${escPromoHtml(inv.customer)}</span>
-            <span class="inv-doc-cust-phone">${escPromoHtml(inv.phone || "Không có SĐT")}</span>
-          </div>
-          <span class="inv-doc-cust-addr">📍 ${escPromoHtml(inv.address || "Mua trực tiếp tại showroom")}</span>
-        </div>
-
-        <div class="inv-doc-products-wrap">
-          <div class="inv-doc-section-head">
-            <h4 class="inv-doc-section-title">Sản phẩm đã mua (${items.length} món)</h4>
-            <span class="inv-doc-qty-pill">Tổng: ${totalQuantity} SP</span>
-          </div>
-          <div class="inv-doc-items-list">${itemsHtml}</div>
-        </div>
-
-        <div class="inv-doc-summary">
-          <div class="inv-doc-sum-row">
-            <span>Tạm tính tiền hàng</span>
-            <strong>${formatMoney(inv.subtotal)}</strong>
-          </div>
-          ${inv.discountAmount > 0 ? `
-            <div class="inv-doc-sum-row is-discount">
-              <span>Chiết khấu khuyến mãi</span>
-              <strong>-${formatMoney(inv.discountAmount)}</strong>
+        <div class="inv-sf-body">
+          ${isVoid ? `
+            <div class="inv-doc-void-banner">
+              <strong>⚠️ Hóa đơn đã thu hồi / hủy bỏ</strong> — Đơn hàng đã hoàn trả và hoàn tiền cho khách.
             </div>
           ` : ""}
-          <div class="inv-doc-sum-row">
-            <span>Thuế VAT (${inv.vatRate || 8}%)</span>
-            <strong>${formatMoney(inv.vatAmount)}</strong>
-          </div>
-          <div class="inv-doc-sum-row">
-            <span>Phí vận chuyển</span>
-            <strong style="color:${inv.shippingFee > 0 ? "" : "#15803d"};">
-              ${inv.shippingFee > 0 ? formatMoney(inv.shippingFee) : "Miễn phí"}
-            </strong>
-          </div>
 
-          <div class="inv-doc-grand-total">
-            <div>
-              <span class="inv-doc-grand-lbl">Tổng cộng thanh toán</span>
-              <span class="inv-doc-grand-sub">Đã gồm VAT · ${escPromoHtml(inv.paymentMethod || "Đã thanh toán")}</span>
+          <!-- KHỐI 1: TỔNG KẾT THANH TOÁN -->
+          <section class="inv-sf-card">
+            <div class="inv-sf-card-head">
+              <span class="inv-sf-card-title is-pay">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>
+                Tổng kết thanh toán
+              </span>
+              <span class="inv-sf-total-inline">
+                <span class="inv-sf-total-lbl">Tổng thanh toán</span>
+                <strong class="inv-sf-total-val">${formatMoney(inv.amount)}</strong>
+              </span>
             </div>
-            <strong class="inv-doc-grand-val">${formatMoney(inv.amount)}</strong>
-          </div>
+
+            <div class="inv-sf-pay-grid">
+              <div class="inv-sf-pay-col">
+                <div class="inv-sf-kv">
+                  <span class="inv-sf-k">Tiền hàng trước giảm</span>
+                  <strong class="inv-sf-v">${formatMoney(inv.subtotal + productDiscTotal)}</strong>
+                </div>
+                <div class="inv-sf-kv">
+                  <span class="inv-sf-k">Giảm hóa đơn</span>
+                  <strong class="inv-sf-v is-green">-${formatMoney(invoiceDisc)}</strong>
+                </div>
+                <div class="inv-sf-kv">
+                  <span class="inv-sf-k">Thuế VAT (${inv.vatRate || 8}%)</span>
+                  <strong class="inv-sf-v">${formatMoney(inv.vatAmount)}</strong>
+                </div>
+                <div class="inv-sf-kv">
+                  <span class="inv-sf-k">Phí vận chuyển</span>
+                  <strong class="inv-sf-v ${inv.shippingFee > 0 ? "" : "is-green"}">${inv.shippingFee > 0 ? formatMoney(inv.shippingFee) : "Miễn phí"}</strong>
+                </div>
+              </div>
+
+              <div class="inv-sf-pay-col">
+                <div class="inv-sf-kv">
+                  <span class="inv-sf-k">Giảm sản phẩm</span>
+                  <strong class="inv-sf-v is-green">-${formatMoney(productDiscTotal)}</strong>
+                </div>
+                <div class="inv-sf-kv">
+                  <span class="inv-sf-k">Giảm voucher</span>
+                  <strong class="inv-sf-v ${voucherDisc > 0 ? "is-green" : ""}">${voucherDisc > 0 ? `-${formatMoney(voucherDisc)}` : "0 đ"}</strong>
+                  <span class="inv-sf-k-sub">${inv.voucherCode ? `Mã: ${escPromoHtml(inv.voucherCode)}` : "Không có voucher"}</span>
+                </div>
+                <div class="inv-sf-kv">
+                  <span class="inv-sf-k">Tổng giảm giá</span>
+                  <strong class="inv-sf-v is-green is-bold">-${formatMoney(grandDiscount)}</strong>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- KHỐI 2: SẢN PHẨM TRONG HÓA ĐƠN -->
+          <section class="inv-sf-card">
+            <div class="inv-sf-card-head">
+              <span class="inv-sf-card-title is-prod">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+                Sản phẩm trong hóa đơn
+              </span>
+              <span class="inv-sf-card-meta">${items.length} loại · ${totalQuantity} sản phẩm</span>
+            </div>
+
+            <div class="inv-sf-table-head">
+              <span>Sản phẩm</span>
+              <span>SL</span>
+              <span>Đơn giá / Giảm giá</span>
+              <span style="text-align:right;">Thành tiền</span>
+            </div>
+            <div class="inv-sf-prod-list">${itemsHtml}</div>
+          </section>
+
+          <!-- KHỐI 3: THÔNG TIN CHUNG -->
+          <section class="inv-sf-card">
+            <div class="inv-sf-card-head">
+              <span class="inv-sf-card-title is-info">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                Thông tin chung
+              </span>
+              <span class="inv-sf-card-meta">${formatDateTime(inv.date)}</span>
+            </div>
+
+            <div class="inv-sf-info-grid">
+              <div class="inv-sf-kv">
+                <span class="inv-sf-k">Khách hàng</span>
+                <strong class="inv-sf-v">${escPromoHtml(inv.customer)}</strong>
+              </div>
+              <div class="inv-sf-kv">
+                <span class="inv-sf-k">Số điện thoại</span>
+                <strong class="inv-sf-v">${escPromoHtml(inv.phone || "Không có SĐT")}</strong>
+              </div>
+              <div class="inv-sf-kv is-full">
+                <span class="inv-sf-k">Địa chỉ</span>
+                <strong class="inv-sf-v">${escPromoHtml(inv.address || "Mua trực tiếp tại showroom")}</strong>
+              </div>
+              <div class="inv-sf-kv">
+                <span class="inv-sf-k">Phương thức thanh toán</span>
+                <strong class="inv-sf-v">${escPromoHtml(inv.paymentMethod || "Chuyển khoản VietQR")}</strong>
+              </div>
+              <div class="inv-sf-kv">
+                <span class="inv-sf-k">Mã đơn liên kết</span>
+                <strong class="inv-sf-v">${escPromoHtml(inv.orderCode || "Bán lẻ tại quầy")}</strong>
+              </div>
+            </div>
+          </section>
         </div>
 
-        <button type="button" class="inv-doc-print-btn" onclick="printInvoiceDetail(${inv.id})">
-          🖨️ In hóa đơn điện tử
-        </button>
+        <div class="inv-sf-footer">
+          <span class="inv-sf-footer-lbl">Xử lý đơn hàng</span>
+          <span class="inv-sf-footer-status ${isVoid ? "is-void" : ""}">
+            ${escPromoHtml(inv.orderStatusLabel || (isVoid ? "Đã hoàn tiền" : "Hoàn thành"))}
+          </span>
+        </div>
       </div>
     `;
   };
@@ -3510,7 +3580,7 @@
       removePaginationBar("stockTable");
       table.innerHTML = '<div class="admin-empty">Không tìm thấy phiếu nhập nào</div>';
       state.selectedReceiptId = null;
-      renderReceiptDetailPanel(null, true);
+      renderReceiptDetailPanel(null);
       return;
     }
 
@@ -3537,17 +3607,16 @@
       `${state.receiptSortDescending ? "desc" : "asc"}::${filter}`
     );
 
-    if (!pageRows.some((receipt) => Number(receipt.id) === Number(state.selectedReceiptId))) {
-      state.selectedReceiptId = pageRows[0].id;
+    if (state.selectedReceiptId !== null &&
+        !pageRows.some((receipt) => Number(receipt.id) === Number(state.selectedReceiptId))) {
+      state.selectedReceiptId = null;
     }
 
-    const receiptGrid = "90px 130px 110px 76px 98px 109px 110px";
-    table.innerHTML = buildRowHeader(["Mã phiếu", "Nhà cung cấp", "Mặt hàng", "Số lượng", "Ngày nhập", "Tổng tiền", "Trạng thái"], receiptGrid) +
+    const receiptGrid = "minmax(0, 0.75fr) minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr)";
+    table.innerHTML = buildRowHeader(["Mã phiếu", "Nhà cung cấp", "Ngày nhập", "Tổng tiền", "Trạng thái"], receiptGrid) +
       pageRows.map((item) => {
-        const items = item.items || [];
-        const totalQuantity = items.reduce((sum, receiptItem) => sum + (Number(receiptItem.quantity) || 0), 0);
         return `
-          <div class="admin-row clickable-row receipt-list-row receipt-status-${getReceiptStatusKey(item)} ${Number(state.selectedReceiptId) === Number(item.id) ? "selected-row" : ""}"
+          <div class="admin-row clickable-row receipt-list-row receipt-status-${getReceiptStatusKey(item)} ${state.selectedReceiptId !== null && Number(state.selectedReceiptId) === Number(item.id) ? "selected-row" : ""}"
                id="receipt-row-${Number(item.id)}"
                role="button"
                tabindex="0"
@@ -3556,8 +3625,6 @@
                style="grid-template-columns: ${receiptGrid};">
             <strong class="receipt-list-code">${escapeReceiptHtml(item.code)}</strong>
             <span class="receipt-list-supplier">${escapeReceiptHtml(item.supplier || "--")}</span>
-            <strong class="receipt-list-item-count" style="color:var(--admin-green);">${items.length} loại hàng</strong>
-            <span class="receipt-list-quantity" style="font-weight:600; color:#10b981;">${totalQuantity}</span>
             <small class="receipt-list-date">${formatDate(item.date)}</small>
             <strong class="receipt-list-total" style="color:var(--admin-gold);">${formatMoney(item.totalAmount)}</strong>
             <span class="receipt-list-status">${renderStatusBadge(item.status || RECEIPT_STATUS_LABELS.received)}</span>
@@ -3576,112 +3643,326 @@
     });
   }
 
+  const STOCK_SESSION_KEY = "jewels_admin_stock_" + String(session?.token || "").slice(-12);
+  try {
+    const savedReceiptId = sessionStorage.getItem(STOCK_SESSION_KEY);
+    if (savedReceiptId) state.selectedReceiptId = Number(savedReceiptId) || null;
+  } catch { }
+
   window.selectReceiptRow = (id) => {
     state.selectedReceiptId = id;
+    try { sessionStorage.setItem(STOCK_SESSION_KEY, String(id)); } catch { }
     document.querySelectorAll("#stockTable .admin-row.clickable-row").forEach((row) => {
       row.classList.toggle("selected-row", row.id === `receipt-row-${Number(id)}`);
     });
     renderReceiptDetailPanel(id);
   };
 
-  function renderReceiptDetailPanel(id, noResults = false) {
+  function renderReceiptDetailPanel(id) {
     const panel = document.getElementById("receiptDetailPanel");
+    const layout = document.getElementById("stockManagementLayout");
     if (!panel) return;
-    const receipt = state.stock.find((item) => Number(item.id) === Number(id));
+    const receipt = id ? state.stock.find((item) => Number(item.id) === Number(id)) : null;
     if (!receipt) {
-      panel.innerHTML = `
-        <div class="admin-detail-placeholder">
-          <span style="font-size:36px; display:block; margin-bottom:12px;">📦</span>
-          <h4>${noResults ? "Không có phiếu nhập" : "Chi tiết phiếu nhập"}</h4>
-          <p>${noResults ? "Không tìm thấy phiếu nhập phù hợp với điều kiện tìm kiếm." : "Nhấp vào một phiếu trong danh sách để xem thông tin chi tiết tại đây."}</p>
-        </div>
-      `;
+      panel.hidden = true;
+      panel.setAttribute("hidden", "");
+      if (layout) layout.classList.add("no-detail");
+      panel.innerHTML = "";
       return;
     }
 
+    panel.hidden = false;
+    panel.removeAttribute("hidden");
+    if (layout) layout.classList.remove("no-detail");
+
     const statusKey = getReceiptStatusKey(receipt);
+    const isPending = statusKey === "pending";
+    const statusLabel = RECEIPT_STATUS_LABELS[statusKey] || receipt.status || "Đã nhập kho";
     const items = receipt.items || [];
     const totalQuantity = items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
-    const actions = statusKey === "pending"
-      ? `
-        <button type="button" class="admin-primary-btn" onclick="updateReceiptStatus(${Number(receipt.id)}, 'received')">Xác nhận đã nhập kho</button>
-      `
-      : "";
+    const itemsTotal = items.reduce((sum, item) => {
+      const qty = Number(item.quantity || 0);
+      const unitCost = Number(item.unitCost || 0);
+      return sum + Number(item.subtotal || (qty * unitCost));
+    }, 0);
+    const grandTotal = Number(receipt.totalAmount || itemsTotal || 0);
+    const avgUnitCost = totalQuantity > 0 ? Math.round(grandTotal / totalQuantity) : 0;
 
-    panel.innerHTML = `
-      <div class="side-detail-content">
-        <div class="side-detail-header" style="align-items: flex-start; margin-bottom: 12px;">
-          <div>
-            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
-              <span class="detail-badge" style="background: #fef3c7; color: #92400e; font-weight: 700;">
-                CHI TIẾT PHIẾU NHẬP
-              </span>
-              <strong style="color: #64748b; font-size: 13px;">${escapeReceiptHtml(receipt.code)}</strong>
-            </div>
-            <!-- Số tiền đầu tiên to rõ nhất ngay tại đầu phiếu nhập -->
-            <div style="font-size: 28px; font-weight: 900; color: #b45309; letter-spacing: -0.5px; line-height: 1.15; margin: 4px 0 2px 0;">
-              ${formatMoney(receipt.totalAmount)}
-            </div>
-            <small style="color: #64748b; font-size: 12px; display: block; margin-top: 2px;">
-              Ngày nhập: <strong>${escapeReceiptHtml(formatDate(receipt.date))}</strong>
-            </small>
-          </div>
-          <div>
-            ${renderStatusBadge(RECEIPT_STATUS_LABELS[statusKey])}
-          </div>
-        </div>
+    const supplierObj = Array.isArray(state.suppliers)
+      ? state.suppliers.find((s) =>
+          (receipt.supplierId && Number(s.id) === Number(receipt.supplierId)) ||
+          String(s.name || "").trim().toLowerCase() === String(receipt.supplier || "").trim().toLowerCase()
+        )
+      : null;
 
-        <div class="inv-customer-box" style="margin-bottom: 14px; padding: 12px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
-          <h4 class="inv-customer-title" style="margin: 0 0 8px 0; font-size: 12px; font-weight: 700; text-transform: uppercase; color: #0f172a; letter-spacing: 0.5px;">Thông tin nhập kho</h4>
-          <div style="display: grid; gap: 5px; font-size: 13px;">
-            <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Nhà cung cấp:</span> <strong style="color:#0f172a;">${escapeReceiptHtml(receipt.supplier || "Nhà cung cấp")}</strong></div>
-            <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Ngày nhập:</span> <strong style="color:#0f172a;">${escapeReceiptHtml(formatDate(receipt.date))}</strong></div>
-            <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Ghi chú:</span> <span style="color:#1e293b; text-align:right;">${escapeReceiptHtml(receipt.note || "Không có")}</span></div>
-          </div>
-        </div>
+    const findReceiptProduct = (it) => {
+      if (!Array.isArray(state.products)) return null;
+      return state.products.find((p) =>
+        (it.productId && Number(p.id) === Number(it.productId)) ||
+        String(p.name || "").trim().toLowerCase() === String(it.productName || "").trim().toLowerCase()
+      ) || null;
+    };
 
-        <div style="margin-bottom: 14px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <strong class="inv-items-heading" style="margin:0; font-size:12.5px; font-weight:800; text-transform:uppercase; color:#334155; letter-spacing:0.5px;">
-              Danh sách mặt hàng (${items.length} món)
-            </strong>
-            <span style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; font-weight:700; font-size:11.5px; padding:3px 9px; border-radius:12px;">
-              Tổng: ${totalQuantity} SP
-            </span>
-          </div>
+    const resolveReceiptItemImg = (it, prod) => {
+      let url = it.imageUrl || it.image_url || prod?.image;
+      if (!url) return "../shared/images/product-item1.jpg";
+      if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:") || url.startsWith("/") || url.startsWith("../")) {
+        return url;
+      }
+      return "../" + url.replace(/^\.?\//, "");
+    };
 
-          <div style="display:grid; gap:8px;">
-            ${items.length ? items.map((item) => `
-              <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px; gap:10px;">
-                  <strong style="font-size:13.5px; color:#0f172a; line-height:1.4; flex:1;">${escapeReceiptHtml(item.productName || "Sản phẩm")}</strong>
-                  <div style="text-align:right; flex-shrink:0;">
-                    <span style="font-size:11px; color:#64748b; margin-right:4px;">Thành tiền:</span>
-                    <strong style="font-size:14.5px; font-weight:800; color:#b45309;">${formatMoney(item.subtotal)}</strong>
-                  </div>
-                </div>
-                <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; padding:5px 8px; border-radius:6px; font-size:12px;">
-                  <span>Số lượng: <strong style="color:#0f172a;">${Number(item.quantity) || 0}</strong></span>
-                  <span>Đơn giá nhập: <strong style="color:#0f172a;">${formatMoney(item.unitCost)}</strong></span>
+    const itemsHtml = items.length > 0
+      ? items.map((item) => {
+          const prod = findReceiptProduct(item);
+          const qty = Number(item.quantity || 0);
+          const unitCost = Number(item.unitCost || 0);
+          const subtotalNum = Number(item.subtotal || (qty * unitCost));
+          const specs = [prod?.material, prod?.category].filter(Boolean).join(" · ");
+          const sellPrice = Number(prod?.price || 0);
+
+          return `
+            <div class="inv-sf-prod-row">
+              <div class="inv-sf-prod-cell">
+                <img class="inv-sf-prod-thumb" src="${escapeReceiptHtml(resolveReceiptItemImg(item, prod))}" alt="${escapeReceiptHtml(item.productName || "Sản phẩm")}" onerror="this.src='../shared/images/product-item1.jpg'" />
+                <div class="inv-sf-prod-info">
+                  <span class="inv-sf-prod-name">${escapeReceiptHtml(item.productName || "Sản phẩm")}</span>
+                  ${specs ? `<span class="inv-sf-prod-spec">${escapeReceiptHtml(specs)}</span>` : ""}
                 </div>
               </div>
-            `).join("") : '<div class="admin-empty">Phiếu chưa có chi tiết mặt hàng.</div>'}
+              <div class="inv-sf-qty-cell">${qty} Món</div>
+              <div class="inv-sf-price-cell">
+                <span class="inv-sf-price-orig">Nhập: ${formatMoney(unitCost)}</span>
+                <span class="inv-sf-price-disc">
+                  ${sellPrice > 0 ? `Bán: ${formatMoney(sellPrice)}` : "Giá nhập kho"}
+                </span>
+              </div>
+              <div class="inv-sf-sub-cell">${formatMoney(subtotalNum)}</div>
+            </div>
+          `;
+        }).join("")
+      : `<div class="inv-sf-empty-row">Phiếu chưa có chi tiết mặt hàng.</div>`;
+
+    panel.innerHTML = `
+      <div class="inv-sf-wrap">
+        <div class="inv-sf-topbar">
+          <div class="inv-sf-topbar-left">
+            <h3 class="inv-sf-title">Chi tiết ${escapeReceiptHtml(receipt.code)}</h3>
+            ${isPending ? `<span class="inv-sf-pending-tag">Chờ nhập kho</span>` : ""}
           </div>
+          <button type="button" class="inv-sf-pdf-btn" onclick="printReceiptDetail(${Number(receipt.id)})">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+            </svg>
+            <span>Xuất PDF</span>
+          </button>
         </div>
 
-        <div style="display:flex; justify-content:space-between; align-items:center; background:linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%); border:1.5px solid #f59e0b; border-radius:8px; padding:11px 14px; margin-top:8px; box-shadow:0 1px 3px rgba(245,158,11,0.1);">
-          <span style="font-size:13px; font-weight:800; color:#78350f; text-transform:uppercase; letter-spacing:0.5px;">
-            Tổng tiền phiếu nhập:
-          </span>
-          <strong style="font-size:19px; font-weight:900; color:#b45309;">
-            ${formatMoney(receipt.totalAmount)}
-          </strong>
+        <div class="inv-sf-body">
+          <!-- KHỐI 1: TỔNG KẾT PHIẾU NHẬP -->
+          <section class="inv-sf-card">
+            <div class="inv-sf-card-head">
+              <span class="inv-sf-card-title is-pay">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>
+                Tổng kết phiếu nhập
+              </span>
+              <span class="inv-sf-total-inline">
+                <span class="inv-sf-total-lbl">Tổng tiền nhập</span>
+                <strong class="inv-sf-total-val">${formatMoney(grandTotal)}</strong>
+              </span>
+            </div>
+
+            <div class="inv-sf-pay-grid">
+              <div class="inv-sf-pay-col">
+                <div class="inv-sf-kv">
+                  <span class="inv-sf-k">Giá trị hàng nhập</span>
+                  <strong class="inv-sf-v">${formatMoney(itemsTotal || grandTotal)}</strong>
+                </div>
+                <div class="inv-sf-kv">
+                  <span class="inv-sf-k">Số loại mặt hàng</span>
+                  <strong class="inv-sf-v">${items.length} loại</strong>
+                </div>
+                <div class="inv-sf-kv">
+                  <span class="inv-sf-k">Đơn giá bình quân</span>
+                  <strong class="inv-sf-v">${formatMoney(avgUnitCost)}</strong>
+                </div>
+              </div>
+
+              <div class="inv-sf-pay-col">
+                <div class="inv-sf-kv">
+                  <span class="inv-sf-k">Tổng số lượng nhập</span>
+                  <strong class="inv-sf-v">${totalQuantity} sản phẩm</strong>
+                </div>
+                <div class="inv-sf-kv">
+                  <span class="inv-sf-k">Ngày nhập kho</span>
+                  <strong class="inv-sf-v">${escapeReceiptHtml(formatDate(receipt.date))}</strong>
+                </div>
+                <div class="inv-sf-kv">
+                  <span class="inv-sf-k">Trạng thái nhập kho</span>
+                  <strong class="inv-sf-v ${isPending ? "is-amber" : "is-green"} is-bold">${escapeReceiptHtml(statusLabel)}</strong>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- KHỐI 2: SẢN PHẨM TRONG PHIẾU NHẬP -->
+          <section class="inv-sf-card">
+            <div class="inv-sf-card-head">
+              <span class="inv-sf-card-title is-prod">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+                Sản phẩm trong phiếu nhập
+              </span>
+              <span class="inv-sf-card-meta">${items.length} loại · ${totalQuantity} sản phẩm</span>
+            </div>
+
+            <div class="inv-sf-table-head">
+              <span>Sản phẩm</span>
+              <span>SL</span>
+              <span>Đơn giá nhập</span>
+              <span style="text-align:right;">Thành tiền</span>
+            </div>
+            <div class="inv-sf-prod-list">${itemsHtml}</div>
+          </section>
+
+          <!-- KHỐI 3: THÔNG TIN CHUNG -->
+          <section class="inv-sf-card">
+            <div class="inv-sf-card-head">
+              <span class="inv-sf-card-title is-info">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                Thông tin chung
+              </span>
+              <span class="inv-sf-card-meta">${escapeReceiptHtml(formatDate(receipt.date))}</span>
+            </div>
+
+            <div class="inv-sf-info-grid">
+              <div class="inv-sf-kv">
+                <span class="inv-sf-k">Nhà cung cấp</span>
+                <strong class="inv-sf-v">${escapeReceiptHtml(receipt.supplier || "--")}</strong>
+              </div>
+              <div class="inv-sf-kv">
+                <span class="inv-sf-k">Số điện thoại</span>
+                <strong class="inv-sf-v">${escapeReceiptHtml(supplierObj?.phone || "Không có SĐT")}</strong>
+              </div>
+              <div class="inv-sf-kv is-full">
+                <span class="inv-sf-k">Địa chỉ nhà cung cấp</span>
+                <strong class="inv-sf-v">${escapeReceiptHtml(supplierObj?.address || "Chưa cập nhật địa chỉ")}</strong>
+              </div>
+              <div class="inv-sf-kv">
+                <span class="inv-sf-k">Email liên hệ</span>
+                <strong class="inv-sf-v">${escapeReceiptHtml(supplierObj?.email || "--")}</strong>
+              </div>
+              <div class="inv-sf-kv">
+                <span class="inv-sf-k">Mã phiếu nhập</span>
+                <strong class="inv-sf-v">${escapeReceiptHtml(receipt.code)}</strong>
+              </div>
+              <div class="inv-sf-kv is-full">
+                <span class="inv-sf-k">Ghi chú</span>
+                <strong class="inv-sf-v">${escapeReceiptHtml(receipt.note || "Không có ghi chú")}</strong>
+              </div>
+            </div>
+          </section>
         </div>
 
-        ${actions ? `<div style="margin-top:16px;">${actions}</div>` : ""}
+        <div class="inv-sf-footer">
+          <span class="inv-sf-footer-lbl">Xử lý phiếu nhập</span>
+          ${isPending
+            ? `<button type="button" class="inv-sf-action-btn" onclick="updateReceiptStatus(${Number(receipt.id)}, 'received')">Xác nhận đã nhập kho</button>`
+            : `<span class="inv-sf-footer-status">${escapeReceiptHtml(statusLabel)}</span>`}
+        </div>
       </div>
     `;
   }
+
+  window.printReceiptDetail = (id) => {
+    const receipt = state.stock.find((item) => Number(item.id) === Number(id));
+    if (!receipt) return;
+    const printWindow = window.open("", "_blank", "width=800,height=700");
+    if (!printWindow) {
+      alert("Trình duyệt đã chặn cửa sổ in. Vui lòng cho phép popup.");
+      return;
+    }
+    const statusKey = getReceiptStatusKey(receipt);
+    const statusLabel = RECEIPT_STATUS_LABELS[statusKey] || receipt.status || "Đã nhập kho";
+    const items = receipt.items || [];
+    const supplierObj = Array.isArray(state.suppliers)
+      ? state.suppliers.find((s) =>
+          (receipt.supplierId && Number(s.id) === Number(receipt.supplierId)) ||
+          String(s.name || "").trim().toLowerCase() === String(receipt.supplier || "").trim().toLowerCase()
+        )
+      : null;
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Phiếu nhập kho ${escapeReceiptHtml(receipt.code)}</title>
+        <style>
+          body { font-family: 'Segoe UI', Arial, sans-serif; padding: 30px; color: #222; }
+          .po-header { display: flex; justify-content: space-between; border-bottom: 2px solid #b98a3e; padding-bottom: 15px; margin-bottom: 20px; }
+          .logo { font-size: 22px; font-weight: 700; color: #1b382b; }
+          table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+          th, td { border: 1px solid #ddd; padding: 10px; text-align: left; font-size: 13px; }
+          th { background: #f8f6f0; }
+          .text-right { text-align: right; }
+          .total-box { margin-top: 20px; float: right; width: 320px; }
+          .total-box div { display: flex; justify-content: space-between; padding: 4px 0; font-size: 13px; }
+          .total-final { font-size: 16px; font-weight: 700; color: #1b382b; border-top: 1px solid #333; margin-top: 6px; padding-top: 6px; }
+          @media print { button { display: none; } }
+        </style>
+      </head>
+      <body>
+        <div class="po-header">
+          <div>
+            <div class="logo">SAIGON JEWELRY</div>
+            <p style="margin: 4px 0; font-size: 12px; color: #666;">Trụ sở chính: TP. Hồ Chí Minh | MST: 0312345678</p>
+          </div>
+          <div style="text-align: right;">
+            <h2 style="margin: 0; font-size: 18px; color: #b98a3e;">PHIẾU NHẬP KHO</h2>
+            <p style="margin: 4px 0; font-weight: 600;">Số: ${escapeReceiptHtml(receipt.code)}</p>
+            <p style="margin: 0; font-size: 12px; color: #666;">Ngày nhập: ${escapeReceiptHtml(formatDate(receipt.date))}</p>
+          </div>
+        </div>
+        <div>
+          <p><strong>Nhà cung cấp:</strong> ${escapeReceiptHtml(receipt.supplier || "--")}</p>
+          <p><strong>Số điện thoại:</strong> ${escapeReceiptHtml(supplierObj?.phone || "--")}</p>
+          <p><strong>Địa chỉ:</strong> ${escapeReceiptHtml(supplierObj?.address || "--")}</p>
+          <p><strong>Trạng thái:</strong> ${escapeReceiptHtml(statusLabel)}</p>
+          ${receipt.note ? `<p><strong>Ghi chú:</strong> ${escapeReceiptHtml(receipt.note)}</p>` : ""}
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>STT</th>
+              <th>Mặt hàng</th>
+              <th class="text-right">SL</th>
+              <th class="text-right">Đơn giá nhập</th>
+              <th class="text-right">Thành tiền</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${items.length ? items.map((it, idx) => `
+              <tr>
+                <td>${idx + 1}</td>
+                <td>${escapeReceiptHtml(it.productName || "Sản phẩm")}</td>
+                <td class="text-right">${Number(it.quantity || 0)}</td>
+                <td class="text-right">${formatMoney(it.unitCost)}</td>
+                <td class="text-right">${formatMoney(it.subtotal || (Number(it.quantity || 0) * Number(it.unitCost || 0)))}</td>
+              </tr>
+            `).join("") : `<tr><td colspan="5">Chưa có chi tiết mặt hàng</td></tr>`}
+          </tbody>
+        </table>
+        <div class="total-box">
+          <div><span>Tổng số lượng:</span> <strong>${items.reduce((s, it) => s + Number(it.quantity || 0), 0)} sản phẩm</strong></div>
+          <div class="total-final"><span>Tổng tiền nhập:</span> <span>${formatMoney(receipt.totalAmount)}</span></div>
+        </div>
+        <div style="clear:both; margin-top: 80px; text-align: center;">
+          <button onclick="window.print()" style="padding: 10px 24px; background: #1b382b; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">In / Lưu PDF</button>
+        </div>
+      </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
 
   window.updateReceiptStatus = async (id, status) => {
     const actionLabels = {
@@ -5066,10 +5347,24 @@
     if (xAxisEl) {
       xAxisEl.innerHTML = buckets.map((ql) => `<div class="x-axis-item has-revenue">${axisBucketLabel(ql)}</div>`).join("");
     }
+
+    const legendEl = document.getElementById("sumChartLegend");
+    if (legendEl) {
+      legendEl.innerHTML = series.map((s) => {
+        const total = (s.vals || []).reduce((acc, v) => acc + (Number(v) || 0), 0);
+        return `
+          <span class="report-legend-item">
+            <span class="report-legend-swatch ${s.key}"></span>
+            <span>${s.name}:</span>
+            <strong class="report-legend-val">${formatMoney(total)}</strong>
+          </span>
+        `;
+      }).join("");
+    }
   }
 
-  // Màu cột theo hạng top 1..5 trong biểu đồ sản phẩm × quý
-  const PROD_TOP_COLORS = ["#224c30", "#528c64", "#8fb59b", "#b18a4b", "#d8b46a"];
+  // Màu cột theo hạng top 1..5 trong biểu đồ sản phẩm × quý (tương phản rõ ràng để dễ đối chiếu chú thích)
+  const PROD_TOP_COLORS = ["#1e4fa3", "#0f766e", "#7c4da3", "#b17218", "#a8385d"];
 
   // Biểu đồ 2: "Theo quý" luôn vẽ top 5 sản phẩm của (từng) quý đang xem,
   // kể cả khi bảng chỉ lọc 1 quý hoặc 1 tháng trong quý.
@@ -5134,6 +5429,31 @@
       if (xAxisEl) {
         xAxisEl.innerHTML = buckets.map((ql, i) => `<div class="x-axis-item ${groups[i].some((g) => g.val > 0) ? "has-revenue" : ""}">${axisBucketLabel(ql)}</div>`).join("");
       }
+
+      const prodLegendEl = document.getElementById("prodChartLegend");
+      if (prodLegendEl) {
+        prodLegendEl.classList.remove("is-single", "is-many");
+        if (buckets.length > 4) prodLegendEl.classList.add("is-many");
+        else if (buckets.length === 1) prodLegendEl.classList.add("is-single");
+        prodLegendEl.style.gridTemplateColumns = buckets.length > 1 && buckets.length <= 4 ? `repeat(${buckets.length}, minmax(0, 1fr))` : "";
+        prodLegendEl.innerHTML = buckets.map((ql, i) => {
+          const activeItems = groups[i].filter((g) => Number(g.val) > 0);
+          return `
+            <div class="report-q-leg-col">
+              <div class="report-q-leg-title">${esc(ql)}</div>
+              ${activeItems.length > 0
+                ? activeItems.map((g, rank) => `
+                    <div class="report-q-leg-row" title="${esc(g.name)}: ${formatMoney(g.val)}">
+                      <span class="report-q-leg-swatch" style="background:${PROD_TOP_COLORS[rank]}"></span>
+                      <span class="report-q-leg-name">${esc(g.name)}</span>
+                    </div>
+                  `).join("")
+                : `<span class="report-q-leg-empty">Chưa có dữ liệu</span>`
+              }
+            </div>
+          `;
+        }).join("");
+      }
       return;
     }
 
@@ -5164,6 +5484,21 @@
     const xAxisEl = document.getElementById("prodChartXAxis");
     if (xAxisEl) {
       xAxisEl.innerHTML = buckets.map((ql, i) => `<div class="x-axis-item ${bucketValues[i] > 0 ? "has-revenue" : ""}">${axisBucketLabel(ql)}</div>`).join("");
+    }
+
+    const prodLegendEl = document.getElementById("prodChartLegend");
+    if (prodLegendEl) {
+      const totalSelected = bucketValues.reduce((a, b) => a + (Number(b) || 0), 0);
+      prodLegendEl.classList.remove("is-many");
+      prodLegendEl.classList.add("is-single");
+      prodLegendEl.style.gridTemplateColumns = "";
+      prodLegendEl.innerHTML = `
+        <span class="report-legend-item">
+          <span class="report-legend-swatch g-rev"></span>
+          <span>${esc(selectedRow ? selectedRow.name : "Tổng doanh thu sản phẩm")}:</span>
+          <strong class="report-legend-val">${formatMoney(totalSelected)}</strong>
+        </span>
+      `;
     }
   }
 
