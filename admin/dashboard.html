@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="vi">
 
 <head>
@@ -611,8 +611,11 @@
               </div>
               <form id="productForm" class="admin-form">
                 <input type="hidden" name="id" />
-                <label>Tên sản phẩm<input name="name" type="text" placeholder="Nhẫn Kim Cương Vàng 18K"
-                    required /></label>
+                <label>Tên sản phẩm
+                  <select name="name" id="productNameSelect" required>
+                    <option value="">-- Chọn tên sản phẩm --</option>
+                  </select>
+                </label>
                 <label>Danh mục
                   <select name="categoryId" id="productCategorySelect">
                     <option value="1">Nhẫn cưới & Cặp</option>
@@ -624,9 +627,22 @@
                 </label>
                 <label>Giá bán niêm yết (VNĐ)<input name="price" type="number" min="0" placeholder="15000000"
                     required /></label>
-                <label>Số lượng tồn kho<input name="stock" type="number" min="0" placeholder="10" required /></label>
-                <label>Đường dẫn hình ảnh<input name="image" type="text"
-                    placeholder="../shared/images/product-item1.jpg" /></label>
+                <label>Số lượng tồn kho<input name="stock" id="productStockInput" type="number" min="0" value="0"
+                    readonly style="background:#f3f4f6; color:#6b7280; cursor:not-allowed;" required /></label>
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                  <span style="font-size:12px; font-weight:600; color:var(--admin-muted);">Hình ảnh sản phẩm</span>
+                  <input type="hidden" name="image" id="productImageHidden" />
+                  <input type="file" id="productImageFileInput" accept="image/*" hidden />
+                  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                    <button type="button" class="admin-secondary-btn" id="productImageUploadBtn">
+                      Upload Image
+                    </button>
+                  </div>
+                  <div id="productImagePreviewWrap" style="margin-top:6px; display:none;">
+                    <img id="productImagePreview" alt="Xem trước hình ảnh"
+                      style="max-width:140px; max-height:140px; border-radius:8px; object-fit:cover; border:1px solid #d5ded4;" />
+                  </div>
+                </div>
                 <label>Mô tả chi tiết<textarea name="description" rows="2" style="
                         width: 100%;
                         padding: 8px;
@@ -634,8 +650,8 @@
                         font-size: 12px;
                       "></textarea>
                 </label>
-                <label>Trạng thái kinh doanh
-                  <select name="status">
+                <label id="productStatusWrap" style="display:none;">Trạng thái kinh doanh
+                  <select name="status" id="productStatusSelect">
                     <option value="Đang mở bán">Đang mở bán</option>
                     <option value="Hết hàng tạm thời">Hết hàng tạm thời</option>
                     <option value="Tạm ngừng kinh doanh">
@@ -668,9 +684,6 @@
             <div class="admin-module-actions">
               <input id="invoiceSearch" class="admin-search" type="search"
                 placeholder="Tìm mã HĐ, tên người mua, sđt..." />
-              <button type="button" class="admin-primary-btn" data-add="invoices">
-                + Lập hóa đơn mới
-              </button>
             </div>
           </div>
           <div class="admin-management-layout split-layout no-detail" id="invoiceSplitLayout">
@@ -1629,6 +1642,14 @@
                   style="padding: 6px 12px; min-width: 110px"></select>
               </div>
 
+              <button type="button" class="admin-primary-btn" id="analyticsApplyBtn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  style="margin-right: 4px; vertical-align: -1px">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                Lọc dữ liệu
+              </button>
               <span id="analyticsFilterNotice" class="filter-notice"></span>
             </div>
           </div>
