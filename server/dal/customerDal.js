@@ -16,14 +16,6 @@ class CustomerDal {
     await db.from("customers").insert(row);
   }
 
-  async insertCustomer(row) {
-    must(await db.from("customers").insert(row));
-  }
-
-  async update(userId, updates) {
-    must(await db.from("customers").update(updates).eq("user_id", userId));
-  }
-
   // Users-table write for the account toggle; users reads stay in userDal.
   async toggleActive(userId, isActive) {
     must(await db.rpc("app_set_user_active", { p_user_id: userId, p_active: isActive }));

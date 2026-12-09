@@ -147,9 +147,9 @@ class CustomerBll {
     if (dob !== undefined) {
       const cust = await userDal.findCustomerByUserId(id, "user_id");
       if (cust) {
-        await customerDal.update(id, { dob: dob || null });
+        await userDal.updateCustomer(id, { dob: dob || null });
       } else {
-        await customerDal.insertCustomer({ user_id: id, dob: dob || null });
+        await userDal.createCustomer({ user_id: id, dob: dob || null });
       }
     }
 

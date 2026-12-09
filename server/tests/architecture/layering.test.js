@@ -33,7 +33,7 @@ const MODULES = {
     dal: "dal/customerDal.js",
     bll: "bll/customerBll.js",
     controller: "presentation/controllers/adminCustomerController.js",
-    methods: ["list", "create", "update", "toggleActive"],
+    methods: ["list", "create", "toggleActive", "findAddressByCustomer", "updateAddress", "createAddress", "createAddressStrict"],
   },
 };
 
