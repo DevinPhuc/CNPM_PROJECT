@@ -23,6 +23,12 @@ const MODULES = {
     controller: "presentation/controllers/adminAuthController.js",
     methods: ["findByEmail"],
   },
+  supplier: {
+    dal: "dal/supplierDal.js",
+    bll: "bll/supplierBll.js",
+    controller: "presentation/controllers/adminSupplierController.js",
+    methods: ["list", "create", "update", "softDelete"],
+  },
 };
 
 // The 40 admin routes that must survive every extraction unchanged.

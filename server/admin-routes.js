@@ -6,6 +6,7 @@ const permissions = require("./bll/permissions");
 const roleMgmt = require("./bll/role-management.bll");
 const adminAuthBll = require("./bll/adminAuthBll");
 const adminAuthController = require("./presentation/controllers/adminAuthController");
+const adminSupplierController = require("./presentation/controllers/adminSupplierController");
 const { createRbac } = require("./presentation/middlewares/rbac.middleware");
 const {
   MAX_SINGLE_RULE_PERCENT,
@@ -3033,65 +3034,13 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   }));
 
   // ---------- 9. QUẢN LÝ NHÀ CUNG CẤP ----------
-  router.get("/suppliers", guardFor("suppliers"), wrap(async (_req, res) => {
-    const suppliers = must(await db.from("suppliers").select("*").order("sup_id", { ascending: false }));
-    const supList = suppliers.map((s) => ({
-      id: s.sup_id,
-      name: s.name,
-      phone: s.phone || "",
-      email: s.email || "",
-      address: s.address || "",
-      status: s.is_active ? "Hoạt động" : "Ngừng hợp tác",
-      isActive: Boolean(s.is_active),
-      createdAt: s.created_at,
-    }));
+  router.get("/suppliers", guardFor("suppliers"), adminSupplierController.list);
 
-    supList.sort((a, b) => {
-      const isActA = Boolean(a.isActive);
-      const isActB = Boolean(b.isActive);
-      if (isActA !== isActB) return isActA ? -1 : 1;
-      return String(a.name || "").localeCompare(String(b.name || ""));
-    });
+  router.post("/suppliers", guardFor("suppliers"), adminSupplierController.create);
 
-    res.json(supList);
-  }));
+  router.put("/suppliers/:id", guardFor("suppliers"), adminSupplierController.update);
 
-  router.post("/suppliers", guardFor("suppliers"), wrap(async (req, res) => {
-    const { name, phone, email, address } = req.body || {};
-    if (!name) throw new HttpError(400, "Vui lòng nhập tên nhà cung cấp.");
-
-    const sup = one(must(await db.from("suppliers").insert({
-      name: String(name).trim(),
-      phone: String(phone || "").trim(),
-      email: email ? String(email).trim().toLowerCase() : null,
-      address: String(address || "").trim(),
-      is_active: true,
-    }).select("sup_id")));
-
-    res.status(201).json({ id: sup.sup_id, ok: true });
-  }));
-
-  router.put("/suppliers/:id", guardFor("suppliers"), wrap(async (req, res) => {
-    const { id } = req.params;
-    const { name, phone, email, address, status } = req.body || {};
-
-    const updates = {};
-    if (name) updates.name = String(name).trim();
-    if (phone !== undefined) updates.phone = String(phone).trim();
-    if (email !== undefined) updates.email = email ? String(email).trim().toLowerCase() : null;
-    if (address !== undefined) updates.address = String(address).trim();
-    if (status !== undefined) updates.is_active = status === "Hoạt động";
-    updates.updated_at = new Date().toISOString();
-
-    must(await db.from("suppliers").update(updates).eq("sup_id", id));
-    res.json({ ok: true });
-  }));
-
-  router.delete("/suppliers/:id", guardFor("suppliers"), wrap(async (req, res) => {
-    const { id } = req.params;
-    must(await db.from("suppliers").update({ is_active: false, updated_at: new Date().toISOString() }).eq("sup_id", id));
-    res.json({ ok: true });
-  }));
+  router.delete("/suppliers/:id", guardFor("suppliers"), adminSupplierController.remove);
 
   // Deny by default: any admin route that forgot guardFor is still blocked.
   router.use((_req, _res, next) =>
