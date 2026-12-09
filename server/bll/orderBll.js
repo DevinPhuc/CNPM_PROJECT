@@ -95,9 +95,9 @@ class OrderBll {
       throw e;
     }
 
-    // Trừ kho, tăng lượt dùng voucher, dọn giỏ hàng
+    // Trừ kho một cách atomic (cấm sell-through đồng thời)
     for (const l of cart.lines) {
-      await productDal.updateVariantStock(l.variantId, l.stock - l.quantity);
+      await productDal.deductVariantStock(l.variantId, l.quantity);
     }
     if (discount?.voucher) {
       const timesUsed = await discountDal.getVoucherTimesUsed(discount.discount_id);
@@ -172,12 +172,9 @@ class OrderBll {
     await orderDal.updatePaymentStatus(o.order_id, "pending", "failed");
     await orderDal.updateOrderStatus(o.order_id, "cancelled");
 
-    // Hoàn trả số lượng tồn kho
+    // Hoàn trả số lượng tồn kho (atomic)
     for (const it of o.order_items || []) {
-      const v = await productDal.findVariantById(it.variant_id);
-      if (v) {
-        await productDal.updateVariantStock(it.variant_id, v.stock_quantity + it.quantity);
-      }
+      await productDal.restockVariantStock(it.variant_id, it.quantity);
     }
 
     // Hoàn lượt dùng voucher nếu có

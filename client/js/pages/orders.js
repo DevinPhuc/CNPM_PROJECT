@@ -1,5 +1,5 @@
 (async () => {
-  const { api, $, money, esc, toast, dateVN, variantLabel, openAuth, onLogin, ready } = Jewels;
+  const { api, $, money, esc, toast, dateVN, variantLabel, openAuth, onLogin, ready, confirm } = Jewels;
   const root = $("#ordersRoot");
   if (!root) return;
   const dlg = $("#orderDialog");
@@ -141,14 +141,15 @@
           ${stampHtml}
           <div style="display:flex;gap:10px;justify-content:flex-end" class="no-print">
             ${o.status === "pending" ? `<button class="btn outline" data-cancel="${o.order_id}">Hủy đơn</button>` : ""}
-            <button class="btn gold" onclick="window.print()">🖨️ In hóa đơn</button>
+            <button class="btn gold" onclick="JewelsPdf.exportElement(document.getElementById('orderDetail'), 'HoaDon-HD${String(o.order_id).padStart(6, '0')}.pdf')">⬇️ Tải hóa đơn PDF</button>
           </div>
         </div>`;
   } catch (e) { body.innerHTML = `<div class="empty"><h3>${esc(e.message)}</h3></div>`; }
   }
 
   async function cancel(id) {
-    if (!confirm("Bạn chắc chắn muốn hủy đơn hàng #" + id + "?")) return;
+    const ok = await confirm("Bạn chắc chắn muốn hủy đơn hàng #" + id + "?");
+    if (!ok) return;
     try {
       await api(`/orders/${id}/cancel`, { method: "POST" });
       toast("Đã hủy đơn hàng #" + id, "ok");

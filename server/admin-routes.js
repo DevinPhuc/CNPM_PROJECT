@@ -6,6 +6,7 @@ const permissions = require("./bll/permissions");
 const roleMgmt = require("./bll/role-management.bll");
 const adminAuthBll = require("./bll/adminAuthBll");
 const adminAuthController = require("./presentation/controllers/adminAuthController");
+const adminAccountController = require("./presentation/controllers/adminAccountController");
 const adminSupplierController = require("./presentation/controllers/adminSupplierController");
 const adminCustomerController = require("./presentation/controllers/adminCustomerController");
 const { createRbac } = require("./presentation/middlewares/rbac.middleware");
@@ -844,125 +845,10 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   }));
 
   // ---------- 1. QUẢN LÝ TÀI KHOẢN VÀ VAI TRÒ ----------
-  router.get("/accounts", guardFor("accounts"), wrap(async (_req, res) => {
-    const users = must(await db.from("users")
-      .select("id,email,roles,is_active,first_name,last_name,phone,created_at")
-      .order("is_active", { ascending: false })
-      .order("created_at", { ascending: false }));
-    // Chỉ hiển thị các tài khoản còn đầy đủ thông tin hợp lệ trong dữ liệu
-    const validUsers = (users || []).filter((u) => u && u.id && u.email && String(u.email).trim() !== "");
-
-    res.json(validUsers.map((u) => ({
-      id: u.id,
-      name: fullName(u) || u.email,
-      email: u.email,
-      phone: u.phone || "",
-      role: roleMgmt.primaryRole(u.roles || []),
-      roles: (u.roles || ["CUSTOMER"]).map((r) => r === "ADMIN" ? "Quản trị viên" : r === "WAREHOUSE_STAFF" ? "Nhân viên kho" : r === "SALES_STAFF" ? "Nhân viên" : "Khách hàng"),
-      status: u.is_active ? "Hoạt động" : "Khóa",
-      isActive: Boolean(u.is_active),
-      createdAt: u.created_at,
-    })));
-  }));
-
-  router.post("/accounts", guardFor("accounts"), wrap(async (req, res) => {
-    const { name, email, password, role, phone, status } = req.body || {};
-    const mail = String(email || "").trim().toLowerCase();
-    if (!mail) throw new HttpError(400, "Vui lòng nhập email.");
-    const roleName = roleMgmt.normalizeInternalRole(role);
-    const existing = one(must(await db.from("users").select("id").eq("email", mail).limit(1)));
-    if (existing) throw new HttpError(400, "Email này đã tồn tại trong hệ thống.");
-
-    const hash = await bcrypt.hash(password || "12345678", 10);
-    const user = one(must(await db.from("users").insert({
-      email: mail,
-      password_hash: hash,
-      roles: [roleName],
-      phone: String(phone || "").trim(),
-      is_active: status !== "Khóa",
-      ...splitName(name),
-    }).select("id")));
-
-    const emp = one(must(await db.from("employees").select("user_id").eq("user_id", user.id).limit(1)));
-    if (!emp) await db.from("employees").insert({ user_id: user.id, address: "Trụ sở Jewels" });
-
-    res.status(201).json({ id: user.id, ok: true });
-  }));
-
-  router.put("/accounts/:id", guardFor("accounts"), wrap(async (req, res) => {
-    const { id } = req.params;
-    const { name, email, role, phone, status, password } = req.body || {};
-
-    const target = one(must(await db.from("users").select("id,email,roles,is_active").eq("id", id).limit(1)));
-    if (!target) throw new HttpError(404, "Không tìm thấy tài khoản.");
-
-    // Validate every requested privileged change before touching the row.
-    let newRole = null;
-    if (role) {
-      newRole = roleMgmt.normalizeInternalRole(role);
-      const admins = must(await db.from("users").select("id").contains("roles", ["ADMIN"]).eq("is_active", true));
-      roleMgmt.assertRoleChange({
-        actorId: req.adminUser.id,
-        target,
-        newRole,
-        activeAdminCount: (admins || []).length,
-      });
-    }
-    let newActive = null;
-    if (status !== undefined && status !== null) {
-      newActive = status === "Hoạt động";
-      const admins = must(await db.from("users").select("id").contains("roles", ["ADMIN"]).eq("is_active", true));
-      roleMgmt.assertStatusChange({
-        actorId: req.adminUser.id,
-        target,
-        newActive,
-        activeAdminCount: (admins || []).length,
-      });
-    }
-
-    const baseUpdates = {};
-    if (name) Object.assign(baseUpdates, splitName(name));
-    if (email) baseUpdates.email = String(email).trim().toLowerCase();
-    if (phone !== undefined) baseUpdates.phone = String(phone).trim();
-
-    if (Object.keys(baseUpdates).length > 0) {
-      must(await db.from("users").update(baseUpdates).eq("id", id));
-    }
-
-    if (newActive !== null) {
-      must(await db.rpc("app_set_user_active", { p_user_id: id, p_active: newActive }));
-      const resolvedEmail = email || target.email;
-      broadcastRealtime("ACCOUNT_CHANGED", { userId: id, email: resolvedEmail, isActive: newActive });
-    }
-    if (newRole) {
-      must(await db.rpc("app_set_user_roles", { p_user_id: id, p_roles: [newRole] }));
-      const emp = one(must(await db.from("employees").select("user_id").eq("user_id", id).limit(1)));
-      if (!emp) await db.from("employees").insert({ user_id: id, address: "Trụ sở Jewels" });
-    }
-    if (password && String(password).trim().length >= 6) {
-      const hash = await bcrypt.hash(password, 10);
-      must(await db.rpc("app_set_password_hash", { p_user_id: id, p_hash: hash }));
-    }
-
-    res.json({ ok: true });
-  }));
-
-  router.put("/accounts/:id/toggle", guardFor("accounts"), wrap(async (req, res) => {
-    const { id } = req.params;
-    const user = one(must(await db.from("users").select("is_active,email,roles").eq("id", id).limit(1)));
-    if (!user) throw new HttpError(404, "Không tìm thấy tài khoản.");
-    const admins = must(await db.from("users").select("id").contains("roles", ["ADMIN"]).eq("is_active", true));
-    roleMgmt.assertStatusChange({
-      actorId: req.adminUser.id,
-      target: { id, roles: user.roles },
-      newActive: !user.is_active,
-      activeAdminCount: (admins || []).length,
-    });
-    const newActive = !user.is_active;
-    must(await db.rpc("app_set_user_active", { p_user_id: id, p_active: newActive }));
-    broadcastRealtime("ACCOUNT_CHANGED", { userId: id, email: user.email, isActive: newActive });
-    res.json({ ok: true, isActive: newActive });
-  }));
+  router.get("/accounts", guardFor("accounts"), adminAccountController.list);
+  router.post("/accounts", guardFor("accounts"), adminAccountController.create);
+  router.put("/accounts/:id", guardFor("accounts"), adminAccountController.update);
+  router.put("/accounts/:id/toggle", guardFor("accounts"), adminAccountController.toggleActive);
 
   // ---------- 2. QUẢN LÝ NHÂN VIÊN ----------
   router.get("/staff", guardFor("staff"), wrap(async (req, res) => {
@@ -1249,15 +1135,18 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
 
     must(await db.from("products").update(updates).eq("pro_id", id));
 
-    // Cập nhật giá và tồn kho ở biến thể
+    // Cập nhật giá và tồn kho ở TẤT CÁ BIẾN THỂ (chưa chỉ cập nhật biến thể đầu tiên)
     if (price !== undefined || stock !== undefined) {
       const vars = must(await db.from("product_variants").select("variant_id,stock_quantity").eq("pro_id", id));
       if (vars.length > 0) {
-        const vUpdate = {};
-        if (price !== undefined) vUpdate.price = Number(price);
-        if (stock !== undefined) vUpdate.stock_quantity = Number(stock);
-        vUpdate.updated_at = new Date().toISOString();
-        must(await db.from("product_variants").update(vUpdate).eq("variant_id", vars[0].variant_id));
+        const updatePromises = vars.map((v) => {
+          const vUpdate = {};
+          if (price !== undefined) vUpdate.price = Number(price);
+          if (stock !== undefined) vUpdate.stock_quantity = Number(stock);
+          vUpdate.updated_at = new Date().toISOString();
+          return db.from("product_variants").update(vUpdate).eq("variant_id", v.variant_id);
+        });
+        await Promise.all(updatePromises);
       }
     }
 
@@ -2577,6 +2466,17 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
             }
           }
         }
+      }
+    }
+
+        // 7. Admin hủy đơn: hoàn lượt voucher
+    if (targetDbStatus === "cancelled" && currentDbStatus !== "cancelled" && currentOrder.discount_id) {
+      const vRow = one(must(await db.from("discount_by_voucher")
+        .select("times_used").eq("discount_id", currentOrder.discount_id).limit(1)));
+      if (vRow && Number(vRow.times_used) > 0) {
+        must(await db.from("discount_by_voucher")
+          .update({ times_used: Number(vRow.times_used) - 1 })
+          .eq("discount_id", currentOrder.discount_id));
       }
     }
 

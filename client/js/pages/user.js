@@ -1,5 +1,5 @@
 (async () => {
-  const { api, $, $$, esc, toast, openAuth, onLogin, ready, state } = Jewels;
+  const { api, $, $$, esc, toast, openAuth, onLogin, ready, state, confirm } = Jewels;
   const root = $("#userRoot");
   if (!root) return;
   const getDlg = () => $("#addrDialog");
@@ -169,7 +169,8 @@
       else if (t.hasAttribute("data-add")) openAddr();
       else if (t.dataset.edit) openAddr(JSON.parse(t.dataset.edit));
       else if (t.dataset.del) {
-        if (!confirm("Xóa địa chỉ này?")) return;
+        const ok = await confirm("Xóa địa chỉ này?");
+        if (!ok) return;
         await api("/addresses/" + t.dataset.del, { method: "DELETE" }); toast("Đã xóa địa chỉ"); renderTab();
       } else if (t.dataset.default) {
         const list = await api("/addresses");
