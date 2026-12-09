@@ -7,6 +7,7 @@ const roleMgmt = require("./bll/role-management.bll");
 const adminAuthBll = require("./bll/adminAuthBll");
 const adminAuthController = require("./presentation/controllers/adminAuthController");
 const adminSupplierController = require("./presentation/controllers/adminSupplierController");
+const adminCustomerController = require("./presentation/controllers/adminCustomerController");
 const { createRbac } = require("./presentation/middlewares/rbac.middleware");
 const {
   MAX_SINGLE_RULE_PERCENT,
@@ -1129,188 +1130,13 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   }));
 
   // ---------- 3. QUẢN LÝ KHÁCH HÀNG ----------
-  router.get("/customers", guardFor("customers"), wrap(async (_req, res) => {
-    const [
-      { data: customers, error: cErr },
-      { data: addresses },
-      { data: orders },
-    ] = await Promise.all([
-      db.from("customers").select("user_id,dob,created_at,users(id,email,first_name,last_name,phone,is_active)"),
-      db.from("customer_addresses").select("customer_id,address_line,phone,is_default"),
-      db.from("orders").select("customer_id,total_amount,status"),
-    ]);
-    if (cErr) throw new HttpError(500, cErr.message);
+  router.get("/customers", guardFor("customers"), adminCustomerController.list);
 
-    // Map địa chỉ
-    const addrMap = {};
-    (addresses || []).forEach((a) => {
-      if (!addrMap[a.customer_id] || a.is_default) {
-        addrMap[a.customer_id] = a.address_line;
-      }
-    });
+  router.post("/customers", guardFor("customers"), adminCustomerController.create);
 
-    // Map đơn hàng
-    const orderMap = {};
-    (orders || []).forEach((o) => {
-      if (!o.customer_id) return;
-      if (!orderMap[o.customer_id]) orderMap[o.customer_id] = { count: 0, total: 0 };
-      orderMap[o.customer_id].count++;
-      orderMap[o.customer_id].total += Number(o.total_amount || 0);
-    });
+  router.put("/customers/:id", guardFor("customers"), adminCustomerController.update);
 
-    // Cũng lấy các user có vai trò CUSTOMER nếu chưa nằm trong customers
-    const allCusUsers = must(await db.from("users").select("id,email,first_name,last_name,phone,is_active,created_at").contains("roles", ["CUSTOMER"]));
-
-    const map = new Map();
-
-    (customers || []).forEach((c) => {
-      if (c.users) {
-        const stats = orderMap[c.users.id] || { count: 0, total: 0 };
-        const isAct = Boolean(c.users.is_active);
-        map.set(c.users.id, {
-          id: c.users.id,
-          name: fullName(c.users) || c.users.email,
-          email: c.users.email,
-          phone: c.users.phone || "",
-          dob: c.dob || "",
-          address: addrMap[c.users.id] || "",
-          orderCount: stats.count,
-          totalSpent: stats.total,
-          status: isAct ? "Hoạt động" : "Khóa",
-          isActive: isAct,
-          createdAt: c.created_at,
-        });
-      }
-    });
-
-    (allCusUsers || []).forEach((u) => {
-      if (!map.has(u.id)) {
-        const stats = orderMap[u.id] || { count: 0, total: 0 };
-        const isAct = Boolean(u.is_active);
-        map.set(u.id, {
-          id: u.id,
-          name: fullName(u) || u.email,
-          email: u.email,
-          phone: u.phone || "",
-          dob: "",
-          address: addrMap[u.id] || "",
-          orderCount: stats.count,
-          totalSpent: stats.total,
-          status: isAct ? "Hoạt động" : "Khóa",
-          isActive: isAct,
-          createdAt: u.created_at,
-        });
-      }
-    });
-
-    const customerList = Array.from(map.values());
-    customerList.sort((a, b) => {
-      const isActA = Boolean(a.isActive);
-      const isActB = Boolean(b.isActive);
-      if (isActA !== isActB) return isActA ? -1 : 1;
-      return Number(b.totalSpent || 0) - Number(a.totalSpent || 0);
-    });
-
-    res.json(customerList);
-  }));
-
-  router.post("/customers", guardFor("customers"), wrap(async (req, res) => {
-    const { name, email, phone, dob, address, status = "Hoạt động" } = req.body || {};
-    const mail = String(email || "").trim().toLowerCase();
-    if (!mail) throw new HttpError(400, "Vui lòng nhập email khách hàng.");
-    if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/.test(mail)) {
-      throw new HttpError(400, "Email khách hàng phải có đầy đủ cú pháp @gmail.com sau cùng (ví dụ: example@gmail.com).");
-    }
-    const existing = one(must(await db.from("users").select("id").eq("email", mail).limit(1)));
-    if (existing) throw new HttpError(400, "Email khách hàng đã tồn tại.");
-
-    const user = one(must(await db.from("users").insert({
-      email: mail,
-      password_hash: await bcrypt.hash("12345678", 10),
-      roles: ["CUSTOMER"],
-      phone: String(phone || "").trim(),
-      is_active: status === "Hoạt động",
-      ...splitName(name),
-    }).select("id")));
-
-    const cust = one(must(await db.from("customers").select("user_id").eq("user_id", user.id).limit(1)));
-    if (!cust) {
-      await db.from("customers").insert({ user_id: user.id, dob: dob || null });
-    }
-    if (address) {
-      await db.from("customer_addresses").insert({
-        customer_id: user.id,
-        recipient_name: name,
-        phone: String(phone || ""),
-        address_line: address,
-        is_default: true,
-      });
-    }
-
-    res.status(201).json({ id: user.id, ok: true });
-  }));
-
-  router.put("/customers/:id", guardFor("customers"), wrap(async (req, res) => {
-    const { id } = req.params;
-    const { name, phone, dob, address, status } = req.body || {};
-    const baseUpdates = {};
-    if (name) Object.assign(baseUpdates, splitName(name));
-    if (phone !== undefined) baseUpdates.phone = String(phone).trim();
-    if (Object.keys(baseUpdates).length > 0) {
-      must(await db.from("users").update(baseUpdates).eq("id", id));
-    }
-
-    if (status !== undefined && status !== null) {
-      const target = one(must(await db.from("users").select("id,roles").eq("id", id).limit(1)));
-      if (!target) throw new HttpError(404, "Không tìm thấy khách hàng.");
-      roleMgmt.assertCustomerTarget(target);
-      const isActive = status === "Hoạt động";
-      must(await db.rpc("app_set_user_active", { p_user_id: id, p_active: isActive }));
-      const user = one(must(await db.from("users").select("email").eq("id", id).limit(1)));
-      broadcastRealtime("ACCOUNT_CHANGED", { userId: id, email: user?.email, isActive });
-    }
-
-    if (dob !== undefined) {
-      const cust = one(must(await db.from("customers").select("user_id").eq("user_id", id).limit(1)));
-      if (cust) {
-        must(await db.from("customers").update({ dob: dob || null }).eq("user_id", id));
-      } else {
-        must(await db.from("customers").insert({ user_id: id, dob: dob || null }));
-      }
-    }
-
-    if (address !== undefined) {
-      const existingAddr = one(must(await db.from("customer_addresses").select("address_id").eq("customer_id", id).limit(1)));
-      if (existingAddr) {
-        must(await db.from("customer_addresses").update({
-          recipient_name: name || "Khách hàng",
-          phone: phone || "",
-          address_line: address,
-          is_default: true,
-        }).eq("address_id", existingAddr.address_id));
-      } else if (address) {
-        must(await db.from("customer_addresses").insert({
-          customer_id: id,
-          recipient_name: name || "Khách hàng",
-          phone: phone || "",
-          address_line: address,
-          is_default: true,
-        }));
-      }
-    }
-    res.json({ ok: true });
-  }));
-
-  router.put("/customers/:id/toggle", guardFor("customers"), wrap(async (req, res) => {
-    const { id } = req.params;
-    const user = one(must(await db.from("users").select("is_active,email,roles").eq("id", id).limit(1)));
-    if (!user) throw new HttpError(404, "Không tìm thấy khách hàng.");
-    roleMgmt.assertCustomerTarget({ id, roles: user.roles });
-    const newActive = !user.is_active;
-    must(await db.rpc("app_set_user_active", { p_user_id: id, p_active: newActive }));
-    broadcastRealtime("ACCOUNT_CHANGED", { userId: id, email: user.email, isActive: newActive });
-    res.json({ ok: true, isActive: newActive });
-  }));
+  router.put("/customers/:id/toggle", guardFor("customers"), adminCustomerController.toggleActive);
 
   // ---------- 4. QUẢN LÝ SẢN PHẨM & DANH MỤC ----------
   router.get("/categories", guardFor("products"), wrap(async (_req, res) => {

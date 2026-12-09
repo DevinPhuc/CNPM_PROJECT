@@ -29,6 +29,12 @@ const MODULES = {
     controller: "presentation/controllers/adminSupplierController.js",
     methods: ["list", "create", "update", "softDelete"],
   },
+  customer: {
+    dal: "dal/customerDal.js",
+    bll: "bll/customerBll.js",
+    controller: "presentation/controllers/adminCustomerController.js",
+    methods: ["list", "create", "update", "toggleActive"],
+  },
 };
 
 // The 40 admin routes that must survive every extraction unchanged.
