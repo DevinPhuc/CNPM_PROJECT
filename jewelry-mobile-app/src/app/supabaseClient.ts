@@ -891,74 +891,226 @@ export async function createOrderInDb(
   paymentMethod: "cod" | "card" | "ewallet",
   discountId?: number | null,
   discountAmountInput: number = 0
-): Promise<{ orderCode: string; orderId: number }> {
+): Promise<{
+  orderCode: string;
+  orderId: number;
+  invoiceId?: number | null;
+  invoiceCode?: string | null;
+}> {
+  if (!items || items.length === 0) {
+    throw new Error("Giỏ hàng đang trống.");
+  }
+
+  // Hàm hoàn lại tồn kho nếu đơn hàng bị lỗi hoặc có sản phẩm khác không đủ hàng
+  const rollbackStock = async (
+    deducted: { variantId: number; qty: number }[]
+  ) => {
+    for (const d of deducted) {
+      try {
+        const { data: rows } = await supabase
+          .from("product_variants")
+          .select("stock_quantity")
+          .eq("variant_id", d.variantId)
+          .limit(1);
+        if (rows?.[0]) {
+          const cur = Math.max(0, Number(rows[0].stock_quantity ?? 0));
+          await supabase
+            .from("product_variants")
+            .update({ stock_quantity: cur + d.qty })
+            .eq("variant_id", d.variantId);
+        }
+      } catch {}
+    }
+  };
+
+  // 1. KIỂM TRA & TRỪ KHO NGUYÊN TỬ (OPTIMISTIC LOCK / CAS) CHỐNG BÁN VƯỢT TỒN KHO (RACE CONDITION)
+  const deductedItems: { variantId: number; qty: number }[] = [];
+  for (const item of items) {
+    if (!item.variantId) continue;
+    let deductedSuccess = false;
+
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const { data: vRows, error: vErr } = await supabase
+        .from("product_variants")
+        .select("variant_id,stock_quantity,is_active")
+        .eq("variant_id", item.variantId)
+        .limit(1);
+
+      if (vErr) {
+        await rollbackStock(deductedItems);
+        throw new Error("Lỗi kết nối khi kiểm tra tồn kho, vui lòng thử lại.");
+      }
+
+      const vRow = vRows?.[0];
+      const currentStock = Math.max(0, Number(vRow?.stock_quantity ?? 0));
+      if (!vRow || vRow.is_active === false || currentStock < item.qty) {
+        await rollbackStock(deductedItems);
+        throw new Error(
+          `"${item.name}" không đủ hàng (còn ${currentStock}). Vui lòng cập nhật lại giỏ hàng.`
+        );
+      }
+
+      // Cập nhật có điều kiện: chỉ thành công nếu stock_quantity tại DB vẫn bằng đúng currentStock
+      const { data: updatedRows, error: upErr } = await supabase
+        .from("product_variants")
+        .update({ stock_quantity: currentStock - item.qty })
+        .eq("variant_id", item.variantId)
+        .eq("stock_quantity", currentStock)
+        .gte("stock_quantity", item.qty)
+        .select("variant_id,stock_quantity");
+
+      if (upErr) {
+        await rollbackStock(deductedItems);
+        throw new Error("Không thể cập nhật tồn kho: " + upErr.message);
+      }
+
+      if (updatedRows && updatedRows.length > 0) {
+        deductedItems.push({ variantId: item.variantId, qty: item.qty });
+        deductedSuccess = true;
+        break;
+      }
+      // Nếu updatedRows rỗng => có khách hàng khác vừa mua cùng mili-giây -> lặp lại để đọc tồn kho mới nhất
+    }
+
+    if (!deductedSuccess) {
+      await rollbackStock(deductedItems);
+      throw new Error(
+        `"${item.name}" vừa được khách hàng khác đặt mua hết. Vui lòng kiểm tra lại giỏ hàng.`
+      );
+    }
+  }
+
   const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
-  const shipping = subtotal >= 10000000 ? 0 : 83500;
   const discountAmount = Math.max(
     0,
     Math.min(subtotal, Math.round(discountAmountInput || 0))
   );
-  const total = Math.max(0, subtotal - discountAmount + shipping);
+  const taxable = Math.max(0, subtotal - discountAmount);
+  const vatRate = 8;
+  const vatAmount = Math.round(taxable * (vatRate / 100));
+  const shipping = subtotal >= 10000000 ? 0 : 83500;
+  const total = Math.max(0, taxable + shipping);
   const dbMethod =
     paymentMethod === "card"
       ? "credit_card"
       : paymentMethod === "ewallet"
         ? "e_wallet"
         : "cod";
+  const isPaidOnline = dbMethod !== "cod";
 
-  await supabase
-    .from("customers")
-    .upsert({ user_id: userId }, { onConflict: "user_id", ignoreDuplicates: true });
+  let orderId: number | null = null;
 
-  const orderInsertPayload: Record<string, any> = {
-    customer_id: userId,
-    cus_name: profile.name,
-    cus_phone: profile.phone || "0900000000",
-    address: profile.address || "123 Nguyễn Huệ, Quận 1, TP.HCM",
-    status: dbMethod === "cod" ? "pending" : "processing",
-    shipping_fee: shipping,
-    discount_amount: discountAmount,
-    total_amount: total,
-  };
-  if (discountId) {
-    orderInsertPayload.discount_id = discountId;
-  }
+  try {
+    await supabase
+      .from("customers")
+      .upsert(
+        { user_id: userId },
+        { onConflict: "user_id", ignoreDuplicates: true }
+      );
 
-  const { data: orderRows, error: ordErr } = await supabase
-    .from("orders")
-    .insert(orderInsertPayload)
-    .select("order_id");
+    const orderInsertPayload: Record<string, any> = {
+      customer_id: userId,
+      cus_name: profile.name,
+      cus_phone: profile.phone || "0900000000",
+      address: profile.address || "123 Nguyễn Huệ, Quận 1, TP.HCM",
+      status: isPaidOnline ? "processing" : "pending",
+      shipping_fee: shipping,
+      discount_amount: discountAmount,
+      total_amount: total,
+    };
+    if (discountId) {
+      orderInsertPayload.discount_id = discountId;
+    }
 
-  if (ordErr || !orderRows?.[0]) {
-    throw new Error(ordErr?.message || "Không thể tạo đơn hàng.");
-  }
+    const { data: orderRows, error: ordErr } = await supabase
+      .from("orders")
+      .insert(orderInsertPayload)
+      .select("order_id");
 
-  const orderId = orderRows[0].order_id;
+    if (ordErr || !orderRows?.[0]) {
+      throw new Error(ordErr?.message || "Không thể tạo đơn hàng.");
+    }
 
-  // Lưu chi tiết đơn hàng
-  const orderItemsPayload = items
-    .filter((i) => i.variantId)
-    .map((i) => ({
+    orderId = orderRows[0].order_id;
+
+    // Lưu chi tiết đơn hàng
+    const orderItemsPayload = items
+      .filter((i) => i.variantId)
+      .map((i) => ({
+        order_id: orderId,
+        variant_id: i.variantId,
+        quantity: i.qty,
+        unit_price: i.price,
+        subtotal: i.price * i.qty,
+        product_name: i.name,
+        material: i.variant.split("·")[0]?.trim() || "Vàng 18K",
+        image_url: i.img,
+      }));
+
+    if (orderItemsPayload.length > 0) {
+      const { error: oiErr } = await supabase
+        .from("order_items")
+        .insert(orderItemsPayload);
+      if (oiErr) throw new Error(oiErr.message);
+    }
+
+    const { error: payErr } = await supabase.from("payments").insert({
       order_id: orderId,
-      variant_id: i.variantId,
-      quantity: i.qty,
-      unit_price: i.price,
-      subtotal: i.price * i.qty,
-      product_name: i.name,
-      material: i.variant.split("·")[0]?.trim() || "Vàng 18K",
-      image_url: i.img,
-    }));
-
-  if (orderItemsPayload.length > 0) {
-    await supabase.from("order_items").insert(orderItemsPayload);
+      method: dbMethod,
+      amount: total,
+      status: isPaidOnline ? "completed" : "pending",
+    });
+    if (payErr) throw new Error(payErr.message);
+  } catch (err) {
+    // Rollback hoàn kho & xóa đơn dở dang nếu có lỗi ghi DB
+    if (orderId) {
+      await supabase.from("orders").delete().eq("order_id", orderId);
+    }
+    await rollbackStock(deductedItems);
+    throw err;
   }
 
-  await supabase.from("payments").insert({
-    order_id: orderId,
-    method: dbMethod,
-    amount: total,
-    status: dbMethod === "cod" ? "pending" : "completed",
-  });
+  // 2. TỰ ĐỘNG XUẤT HÓA ĐƠN (INVOICES & INVOICE_DETAIL) KHI THANH TOÁN ONLINE GIỐNG WEB
+  let invoiceId: number | null = null;
+  let invoiceCode: string | null = null;
+  if (isPaidOnline && orderId) {
+    try {
+      const { data: invRows } = await supabase
+        .from("invoices")
+        .insert({
+          order_id: orderId,
+          buyer_name: profile.name,
+          buyer_phone: profile.phone || "0900000000",
+          buyer_address: profile.address || "123 Nguyễn Huệ, Quận 1, TP.HCM",
+          vat_rate: vatRate,
+          vat_amount: vatAmount,
+          discount_amount: discountAmount,
+          total_price: total,
+          invoice_date: new Date().toISOString(),
+        })
+        .select("invoice_id");
+
+      if (invRows?.[0]?.invoice_id) {
+        invoiceId = invRows[0].invoice_id;
+        invoiceCode = `HD-${String(invoiceId).padStart(5, "0")}`;
+        const invDetails = items
+          .filter((i) => i.variantId)
+          .map((i) => ({
+            invoice_id: invoiceId,
+            variant_id: i.variantId,
+            product_name: i.name,
+            quantity: i.qty,
+            unit_price: i.price,
+            subtotal: i.price * i.qty,
+          }));
+        if (invDetails.length > 0) {
+          await supabase.from("invoice_detail").insert(invDetails);
+        }
+      }
+    } catch {
+      // Không làm gián đoạn đơn hàng đã tạo nếu bảng invoices gặp lỗi phụ
+    }
+  }
 
   // Chỉ xóa những món hàng đã được chọn mua khỏi giỏ hàng (giữ lại các món chưa chọn)
   const cartId = await getOrCreateCartId(userId);
@@ -974,8 +1126,10 @@ export async function createOrderInDb(
   }
 
   return {
-    orderId,
-    orderCode: `HD${String(orderId).padStart(6, "0")}`,
+    orderId: orderId!,
+    orderCode: `HD${String(orderId!).padStart(6, "0")}`,
+    invoiceId,
+    invoiceCode,
   };
 }
 
