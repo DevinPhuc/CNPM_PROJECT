@@ -10,7 +10,14 @@ const read = (rel) => fs.readFileSync(path.join(serverDir, rel), "utf8");
 const exists = (rel) => fs.existsSync(path.join(serverDir, rel));
 
 // Extended one domain per task. Shape: { dal, bll, controller, methods[] }
-const MODULES = {};
+const MODULES = {
+  invoice: {
+    dal: "dal/invoiceDal.js",
+    bll: "bll/orderBll.js",
+    controller: "presentation/controllers/orderController.js",
+    methods: ["createInvoice", "createInvoiceDetails"],
+  },
+};
 
 // The 40 admin routes that must survive every extraction unchanged.
 const EXPECTED_ROUTES = [
