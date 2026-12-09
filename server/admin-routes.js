@@ -4,6 +4,8 @@ const express = require("express");
 const { buildQuarterBuckets } = require("./utils/reportBuckets");
 const permissions = require("./bll/permissions");
 const roleMgmt = require("./bll/role-management.bll");
+const adminAuthBll = require("./bll/adminAuthBll");
+const adminAuthController = require("./presentation/controllers/adminAuthController");
 const { createRbac } = require("./presentation/middlewares/rbac.middleware");
 const {
   MAX_SINGLE_RULE_PERCENT,
@@ -83,35 +85,11 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
 
   // ---------- Đăng nhập Admin ----------
   router.post("/auth/login", wrap(async (req, res) => {
-    const email = String(req.body?.email || "").trim().toLowerCase();
-    const password = String(req.body?.password || "");
-    const user = one(must(await db.from("users").select("id,email,password_hash,roles,is_active,first_name,last_name").eq("email", email).limit(1)));
-    if (!user) throw new HttpError(401, "Email hoặc mật khẩu chưa chính xác.");
-
-    // Xác thực mật khẩu trước để tránh lộ thông tin tài khoản.
-    const ok = user.password_hash ? await bcrypt.compare(password, user.password_hash) : false;
-    if (!ok) throw new HttpError(401, "Email hoặc mật khẩu chưa chính xác.");
-    if (!user.is_active) throw new HttpError(403, "Tài khoản quản trị đã bị khóa.");
-
-    const roles = user.roles || [];
-    if (!permissions.isInternalRole(roles)) {
-      throw new HttpError(
-        403,
-        "Tài khoản khách hàng không đăng nhập được trang quản trị.",
-        "ADMIN_LOGIN_NOT_ALLOWED"
-      );
-    }
-
-    const token = jwt.sign({ sub: user.id, roles }, JWT_SECRET, { expiresIn: "7d" });
+    const { token, user, roles } = await adminAuthBll.login(req.body);
     res.json({
       token,
       serverInstance: SERVER_INSTANCE_ID,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: fullName(user) || "Quản trị viên",
-        roles,
-      },
+      user,
       roles,
       permissions: permissions.getPermissions(roles),
       scopes: permissions.getScopes(roles),
@@ -120,21 +98,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
 
   router.use(rbac.requireAuth);
 
-  router.get("/auth/me", wrap(async (req, res) => {
-    const roles = req.adminUser.roles || [];
-    res.json({
-      user: {
-        id: req.adminUser.id,
-        email: req.adminUser.email,
-        name: fullName(req.adminUser) || "Quản trị viên",
-        roles,
-      },
-      roles,
-      permissions: permissions.getPermissions(roles),
-      scopes: permissions.getScopes(roles),
-      serverInstance: SERVER_INSTANCE_ID,
-    });
-  }));
+  router.get("/auth/me", adminAuthController.me(SERVER_INSTANCE_ID));
 
   // ---------- 10. THỐNG KÊ & TỔNG QUAN ----------
   router.get("/overview", guardFor("overview"), wrap(async (_req, res) => {
@@ -3020,7 +2984,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     if (!req.adminUser) {
       throw new HttpError(401, "Vui lòng đăng nhập quản trị để cập nhật phiếu nhập.");
     }
-    if (!userRoles.includes("ADMIN") && !userRoles.includes("SALES_STAFF")) {
+    if (!userRoles.includes("ADMIN") && !userRoles.includes("WAREHOUSE_STAFF")) {
       throw new HttpError(403, "Bạn không có quyền xác nhận nhập kho.");
     }
 
