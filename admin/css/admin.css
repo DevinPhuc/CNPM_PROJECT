@@ -7929,3 +7929,536 @@ html[data-theme="dark"] .report-legend-val,
 html[data-theme="dark"] .report-q-leg-title {
   color: var(--ignara-ink) !important;
 }
+
+/* ==========================================================================
+   SIDEBAR TREE MENU CHO CHƯƠNG TRÌNH KHUYẾN MÃI (GIẢM SP · HÓA ĐƠN · VOUCHER)
+   ========================================================================== */
+.admin-nav-group {
+  display: flex;
+  flex-direction: column;
+  position: static;
+}
+
+.admin-nav-parent {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 6px 9px 10px;
+  font-size: 12.2px;
+}
+
+.admin-nav-parent .nav-svg-icon {
+  flex: 0 0 auto;
+  opacity: 0.78;
+  transition: opacity 0.18s ease;
+}
+
+.admin-nav-parent.is-active .nav-svg-icon,
+.admin-nav-parent:hover .nav-svg-icon {
+  opacity: 1;
+}
+
+.nav-parent-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.admin-nav-parent.is-active .nav-parent-label {
+  font-weight: 700;
+}
+
+.admin-nav-caret {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  opacity: 0.7;
+  transition:
+    transform 0.22s ease,
+    background-color 0.16s ease,
+    opacity 0.16s ease;
+}
+
+.admin-nav-caret:hover {
+  background: rgba(255, 255, 255, 0.12);
+  opacity: 1;
+}
+
+.admin-nav-group:not(.is-open) .admin-nav-caret {
+  transform: rotate(-90deg);
+}
+
+.admin-nav-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 4px 20px;
+  padding: 2px 0 2px 12px;
+  border-left: 1.5px solid rgba(255, 255, 255, 0.16);
+  position: relative;
+  z-index: 1;
+}
+
+.admin-nav-group:not(.is-open) .admin-nav-sublist {
+  display: none;
+}
+
+.admin-nav-subitem {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  color: #b7c4bc;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.18s ease;
+}
+
+.admin-nav-subitem .nav-sub-icon {
+  flex: 0 0 auto;
+  opacity: 0.72;
+  transition:
+    opacity 0.16s ease,
+    color 0.16s ease;
+}
+
+.admin-nav-subitem:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  transform: translateX(2px);
+}
+
+.admin-nav-subitem:hover .nav-sub-icon {
+  opacity: 1;
+}
+
+.admin-nav-subitem.is-sub-active {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: inset 2.5px 0 0 #e0b36a;
+}
+
+.admin-nav-subitem.is-sub-active .nav-sub-icon {
+  color: #e8c37e;
+  opacity: 1;
+}
+
+.nav-sub-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-sub-count {
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  color: #cdd8d1;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-sub-count:empty {
+  display: none;
+}
+
+.admin-nav-subitem.is-sub-active .nav-sub-count {
+  background: rgba(224, 179, 106, 0.24);
+  color: #f7dfb0;
+}
+
+/* ==========================================================================
+   TINH GỌN & NÂNG TẦM GIAO DIỆN MODULE KHUYẾN MÃI
+   ========================================================================== */
+.promo-module-shell {
+  gap: 14px;
+}
+
+.promo-top-bar {
+  align-items: center;
+  gap: 12px;
+}
+
+.promo-top-title h2 {
+  font-size: 21px;
+  line-height: 1.2;
+}
+
+.promo-section-desc {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: #6b7280;
+  font-weight: 500;
+}
+
+.promo-create-btn {
+  padding: 9px 16px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+
+/* 4 THẺ KPI NGANG GỌN GÀNG */
+.promo-kpi-strip {
+  gap: 10px;
+}
+
+.promo-kpi-card {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 15px;
+  border-radius: 12px;
+  gap: 10px;
+}
+
+.promo-kpi-val {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* WORKSPACE CÂN ĐỐI */
+.promo-workspace {
+  grid-template-columns: minmax(0, 1.58fr) minmax(340px, 0.92fr);
+  gap: 16px;
+}
+
+.promo-toolbar {
+  padding: 13px 16px;
+  gap: 8px;
+}
+
+.promo-search-input,
+.promo-search-btn,
+.promo-status-select {
+  height: 36px;
+  font-size: 13px;
+  border-radius: 9px;
+}
+
+.promo-search-btn {
+  width: 36px;
+}
+
+.promo-status-select {
+  min-width: 146px;
+}
+
+.promo-count-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: #f5f4ef;
+  color: #556058;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.promo-subtoolbar {
+  padding: 8px 16px 10px;
+}
+
+.promo-subtoolbar[hidden] {
+  display: none !important;
+}
+
+.promo-type-chips .promo-filter-btn {
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid #e4e1d8;
+  background: #ffffff;
+  color: #4b5563;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.promo-type-chips .promo-filter-btn:hover {
+  border-color: #cbb282;
+  color: #1c2822;
+}
+
+.promo-type-chips .promo-filter-btn.active {
+  background: #244336;
+  border-color: #244336;
+  color: #ffffff;
+}
+
+/* BẢNG 6 CỘT GỌN THOÁNG — 1 TRẠNG THÁI DUY NHẤT, HIỆU LỰC 1 DÒNG SẠCH SẼ */
+.promo-grid-row {
+  grid-template-columns:
+    26px minmax(150px, 1.55fr) minmax(112px, 1fr) minmax(126px, 0.95fr)
+    106px 86px;
+  gap: 10px;
+  padding: 12px 16px;
+}
+
+.promo-grid-row.promo-head-row {
+  padding: 10px 16px;
+}
+
+.promo-types-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.promo-types-inline .promo-type-pill {
+  padding: 2px 7px;
+  font-size: 10.5px;
+  border-radius: 6px;
+  gap: 4px;
+}
+
+.promo-types-inline .promo-type-pill::before {
+  width: 5px;
+  height: 5px;
+}
+
+.promo-date-range {
+  font-size: 12px;
+  font-weight: 500;
+  color: #4b5563;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.promo-date-sep {
+  color: #9ca3af;
+  margin: 0 1px;
+}
+
+.promo-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.promo-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.promo-status-badge.is-active {
+  background: #ecfdf5;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+.promo-status-badge.is-active .promo-status-dot {
+  background: #16a34a;
+}
+
+.promo-status-badge.is-upcoming {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+.promo-status-badge.is-upcoming .promo-status-dot {
+  background: #2563eb;
+}
+
+.promo-status-badge.is-expired {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+.promo-status-badge.is-expired .promo-status-dot {
+  background: #d97706;
+}
+
+.promo-status-badge.is-paused {
+  background: #f3f4f6;
+  color: #4b5563;
+  border: 1px solid #e5e7eb;
+}
+.promo-status-badge.is-paused .promo-status-dot {
+  background: #9ca3af;
+}
+
+/* Nút thao tác dịu mắt khi nghỉ, nổi bật khi di chuột */
+.promo-row-actions .promo-icon-btn {
+  color: #9ca3af;
+}
+
+.promo-data-row:hover .promo-row-actions .promo-icon-btn {
+  color: #4b5563;
+}
+
+.promo-row-actions .promo-icon-btn.is-danger {
+  color: #b0b7c3;
+}
+
+.promo-data-row:hover .promo-row-actions .promo-icon-btn.is-danger,
+.promo-row-actions .promo-icon-btn.is-danger:hover {
+  color: #dc2626;
+}
+
+html[data-theme="dark"] .promo-date-range {
+  color: var(--ignara-muted);
+}
+
+html[data-theme="dark"] .promo-status-badge.is-active {
+  background: rgba(22, 163, 74, 0.16);
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+html[data-theme="dark"] .promo-status-badge.is-upcoming {
+  background: rgba(37, 99, 235, 0.18);
+  color: #93c5fd;
+  border-color: rgba(59, 130, 246, 0.32);
+}
+
+html[data-theme="dark"] .promo-status-badge.is-expired {
+  background: rgba(217, 119, 6, 0.18);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.32);
+}
+
+html[data-theme="dark"] .promo-status-badge.is-paused {
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+  border-color: rgba(148, 163, 184, 0.25);
+}
+
+.promo-enable-pill {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.promo-offer-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.promo-offer-main {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1c2822;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.promo-offer-main.is-product {
+  color: #1d4ed8;
+}
+
+.promo-offer-main.is-invoice {
+  color: #9a6714;
+}
+
+.promo-offer-main.is-voucher {
+  color: #7e22ce;
+}
+
+.promo-offer-sub {
+  font-size: 11px;
+  color: #6b7280;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* PANEL CHI TIẾT PHẢI GỌN GÀNG HƠN */
+.promo-detail-header {
+  padding: 13px 16px;
+}
+
+.promo-detail-body {
+  padding: 14px 16px;
+  gap: 12px;
+}
+
+.promo-detail-name {
+  font-size: 17px;
+  margin-bottom: 4px;
+}
+
+.promo-detail-desc {
+  font-size: 12.5px;
+}
+
+.promo-detail-box {
+  padding: 12px 13px;
+  gap: 8px;
+}
+
+.promo-detail-footer {
+  padding: 11px 16px;
+}
+
+html[data-theme="dark"] .promo-section-desc,
+html[data-theme="dark"] .promo-offer-sub {
+  color: var(--ignara-muted) !important;
+}
+
+html[data-theme="dark"] .promo-count-chip {
+  background: var(--ignara-card-2);
+  color: var(--ignara-muted);
+}
+
+html[data-theme="dark"] .promo-type-chips .promo-filter-btn {
+  background: var(--ignara-card-2);
+  border-color: var(--ignara-line-2);
+  color: var(--ignara-muted);
+}
+
+html[data-theme="dark"] .promo-type-chips .promo-filter-btn.active {
+  background: #e0b36a;
+  border-color: #e0b36a;
+  color: #141816;
+}
+
+html[data-theme="dark"] .promo-offer-main {
+  color: var(--ignara-ink);
+}
+html[data-theme="dark"] .promo-offer-main.is-product {
+  color: #93c5fd;
+}
+html[data-theme="dark"] .promo-offer-main.is-invoice {
+  color: #fcd34d;
+}
+html[data-theme="dark"] .promo-offer-main.is-voucher {
+  color: #d8b4fe;
+}
