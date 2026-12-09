@@ -29,6 +29,11 @@ class UserDal {
     return must(res);
   }
 
+  async listCustomers() {
+    const res = await db.from("users").select("id,email,first_name,last_name,phone,is_active,created_at").contains("roles", ["CUSTOMER"]);
+    return must(res);
+  }
+
   async findCustomerByUserId(userId, fields = "dob") {
     const res = await db.from("customers").select(fields).eq("user_id", userId).limit(1);
     return one(must(res));

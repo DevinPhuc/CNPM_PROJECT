@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="vi">
 
 <head>
@@ -22,7 +22,12 @@
         document.documentElement.setAttribute("data-theme", savedTheme === "dark" ? "dark" : "light");
       } catch (e) { }
       try {
-        var s = JSON.parse(localStorage.getItem("jewels-admin-session") || "null");
+        // ưu tiên sessionStorage, fallback localStorage
+        var raw =
+          sessionStorage.getItem("jewels-admin-session") ||
+          localStorage.getItem("jewels-admin-session") ||
+          "null";
+        var s = JSON.parse(raw);
         if (!s || !s.token || !Array.isArray(s.roles)) {
           location.replace("login.html");
         }
@@ -736,6 +741,9 @@
               <h2>Quản lý hóa đơn</h2>
             </div>
             <div class="admin-module-actions">
+              <button type="button" class="admin-primary-btn" data-open-modal="invoicesModal">
+                + Lập hóa đơn mới
+              </button>
               <input id="invoiceSearch" class="admin-search" type="search"
                 placeholder="Tìm mã HĐ, tên người mua, sđt..." />
             </div>
@@ -777,7 +785,7 @@
         </section>
       </div>
 
-      <!-- MODULE 6: QUẢN LÝ KHUYẾN MÃI (MASTER-DETAIL GIỐNG MẪU: HOVER XEM NHANH, CLICK ĐỂ GHIM) -->
+    <!-- MODULE 6: QUẢN LÝ KHUYẾN MÃI (MASTER-DETAIL GIỐNG MẪU: HOVER XEM NHANH, CLICK ĐỂ GHIM) -->
       <div class="admin-module" data-module="promotions" hidden>
         <section class="promo-module-shell">
           <div class="promo-top-bar">
@@ -1750,12 +1758,12 @@
   <!-- TOAST CONTAINER -->
   <div id="adminToasts"></div>
 
-  <script src="../shared/js/vendor/bootstrap.bundle.min.js"></script>
-  <!-- xlsx-js-style 1.2.0 (nhánh SheetJS 0.18.5 có hỗ trợ định dạng ô: font/fill/border) -->
+  <script defer src="../shared/js/vendor/bootstrap.bundle.min.js"></script>
   <script src="../shared/js/vendor/xlsx.full.min.js"></script>
+  <script src="../shared/js/pdf-export.js?v=20261209_1"></script>
   <script src="js/import-utils.js?v=20261207_1"></script>
-  <script src="js/advanced-search.js?v=20261206_2"></script>
-  <script src="js/admin.js?v=20261209_4"></script>
+  <script defer src="js/advanced-search.js?v=20261206_2"></script>
+  <script defer src="js/admin.js?v=20261209_2"></script>
 </body>
 
 </html>
