@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="vi">
 
 <head>
@@ -14,7 +14,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="css/admin.css?v=20261208_4" />
+  <link rel="stylesheet" href="css/admin.css?v=20261209_3" />
   <script>
     (function () {
       try {
@@ -102,13 +102,67 @@
               " />
           Danh sách hóa đơn
         </a>
-        <a class="admin-nav-item" href="#promotions">
-          <img src="../shared/images/Icons/discounts.png" alt="" style="
-                width: 18px;
-                height: 18px;
-                margin-right: 10px;
-                filter: brightness(0) invert(1) opacity(0.7);
-              " />Khuyến mãi</a>
+        <div class="admin-nav-group is-open" data-nav-group="promotions">
+          <a class="admin-nav-item admin-nav-parent" href="#promotions" data-promo-sub="all">
+            <svg class="nav-svg-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
+              <path d="M13 5v2" />
+              <path d="M13 17v2" />
+              <path d="M13 11v2" />
+            </svg>
+            <span class="nav-parent-label">Chương trình khuyến mãi</span>
+            <span class="admin-nav-caret" id="promoNavToggle" title="Thu gọn / Mở rộng" aria-hidden="true">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+                stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </span>
+          </a>
+          <div class="admin-nav-sublist" id="promoNavSublist">
+            <a class="admin-nav-subitem" href="#promotions-product" data-promo-sub="product">
+              <svg class="nav-sub-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m7.5 4.27 9 5.15" />
+                <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                <path d="m3.3 7 8.7 5 8.7-5" />
+                <path d="M12 22V12" />
+              </svg>
+              <span class="nav-sub-label">Giảm sản phẩm</span>
+              <span class="nav-sub-count" id="navCountPromoProduct"></span>
+            </a>
+            <a class="admin-nav-subitem" href="#promotions-invoice" data-promo-sub="invoice">
+              <svg class="nav-sub-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
+                <path d="M8 7h8" />
+                <path d="M8 11h8" />
+                <path d="M8 15h5" />
+              </svg>
+              <span class="nav-sub-label">Giảm hóa đơn</span>
+              <span class="nav-sub-count" id="navCountPromoInvoice"></span>
+            </a>
+            <a class="admin-nav-subitem" href="#promotions-voucher" data-promo-sub="voucher">
+              <svg class="nav-sub-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
+                <path d="M9 12h6" />
+              </svg>
+              <span class="nav-sub-label">Voucher</span>
+              <span class="nav-sub-count" id="navCountPromoVoucher"></span>
+            </a>
+            <a class="admin-nav-subitem" href="#promotions-combo" data-promo-sub="combo">
+              <svg class="nav-sub-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                <polyline points="2 17 12 22 22 17" />
+                <polyline points="2 12 12 17 22 12" />
+              </svg>
+              <span class="nav-sub-label">Tổng hợp</span>
+              <span class="nav-sub-count" id="navCountPromoCombo"></span>
+            </a>
+          </div>
+        </div>
         <a class="admin-nav-item" href="#orders">
           <img src="../shared/images/Icons/order.png" alt="" style="
                 width: 18px;
@@ -728,31 +782,23 @@
         <section class="promo-module-shell">
           <div class="promo-top-bar">
             <div class="promo-top-title">
-              <p class="promo-eyebrow">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path
-                    d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" />
-                  <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" />
-                </svg>
-                JEWELS MARKETING · ƯU ĐÃI
-              </p>
-              <h2>Chương trình khuyến mãi</h2>
+              <h2 id="promoSectionTitle">Chương trình khuyến mãi</h2>
+              <p class="promo-section-desc" id="promoSectionDesc">Quản lý tập trung ưu đãi sản phẩm, chiết khấu hóa đơn và voucher khách hàng.</p>
             </div>
             <button type="button" class="promo-create-btn" data-add="promotions">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
                 stroke-linecap="round" aria-hidden="true">
                 <path d="M12 5v14M5 12h14" />
               </svg>
-              <span>Tạo chương trình</span>
+              <span id="promoCreateBtnLabel">Tạo chương trình</span>
             </button>
           </div>
 
-          <!-- THANH THỐNG KÊ NHANH (CLICK ĐỂ LỌC NHANH) -->
+          <!-- THANH THỐNG KÊ NHANH (GỌN 1 HÀNG) -->
           <div class="promo-kpi-strip" id="promoKpiStrip">
             <button type="button" class="promo-kpi-card is-active" data-kpi-status="all"
               onclick="filterPromotionStatus('all')">
-              <span class="promo-kpi-label">Tổng chương trình</span>
+              <span class="promo-kpi-label">Tất cả</span>
               <strong class="promo-kpi-val" id="promoKpiTotal">0</strong>
             </button>
             <button type="button" class="promo-kpi-card" data-kpi-status="active"
@@ -767,7 +813,7 @@
             </button>
             <button type="button" class="promo-kpi-card" data-kpi-status="paused"
               onclick="filterPromotionStatus('paused')">
-              <span class="promo-kpi-label"><i class="promo-kpi-dot dot-stop"></i>Đã ngưng / Hết hạn</span>
+              <span class="promo-kpi-label"><i class="promo-kpi-dot dot-stop"></i>Ngưng / Hết hạn</span>
               <strong class="promo-kpi-val" id="promoKpiStopped">0</strong>
             </button>
           </div>
@@ -778,10 +824,10 @@
               <div class="promo-toolbar">
                 <div class="promo-search-group">
                   <input id="promotionSearch" class="promo-search-input" type="search"
-                    placeholder="Tìm tên hoặc mã chương trình..." />
+                    placeholder="Tìm tên, mã chương trình..." />
                   <button type="button" class="promo-search-btn" id="promotionSearchBtn" title="Tìm kiếm"
                     aria-label="Tìm kiếm">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
                       stroke-linecap="round" stroke-linejoin="round">
                       <circle cx="11" cy="11" r="8" />
                       <path d="m21 21-4.3-4.3" />
@@ -789,37 +835,13 @@
                   </button>
                 </div>
                 <select id="promotionStatusFilter" class="promo-status-select" aria-label="Lọc theo trạng thái">
-                  <option value="all">Tất cả trạng thái</option>
+                  <option value="all">Mọi trạng thái</option>
                   <option value="active">Đang diễn ra</option>
                   <option value="upcoming">Sắp diễn ra</option>
                   <option value="expired">Đã hết hạn</option>
                   <option value="paused">Đã ngưng</option>
                 </select>
-              </div>
-
-              <div class="promo-subtoolbar">
-                <div class="promo-hint-left">
-                  <span id="promoSummaryHint" class="promo-hint-text">0 chương trình · Hover xem nhanh, click để
-                    ghim</span>
-                </div>
-                <div class="promo-type-chips" role="tablist" aria-label="Lọc theo loại áp dụng">
-                  <button type="button" class="promo-filter-btn active" data-promo-type="all"
-                    onclick="filterPromotionType('all')">
-                    Tất cả (<span id="countPromoAll">0</span>)
-                  </button>
-                  <button type="button" class="promo-filter-btn" data-promo-type="product"
-                    onclick="filterPromotionType('product')">
-                    Sản phẩm (<span id="countPromoProduct">0</span>)
-                  </button>
-                  <button type="button" class="promo-filter-btn" data-promo-type="invoice"
-                    onclick="filterPromotionType('invoice')">
-                    Hóa đơn (<span id="countPromoInvoice">0</span>)
-                  </button>
-                  <button type="button" class="promo-filter-btn" data-promo-type="voucher"
-                    onclick="filterPromotionType('voucher')">
-                    Voucher (<span id="countPromoVoucher">0</span>)
-                  </button>
-                </div>
+                <span id="promoSummaryHint" class="promo-count-chip">0 mục</span>
               </div>
 
               <!-- THANH THAO TÁC HÀNG LOẠT KHI TICK CHỌN -->
@@ -1733,7 +1755,7 @@
   <script src="../shared/js/vendor/xlsx.full.min.js"></script>
   <script src="js/import-utils.js?v=20261207_1"></script>
   <script src="js/advanced-search.js?v=20261206_2"></script>
-  <script src="js/admin.js?v=20261208_5"></script>
+  <script src="js/admin.js?v=20261209_4"></script>
 </body>
 
 </html>

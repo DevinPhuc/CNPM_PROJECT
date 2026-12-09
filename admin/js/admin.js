@@ -108,6 +108,10 @@
     permissions = Array.isArray(session.permissions) ? session.permissions : [];
     scopes = session.scopes || {};
 
+    document.querySelectorAll(".admin-nav-group[data-nav-group]").forEach((grp) => {
+      const grpKey = grp.getAttribute("data-nav-group");
+      if (grpKey && !permissions.includes(grpKey)) grp.remove();
+    });
     document.querySelectorAll(".admin-nav-item").forEach((item) => {
       const key = (item.getAttribute("href") || "").replace("#", "");
       if (!permissions.includes(key)) item.remove();
@@ -2393,14 +2397,91 @@
     return "../" + url.replace(/^\.?\//, "");
   }
 
-  window.filterPromotionType = (type) => {
-    state.currentPromoType = type;
+  const PROMO_SUB_META = {
+    all: {
+      eyebrow: "KHUYẾN MÃI",
+      topbarTitle: "Chương trình khuyến mãi",
+      sectionTitle: "Chương trình khuyến mãi",
+      sectionDesc:
+        "Quản lý tập trung ưu đãi sản phẩm, chiết khấu hóa đơn và voucher khách hàng.",
+      createLabel: "Tạo chương trình",
+    },
+    product: {
+      eyebrow: "CHƯƠNG TRÌNH KHUYẾN MÃI",
+      topbarTitle: "Giảm sản phẩm",
+      sectionTitle: "Giảm giá sản phẩm",
+      sectionDesc:
+        "Ưu đãi giảm trực tiếp trên từng sản phẩm hoặc danh mục trang sức.",
+      createLabel: "Tạo giảm sản phẩm",
+    },
+    invoice: {
+      eyebrow: "CHƯƠNG TRÌNH KHUYẾN MÃI",
+      topbarTitle: "Giảm hóa đơn",
+      sectionTitle: "Giảm giá hóa đơn",
+      sectionDesc:
+        "Chiết khấu tự động theo các bậc giá trị đơn hàng (tính sau giảm sản phẩm).",
+      createLabel: "Tạo giảm hóa đơn",
+    },
+    voucher: {
+      eyebrow: "CHƯƠNG TRÌNH KHUYẾN MÃI",
+      topbarTitle: "Voucher",
+      sectionTitle: "Quản lý Voucher",
+      sectionDesc:
+        "Mã giảm giá công khai hoặc phát riêng cho từng khách hàng thân thiết.",
+      createLabel: "Tạo voucher",
+    },
+    combo: {
+      eyebrow: "CHƯƠNG TRÌNH KHUYẾN MÃI",
+      topbarTitle: "Khuyến mãi tổng hợp",
+      sectionTitle: "Khuyến mãi tổng hợp",
+      sectionDesc:
+        "Các chương trình kết hợp từ 2 hình thức ưu đãi trở lên (sản phẩm, hóa đơn, voucher).",
+      createLabel: "Tạo chương trình tổng hợp",
+    },
+  };
+
+  function syncPromoSubSectionUI(type = state.currentPromoType || "all") {
+    const sub = PROMO_SUB_META[type] ? type : "all";
+    state.currentPromoType = sub;
+    const meta = PROMO_SUB_META[sub];
+
+    const titleEl = document.getElementById("promoSectionTitle");
+    const descEl = document.getElementById("promoSectionDesc");
+    const btnLbl = document.getElementById("promoCreateBtnLabel");
+    const typeStrip = document.getElementById("promoTypeStrip");
+    if (titleEl) titleEl.textContent = meta.sectionTitle;
+    if (descEl) descEl.textContent = meta.sectionDesc;
+    if (btnLbl) btnLbl.textContent = meta.createLabel;
+    if (typeStrip) typeStrip.hidden = sub !== "all";
+
     document.querySelectorAll(".promo-filter-btn").forEach((btn) => {
       btn.classList.toggle(
         "active",
-        btn.getAttribute("data-promo-type") === type,
+        btn.getAttribute("data-promo-type") === sub,
       );
     });
+    document.querySelectorAll(".admin-nav-subitem[data-promo-sub]").forEach((el) => {
+      el.classList.toggle(
+        "is-sub-active",
+        el.getAttribute("data-promo-sub") === sub,
+      );
+    });
+  }
+
+  window.filterPromotionType = (type) => {
+    const sub = PROMO_SUB_META[type] ? type : "all";
+    const targetHash = sub === "all" ? "promotions" : `promotions-${sub}`;
+    if (window.location.hash.replace("#", "") !== targetHash) {
+      history.pushState(null, "", "#" + targetHash);
+    }
+    state.promoPinnedId = null;
+    state.promoPreviewId = null;
+    syncPromoSubSectionUI(sub);
+    const meta = PROMO_SUB_META[sub];
+    const eb = document.getElementById("topbarEyebrow");
+    const tt = document.getElementById("topbarTitle");
+    if (eb) eb.textContent = meta.eyebrow;
+    if (tt) animateTopbarTitle(meta.topbarTitle);
     const searchVal = document.getElementById("promotionSearch")?.value || "";
     renderPromotionsTable(searchVal);
   };
@@ -2847,12 +2928,13 @@
     const custSearch = document.getElementById("promoModalCustomerSearch");
     if (custSearch) custSearch.value = "";
 
+    const activeSub = state.currentPromoType || "all";
     const cbProd = document.getElementById("promoEnableProduct");
     const cbInv = document.getElementById("promoEnableInvoice");
     const cbVouch = document.getElementById("promoEnableVoucher");
-    if (cbProd) cbProd.checked = false;
-    if (cbInv) cbInv.checked = false;
-    if (cbVouch) cbVouch.checked = true;
+    if (cbProd) cbProd.checked = activeSub === "product" || activeSub === "combo";
+    if (cbInv) cbInv.checked = activeSub === "invoice" || activeSub === "combo";
+    if (cbVouch) cbVouch.checked = activeSub === "voucher" || activeSub === "all";
 
     const scopeSel = document.getElementById("promoScopeSelect");
     if (scopeSel) scopeSel.value = "products";
@@ -3024,6 +3106,23 @@
     }
   };
 
+  function getPromoUniqueTypes(p) {
+    const raw =
+      Array.isArray(p?.applyTypes) && p.applyTypes.length
+        ? p.applyTypes
+        : [p?.type || "voucher"];
+    return [...new Set(raw.filter(Boolean))];
+  }
+
+  function matchesPromoTypeFilter(p, typeFilter = "all") {
+    if (!typeFilter || typeFilter === "all") return true;
+    const types = getPromoUniqueTypes(p);
+    // Mục "Tổng hợp" chứa các chương trình kết hợp từ 2 phân loại trở lên.
+    if (typeFilter === "combo") return types.length > 1;
+    // Các mục riêng (Giảm sản phẩm / Giảm hóa đơn / Voucher) chỉ chứa chương trình có đúng 1 phân loại tương ứng.
+    return types.length === 1 && types[0] === typeFilter;
+  }
+
   function getFilteredPromotions(keyword = "") {
     const filter = String(keyword || "")
       .trim()
@@ -3032,10 +3131,6 @@
     const statusFilter = state.currentPromoStatus || "all";
 
     return (state.promotions || []).filter((p) => {
-      const types =
-        Array.isArray(p.applyTypes) && p.applyTypes.length
-          ? p.applyTypes
-          : [p.type || "voucher"];
       const matchText =
         !filter ||
         String(p.name || "")
@@ -3047,7 +3142,7 @@
         String(p.productName || "")
           .toLowerCase()
           .includes(filter);
-      const matchType = typeFilter === "all" || types.includes(typeFilter);
+      const matchType = matchesPromoTypeFilter(p, typeFilter);
       const matchStatus =
         statusFilter === "all" ||
         p.scheduleStatus === statusFilter ||
@@ -3064,46 +3159,58 @@
 
     const allPromos = state.promotions || [];
     const countByType = (t) =>
-      allPromos.filter((p) => {
-        const types =
-          Array.isArray(p.applyTypes) && p.applyTypes.length
-            ? p.applyTypes
-            : [p.type || "voucher"];
-        return types.includes(t);
-      }).length;
+      allPromos.filter((p) => matchesPromoTypeFilter(p, t)).length;
 
     const elAll = document.getElementById("countPromoAll");
     const elProd = document.getElementById("countPromoProduct");
     const elInv = document.getElementById("countPromoInvoice");
     const elVouch = document.getElementById("countPromoVoucher");
+    const prodCount = countByType("product");
+    const invCount = countByType("invoice");
+    const vouchCount = countByType("voucher");
+    const comboCount = countByType("combo");
     if (elAll) elAll.textContent = allPromos.length;
-    if (elProd) elProd.textContent = countByType("product");
-    if (elInv) elInv.textContent = countByType("invoice");
-    if (elVouch) elVouch.textContent = countByType("voucher");
+    if (elProd) elProd.textContent = prodCount;
+    if (elInv) elInv.textContent = invCount;
+    if (elVouch) elVouch.textContent = vouchCount;
 
-    // Cập nhật 4 thẻ KPI thống kê nhanh
+    const navProd = document.getElementById("navCountPromoProduct");
+    const navInv = document.getElementById("navCountPromoInvoice");
+    const navVouch = document.getElementById("navCountPromoVoucher");
+    const navCombo = document.getElementById("navCountPromoCombo");
+    if (navProd) navProd.textContent = prodCount;
+    if (navInv) navInv.textContent = invCount;
+    if (navVouch) navVouch.textContent = vouchCount;
+    if (navCombo) navCombo.textContent = comboCount;
+
+    // 4 thẻ KPI tính theo phân loại đang xem (Tất cả / Sản phẩm / Hóa đơn / Voucher)
+    const activeType = state.currentPromoType || "all";
+    const scopedPromos = allPromos.filter((p) =>
+      matchesPromoTypeFilter(p, activeType),
+    );
+
     const kpiTotal = document.getElementById("promoKpiTotal");
     const kpiActive = document.getElementById("promoKpiActive");
     const kpiUpcoming = document.getElementById("promoKpiUpcoming");
     const kpiStopped = document.getElementById("promoKpiStopped");
-    if (kpiTotal) kpiTotal.textContent = allPromos.length;
+    if (kpiTotal) kpiTotal.textContent = scopedPromos.length;
     if (kpiActive)
-      kpiActive.textContent = allPromos.filter(
+      kpiActive.textContent = scopedPromos.filter(
         (p) => p.scheduleStatus === "active",
       ).length;
     if (kpiUpcoming)
-      kpiUpcoming.textContent = allPromos.filter(
+      kpiUpcoming.textContent = scopedPromos.filter(
         (p) => p.scheduleStatus === "upcoming",
       ).length;
     if (kpiStopped)
-      kpiStopped.textContent = allPromos.filter(
+      kpiStopped.textContent = scopedPromos.filter(
         (p) => p.scheduleStatus === "paused" || p.scheduleStatus === "expired",
       ).length;
 
     const rows = getFilteredPromotions(keyword);
     const hintEl = document.getElementById("promoSummaryHint");
     if (hintEl) {
-      hintEl.textContent = `${rows.length} chương trình · Hover xem nhanh, click để ghim`;
+      hintEl.textContent = `${rows.length} chương trình`;
     }
 
     if (rows.length === 0) {
@@ -3126,8 +3233,8 @@
     );
 
     // Tự ghim dòng đầu tiên khi mới vào nếu chưa có mục nào được xem/ghim
-    const existingIds = new Set(allPromos.map((r) => r.id));
-    if (state.promoPinnedId && !existingIds.has(state.promoPinnedId)) {
+    const pageIds = new Set(pageRows.map((r) => r.id));
+    if (state.promoPinnedId && !pageIds.has(state.promoPinnedId)) {
       state.promoPinnedId = null;
     }
     if (!state.promoPinnedId && !state.promoPreviewId && pageRows.length > 0) {
@@ -3137,10 +3244,6 @@
       state.promoPreviewId = state.promoPinnedId;
     }
 
-    const pagerState = paginationState.promotionsTable;
-    const startIndex = pagerState
-      ? (pagerState.page - 1) * pagerState.pageSize
-      : 0;
     const allCheckedOnPage =
       pageRows.length > 0 &&
       pageRows.every((r) => state.promoSelectedIds.has(Number(r.id)));
@@ -3151,45 +3254,107 @@
       voucher: { label: "Voucher", cls: "pill-voucher" },
     };
 
+    const thirdColHead =
+      activeType === "all" || activeType === "combo" ? "Phân loại" : "Mức ưu đãi";
+
     const headHtml = `
       <div class="promo-grid-row promo-head-row">
         <div>
           <input type="checkbox" class="promo-checkbox" ${allCheckedOnPage ? "checked" : ""} onchange="togglePromoSelectAll(this.checked)" aria-label="Chọn tất cả" />
         </div>
-        <div>STT</div>
-        <div>Tên / Mã chương trình</div>
-        <div>Loại áp dụng</div>
-        <div>Thời gian</div>
+        <div>Chương trình</div>
+        <div>${thirdColHead}</div>
+        <div>Hiệu lực</div>
         <div>Trạng thái</div>
         <div>Thao tác</div>
       </div>
     `;
 
-    const rowsHtml = pageRows
-      .map((item, idx) => {
-        const types =
-          Array.isArray(item.applyTypes) && item.applyTypes.length
-            ? item.applyTypes
-            : [item.type || "voucher"];
-        const typesHtml = types
-          .map((t) => {
-            const info = pillLabels[t] || pillLabels.voucher;
-            return `<span class="promo-type-pill ${info.cls}">${info.label}</span>`;
-          })
-          .join("");
+    const buildOfferSummaryCell = (item) => {
+      if (activeType === "product" && item.productRule) {
+        const pr = item.productRule;
+        const val = formatPromoDiscountVal(pr.discountType, pr.discountValue ?? pr.discountPercentage);
+        const count = Array.isArray(pr.products) ? pr.products.length : 0;
+        const scopeSub = count > 0 ? `${count} sản phẩm` : (item.productName || "Sản phẩm chỉ định");
+        return `
+          <div class="promo-offer-cell">
+            <span class="promo-offer-main is-product">Giảm ${val}</span>
+            <span class="promo-offer-sub" title="${escPromoHtml(scopeSub)}">${escPromoHtml(scopeSub)}</span>
+          </div>
+        `;
+      }
+      if (activeType === "invoice" && Array.isArray(item.invoiceTiers) && item.invoiceTiers.length) {
+        const tiers = item.invoiceTiers;
+        const best = tiers[tiers.length - 1];
+        const bestVal = formatPromoDiscountVal(best.discountType, best.discountValue ?? best.discountPercentage);
+        const firstMin = formatMoney(tiers[0].minTotalPrice || 0);
+        return `
+          <div class="promo-offer-cell">
+            <span class="promo-offer-main is-invoice">${tiers.length} bậc · đến ${bestVal}</span>
+            <span class="promo-offer-sub">Từ ${firstMin}</span>
+          </div>
+        `;
+      }
+      if (activeType === "voucher" && item.voucherRule) {
+        const vr = item.voucherRule;
+        const val = formatPromoDiscountVal(vr.discountType, vr.discountValue ?? vr.discountPercentage);
+        const sub = vr.issuedCount > 0 ? `Đã phát ${vr.issuedCount} · Dùng ${vr.usedCount || 0}` : (vr.minOrderAmount > 0 ? `Đơn từ ${formatMoney(vr.minOrderAmount)}` : "Mã công khai");
+        return `
+          <div class="promo-offer-cell">
+            <span class="promo-offer-main is-voucher">Giảm ${val}</span>
+            <span class="promo-offer-sub">${escPromoHtml(sub)}</span>
+          </div>
+        `;
+      }
+      const types = getPromoUniqueTypes(item);
+      return `<div class="promo-types-inline">${types
+        .map((t) => {
+          const info = pillLabels[t] || pillLabels.voucher;
+          return `<span class="promo-type-pill ${info.cls}">${info.label}</span>`;
+        })
+        .join("")}</div>`;
+    };
 
+    const formatPromoDateCompact = (dateStr, isEnd = false) => {
+      if (!dateStr) return isEnd ? "Không giới hạn" : "--";
+      const s = String(dateStr).trim().slice(0, 10);
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return formatDate(dateStr);
+      return `${m[3]}/${m[2]}/${m[1].slice(2)}`;
+    };
+
+    const statusBadgeMeta = {
+      active: { label: "Đang diễn ra", cls: "is-active" },
+      upcoming: { label: "Sắp diễn ra", cls: "is-upcoming" },
+      expired: { label: "Hết hạn", cls: "is-expired" },
+      paused: { label: "Đã ngưng", cls: "is-paused" },
+    };
+
+    const rowsHtml = pageRows
+      .map((item) => {
         const isEnabled =
           item.isEnabled !== undefined
             ? Boolean(item.isEnabled)
             : Boolean(item.isActive);
         const schStatus =
           item.scheduleStatus || (isEnabled ? "active" : "paused");
-        const schLabel =
-          item.scheduleLabel || (isEnabled ? "Đang diễn ra" : "Ngưng áp dụng");
+        const stInfo = statusBadgeMeta[schStatus] || {
+          label: item.scheduleLabel || (isEnabled ? "Đang diễn ra" : "Đã ngưng"),
+          cls: isEnabled ? "is-active" : "is-paused",
+        };
         const isPinned = state.promoPinnedId === item.id;
         const isPreviewed =
           !state.promoPinnedId && state.promoPreviewId === item.id;
         const isChecked = state.promoSelectedIds.has(Number(item.id));
+        const startCompact = formatPromoDateCompact(
+          item.beginDateTime || item.beginDate,
+          false,
+        );
+        const endCompact = formatPromoDateCompact(
+          item.endDateTime || item.endDate,
+          true,
+        );
+        const fullTimeTip = `${formatPromoShortDate(item.beginDateTime || item.beginDate, false)} → ${formatPromoShortDate(item.endDateTime || item.endDate, true)}`;
 
         return `
         <div class="promo-grid-row promo-data-row ${isPinned ? "is-pinned" : ""} ${isPreviewed ? "is-previewed" : ""}"
@@ -3199,20 +3364,17 @@
           <div onclick="event.stopPropagation()">
             <input type="checkbox" class="promo-checkbox promo-row-checkbox" value="${item.id}" ${isChecked ? "checked" : ""} onchange="togglePromoSelectOne(${item.id}, this.checked)" aria-label="Chọn ${escPromoHtml(item.name)}" />
           </div>
-          <div class="promo-stt">#${String(startIndex + idx + 1).padStart(2, "0")}</div>
           <div class="promo-name-cell">
             <span class="promo-name-title">${escPromoHtml(item.name)}</span>
             <span class="promo-name-code">${escPromoHtml(item.code || `KM${item.id}`)}</span>
           </div>
-          <div class="promo-types-stack">${typesHtml}</div>
-          <div class="promo-time-cell">
-            <span class="promo-time-start">${formatPromoShortDate(item.beginDateTime || item.beginDate, false)}</span>
-            <span class="promo-time-end">đến ${formatPromoShortDate(item.endDateTime || item.endDate, true)}</span>
-            <span class="promo-schedule-tag st-${schStatus}">${escPromoHtml(schLabel)}</span>
+          ${buildOfferSummaryCell(item)}
+          <div class="promo-time-cell" title="${escPromoHtml(fullTimeTip)}">
+            <span class="promo-date-range">${escPromoHtml(startCompact)} <span class="promo-date-sep">–</span> ${escPromoHtml(endCompact)}</span>
           </div>
           <div>
-            <span class="promo-enable-pill ${isEnabled ? "is-on" : "is-off"}">
-              ${isEnabled ? "Kích<br>hoạt" : "Đã<br>ngưng"}
+            <span class="promo-status-badge ${stInfo.cls}">
+              <i class="promo-status-dot"></i>${escPromoHtml(stInfo.label)}
             </span>
           </div>
           <div class="promo-row-actions" onclick="event.stopPropagation()">
@@ -3488,9 +3650,18 @@
           </div>
         </div>
 
-        ${productSectionHtml}
-        ${invoiceSectionHtml}
-        ${voucherSectionHtml}
+        ${(() => {
+          const ordered = [
+            { k: "product", html: productSectionHtml },
+            { k: "invoice", html: invoiceSectionHtml },
+            { k: "voucher", html: voucherSectionHtml },
+          ];
+          const cur = state.currentPromoType || "all";
+          if (cur !== "all") {
+            ordered.sort((a, b) => (a.k === cur ? -1 : b.k === cur ? 1 : 0));
+          }
+          return ordered.map((x) => x.html).join("");
+        })()}
       </div>
 
       <div class="promo-detail-footer">
@@ -7407,14 +7578,26 @@
   }
 
   // ---------- CHUYỂN TAB & ROUTING ----------
-  window.switchTab = (moduleName) => {
+  window.switchTab = (rawName) => {
+    let moduleName = String(rawName || "overview");
+    let promoSub = null;
+    if (moduleName === "promotions" || moduleName.startsWith("promotions-")) {
+      const subPart = moduleName.startsWith("promotions-")
+        ? moduleName.slice("promotions-".length)
+        : "all";
+      promoSub = PROMO_SUB_META[subPart] ? subPart : "all";
+      moduleName = "promotions";
+    }
+
     if (!permissions.includes(moduleName)) {
       const fallback = permissions[0];
       if (!fallback) return;
       toast("Bạn không có quyền truy cập chức năng này.", "error");
       history.replaceState(null, "", "#" + fallback);
       moduleName = fallback;
+      promoSub = null;
     }
+
     const navItems = document.querySelectorAll(".admin-nav-item");
     navItems.forEach((item) => {
       const href = item.getAttribute("href") || "";
@@ -7424,6 +7607,23 @@
         item.classList.remove("is-active");
       }
     });
+
+    const promoNavGroup = document.querySelector(
+      '.admin-nav-group[data-nav-group="promotions"]',
+    );
+    if (moduleName === "promotions") {
+      if (promoNavGroup) promoNavGroup.classList.add("is-open");
+      const nextSub = promoSub || "all";
+      if (state.currentPromoType !== nextSub) {
+        state.promoPinnedId = null;
+        state.promoPreviewId = null;
+      }
+      syncPromoSubSectionUI(nextSub);
+    } else {
+      document
+        .querySelectorAll(".admin-nav-subitem[data-promo-sub]")
+        .forEach((el) => el.classList.remove("is-sub-active"));
+    }
 
     const modules = document.querySelectorAll(".admin-module");
     modules.forEach((m) => {
@@ -7444,7 +7644,13 @@
       customers: { eyebrow: "KHÁCH HÀNG", title: "Quản lý khách hàng" },
       products: { eyebrow: "SẢN PHẨM", title: "Quản lý sản phẩm" },
       invoices: { eyebrow: "HÓA ĐƠN", title: "Quản lý hóa đơn" },
-      promotions: { eyebrow: "KHUYẾN MÃI", title: "Quản lý khuyến mãi" },
+      promotions:
+        PROMO_SUB_META[promoSub || "all"]
+          ? {
+              eyebrow: PROMO_SUB_META[promoSub || "all"].eyebrow,
+              title: PROMO_SUB_META[promoSub || "all"].topbarTitle,
+            }
+          : { eyebrow: "KHUYẾN MÃI", title: "Chương trình khuyến mãi" },
       orders: { eyebrow: "ĐƠN HÀNG", title: "Quản lý đơn đặt hàng" },
       stock: { eyebrow: "KHO HÀNG", title: "Quản lý nhập hàng" },
       suppliers: { eyebrow: "ĐỐI TÁC", title: "Quản lý nhà cung cấp" },
@@ -7499,11 +7705,33 @@
     }
   };
 
-  // Lắng nghe click sidebar
+  // Lắng nghe click sidebar (mục chính + mục con Khuyến mãi + nút thu gọn/mở rộng)
+  const promoNavToggle = document.getElementById("promoNavToggle");
+  if (promoNavToggle) {
+    promoNavToggle.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const grp = promoNavToggle.closest(".admin-nav-group");
+      if (grp) {
+        grp.classList.toggle("is-open");
+        requestAnimationFrame(updateSidebarPill);
+      }
+    });
+  }
+
   document.querySelectorAll(".admin-nav-item").forEach((item) => {
     item.addEventListener("click", (e) => {
       e.preventDefault();
       const target = item.getAttribute("href")?.replace("#", "") || "overview";
+      history.pushState(null, "", "#" + target);
+      switchTab(target);
+    });
+  });
+
+  document.querySelectorAll(".admin-nav-subitem").forEach((item) => {
+    item.addEventListener("click", (e) => {
+      e.preventDefault();
+      const target = item.getAttribute("href")?.replace("#", "") || "promotions";
       history.pushState(null, "", "#" + target);
       switchTab(target);
     });
@@ -8595,6 +8823,28 @@
     applyPermissions();
     const requested = window.location.hash.replace("#", "") || permissions[0];
     switchTab(requested);
+    if (
+      permissions.includes("promotions") &&
+      requested !== "promotions" &&
+      !requested.startsWith("promotions-")
+    ) {
+      api("/promotions")
+        .then((list) => {
+          if (!Array.isArray(list)) return;
+          state.promotions = list;
+          const cnt = (t) =>
+            list.filter((p) => matchesPromoTypeFilter(p, t)).length;
+          const np = document.getElementById("navCountPromoProduct");
+          const ni = document.getElementById("navCountPromoInvoice");
+          const nv = document.getElementById("navCountPromoVoucher");
+          const nc = document.getElementById("navCountPromoCombo");
+          if (np) np.textContent = cnt("product");
+          if (ni) ni.textContent = cnt("invoice");
+          if (nv) nv.textContent = cnt("voucher");
+          if (nc) nc.textContent = cnt("combo");
+        })
+        .catch(() => {});
+    }
   }
   boot();
   window.addEventListener("popstate", () => {
