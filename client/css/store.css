@@ -3893,3 +3893,58 @@ html {
   letter-spacing: 0.01em;
   white-space: nowrap;
 }
+
+/* MODAL XEM HÓA ĐƠN ĐIỆN TỬ TRONG TRANG ĐƠN HÀNG CỦA TÔI */
+dialog.dlg-invoice {
+  width: min(880px, 96vw) !important;
+  max-height: 92vh;
+  padding: 0;
+  border-radius: 18px;
+  background: #f6f2ea;
+  overflow: hidden;
+  display: none;
+  flex-direction: column;
+}
+dialog.dlg-invoice[open] {
+  display: flex;
+}
+.inv-dlg-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 22px;
+  background: #ffffff;
+  border-bottom: 1px solid #eadfcd;
+  flex: 0 0 auto;
+}
+.inv-dlg-bar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.inv-dlg-close {
+  position: static !important;
+  flex: 0 0 auto;
+}
+.inv-dlg-body {
+  padding: 22px 24px 28px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+.inv-dlg-body .invoice-card {
+  margin: 0 auto;
+  padding: 34px 38px;
+}
+@media (max-width: 680px) {
+  .inv-dlg-bar {
+    padding: 12px 14px;
+    flex-wrap: wrap;
+  }
+  .inv-dlg-body {
+    padding: 14px;
+  }
+  .inv-dlg-body .invoice-card {
+    padding: 22px 18px;
+  }
+}
