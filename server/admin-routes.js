@@ -2406,18 +2406,24 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       };
     });
 
+    const now = new Date();
+    const isTodayOrder = (d) => {
+      if (!d) return false;
+      const dt = new Date(d);
+      if (isNaN(dt.getTime())) return false;
+      return (
+        dt.getDate() === now.getDate() &&
+        dt.getMonth() === now.getMonth() &&
+        dt.getFullYear() === now.getFullYear()
+      );
+    };
     orderList.sort((a, b) => {
-      const getPrio = (s) => {
-        const str = String(s || "").toLowerCase();
-        if (str.includes("chờ") || str === "pending") return 1;
-        if (str.includes("xác nhận") || str === "processing") return 2;
-        if (str.includes("giao hàng") || str.includes("đang giao") || str === "shipped") return 3;
-        if (str.includes("thành công") || str === "delivered") return 4;
-        return 5;
-      };
-      const diff = getPrio(a.rawStatus || a.status) - getPrio(b.rawStatus || b.status);
-      if (diff !== 0) return diff;
-      return new Date(b.date) - new Date(a.date);
+      const aToday = isTodayOrder(a.date);
+      const bToday = isTodayOrder(b.date);
+      if (aToday !== bToday) return aToday ? -1 : 1;
+      const timeDiff = new Date(b.date || 0) - new Date(a.date || 0);
+      if (timeDiff !== 0) return timeDiff;
+      return Number(b.id || 0) - Number(a.id || 0);
     });
 
     res.json(orderList);
