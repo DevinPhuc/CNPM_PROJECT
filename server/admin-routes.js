@@ -1292,7 +1292,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       safeQuery(db.from("discount_by_invoice").select("*")),
       safeQuery(db.from("discount_by_product").select("*")),
       safeQuery(db.from("products").select("pro_id,cat_id,name,base_price")),
-      safeQuery(db.from("product_variants").select("variant_id,pro_id,price")),
+      safeQuery(db.from("product_variants").select("variant_id,pro_id,price,size,material,gemstone,stock_quantity,is_active")),
       safeQuery(db.from("product_images").select("pro_id,image_url,is_primary")),
       safeQuery(db.from("categories").select("cat_id,name,parent_cat_id")),
       safeQuery(db.from("orders").select("order_id,discount_id,customer_id,status,order_date,cus_name")),
@@ -1325,13 +1325,26 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
 
     const varMap = {};
     const prodMinPriceMap = {};
+    const variantsByProMap = {};
     for (const va of variantsList || []) {
       varMap[va.variant_id] = va;
+      if (va.is_active !== false) {
+        if (!variantsByProMap[va.pro_id]) variantsByProMap[va.pro_id] = [];
+        variantsByProMap[va.pro_id].push(va);
+      }
       const vp = Number(va.price || 0);
       if (vp > 0 && (!prodMinPriceMap[va.pro_id] || vp < prodMinPriceMap[va.pro_id])) {
         prodMinPriceMap[va.pro_id] = vp;
       }
     }
+    Object.values(variantsByProMap).forEach((arr) =>
+      arr.sort((a, b) => {
+        const sA = a.size != null ? Number(a.size) : Number.MAX_SAFE_INTEGER;
+        const sB = b.size != null ? Number(b.size) : Number.MAX_SAFE_INTEGER;
+        if (sA !== sB) return sA - sB;
+        return Number(a.variant_id) - Number(b.variant_id);
+      })
+    );
 
     const prodImgMap = {};
     for (const im of productImagesList || []) {
@@ -1372,22 +1385,33 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       const metaEntry = promoMeta[String(d.discount_id)] || {};
       const usedOrders = ordersByDiscount[d.discount_id] || [];
 
-      // Tổng hợp danh sách sản phẩm áp dụng kèm ảnh & giá trước/sau giảm
+      const formatVariantLabel = (va) => {
+        if (!va) return "Mặc định";
+        if (va.size != null && va.size !== "") return `Size ${Number(va.size)}`;
+        const parts = [va.material, va.gemstone].filter(Boolean);
+        return parts.length ? parts.join(" · ") : `Phiên bản #${va.variant_id}`;
+      };
+
+      // Tổng hợp danh sách sản phẩm & từng size/biến thể áp dụng kèm ảnh & giá trước/sau giảm
       const productItemsMap = new Map();
+      const appliedVariantIdsSet = new Set();
       const catIds = new Set();
       let targetProduct = null;
 
       pds.forEach((item) => {
         const matchedVar = item.variant_id ? varMap[item.variant_id] : null;
+        if (item.variant_id) appliedVariantIdsSet.add(Number(item.variant_id));
         const pId = item.pro_id || matchedVar?.pro_id;
         const p = pId ? prodMap[pId] : null;
         if (p) {
           targetProduct = p;
           if (p.cat_id) catIds.add(p.cat_id);
+          const pct = Number(item.discount_percentage || 0);
+          const origPrice = Number(matchedVar?.price || prodMinPriceMap[p.pro_id] || p.base_price || 0);
+          const discPrice = Math.max(0, Math.round(origPrice * (1 - pct / 100)));
+
           if (!productItemsMap.has(p.pro_id)) {
-            const pct = Number(item.discount_percentage || 0);
-            const origPrice = Number(matchedVar?.price || prodMinPriceMap[p.pro_id] || p.base_price || 0);
-            const discPrice = Math.max(0, Math.round(origPrice * (1 - pct / 100)));
+            const allProVars = variantsByProMap[p.pro_id] || [];
             productItemsMap.set(p.pro_id, {
               id: p.pro_id,
               name: p.name,
@@ -1397,12 +1421,63 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
               originalPrice: origPrice,
               discountedPrice: discPrice,
               discountPercentage: pct,
+              totalVariantsCount: allProVars.length || 1,
+              allSizes: allProVars.map((v) => ({
+                variantId: Number(v.variant_id),
+                size: v.size != null ? Number(v.size) : null,
+                label: formatVariantLabel(v),
+                price: Number(v.price || p.base_price || 0),
+              })),
+              appliedVariants: [],
+              _appliedVarSet: new Set(),
+            });
+          }
+
+          const entry = productItemsMap.get(p.pro_id);
+          if (matchedVar && !entry._appliedVarSet.has(Number(matchedVar.variant_id))) {
+            entry._appliedVarSet.add(Number(matchedVar.variant_id));
+            entry.appliedVariants.push({
+              variantId: Number(matchedVar.variant_id),
+              size: matchedVar.size != null ? Number(matchedVar.size) : null,
+              label: formatVariantLabel(matchedVar),
+              material: matchedVar.material || null,
+              gemstone: matchedVar.gemstone || null,
+              originalPrice: origPrice,
+              discountedPrice: discPrice,
+              discountPercentage: pct,
             });
           }
         }
       });
 
-      const appliedProducts = Array.from(productItemsMap.values());
+      const appliedProducts = Array.from(productItemsMap.values()).map((entry) => {
+        entry.appliedVariants.sort((a, b) => {
+          const sA = a.size != null ? a.size : Number.MAX_SAFE_INTEGER;
+          const sB = b.size != null ? b.size : Number.MAX_SAFE_INTEGER;
+          if (sA !== sB) return sA - sB;
+          return a.variantId - b.variantId;
+        });
+        const appliedVariantIds = entry.appliedVariants.map((v) => v.variantId);
+        const totalVariantsCount = Math.max(entry.totalVariantsCount || 1, entry.appliedVariants.length || 1);
+        const allVariantsApplied = entry.appliedVariants.length >= totalVariantsCount;
+        const sizeLabels = entry.appliedVariants.map((v) => v.label);
+        let sizeSummary = "";
+        if (totalVariantsCount > 1) {
+          sizeSummary = allVariantsApplied
+            ? `Tất cả size (${sizeLabels.join(", ")})`
+            : `${sizeLabels.join(", ")} (${entry.appliedVariants.length}/${totalVariantsCount} size)`;
+        } else if (entry.appliedVariants[0]?.size != null) {
+          sizeSummary = entry.appliedVariants[0].label;
+        }
+        const { _appliedVarSet, ...cleanEntry } = entry;
+        return {
+          ...cleanEntry,
+          appliedVariantIds,
+          totalVariantsCount,
+          allVariantsApplied,
+          sizeSummary,
+        };
+      });
       const pNames = appliedProducts.map((p) => p.name);
       let resolvedProductName = null;
       if (pNames.length === 1) {
@@ -1534,9 +1609,8 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       const prodMaxDisc = prodCfg.maxDiscount != null && prodCfg.maxDiscount !== "" ? Number(prodCfg.maxDiscount) : null;
       const prodUsageLimit = prodCfg.usageLimit != null && prodCfg.usageLimit !== "" ? Number(prodCfg.usageLimit) : (v?.usage_limit || null);
 
-      // Tính lại giá sau giảm của từng sản phẩm theo loại giảm (% + tối đa hoặc số tiền cố định)
-      const enrichedAppliedProducts = appliedProducts.map((p) => {
-        const orig = Number(p.originalPrice || 0);
+      // Tính lại giá sau giảm của từng sản phẩm & từng size theo loại giảm (% + tối đa hoặc số tiền cố định)
+      const calcProdDisc = (orig) => {
         let discAmt = 0;
         if (prodDiscType === "fixed") {
           discAmt = prodDiscVal;
@@ -1545,10 +1619,26 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
           if (prodMaxDisc != null && prodMaxDisc > 0) discAmt = Math.min(discAmt, prodMaxDisc);
         }
         const finalPrice = Math.max(0, orig - discAmt);
+        const effPct = prodDiscType === "percent" ? prodDiscVal : (orig > 0 ? Math.round((discAmt / orig) * 100) : 0);
+        return { finalPrice, effPct };
+      };
+
+      const enrichedAppliedProducts = appliedProducts.map((p) => {
+        const enrichedVars = (p.appliedVariants || []).map((v) => {
+          const orig = Number(v.originalPrice || 0);
+          const { finalPrice, effPct } = calcProdDisc(orig);
+          return { ...v, discountedPrice: finalPrice, discountPercentage: effPct };
+        });
+        const baseOrig = enrichedVars.length
+          ? Math.min(...enrichedVars.map((v) => v.originalPrice))
+          : Number(p.originalPrice || 0);
+        const { finalPrice, effPct } = calcProdDisc(baseOrig);
         return {
           ...p,
-          discountPercentage: prodDiscType === "percent" ? prodDiscVal : (orig > 0 ? Math.round((discAmt / orig) * 100) : 0),
+          originalPrice: baseOrig,
+          discountPercentage: effPct,
           discountedPrice: finalPrice,
+          appliedVariants: enrichedVars,
         };
       });
 
@@ -1580,10 +1670,14 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       const summaryParts = [];
       if (hasProduct) {
         const valText = prodDiscType === "fixed" ? fmtMoneyShort(prodDiscVal) : `${prodDiscVal}%`;
+        const singleProd = enrichedAppliedProducts.length === 1 ? enrichedAppliedProducts[0] : null;
+        const singleTarget = singleProd
+          ? `${singleProd.name}${singleProd.sizeSummary ? ` (${singleProd.sizeSummary})` : ""}`
+          : (resolvedProductName || "sản phẩm chỉ định");
         summaryParts.push(
           `giảm ${valText} cho ${enrichedAppliedProducts.length > 1
             ? `${enrichedAppliedProducts.length} sản phẩm áp dụng`
-            : (resolvedProductName || "sản phẩm chỉ định")
+            : singleTarget
           }`
         );
       }
@@ -1616,6 +1710,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
           usageLimit: prodUsageLimit,
           timesUsed: usedOrders.length,
           categoryId: catIds.size === 1 ? Array.from(catIds)[0] : null,
+          variantIds: Array.from(appliedVariantIdsSet),
           productIds: enrichedAppliedProducts.map((p) => p.id),
           products: enrichedAppliedProducts,
         }
@@ -1692,7 +1787,14 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json(promoList);
   }));
 
-  async function resolvePromotionVariantIds({ productIds, productId, categoryId, productScope }) {
+  async function resolvePromotionVariantIds({ variantIds, productIds, productId, categoryId, productScope }) {
+    const cleanVarIds = Array.isArray(variantIds)
+      ? [...new Set(variantIds.map((x) => Number(x)).filter((x) => Number.isFinite(x) && x > 0))]
+      : [];
+    if (productScope !== "category" && cleanVarIds.length > 0) {
+      const { data: vList } = await db.from("product_variants").select("variant_id").in("variant_id", cleanVarIds);
+      return (vList || []).map((v) => v.variant_id);
+    }
     const cleanProdIds = Array.isArray(productIds)
       ? productIds.map((x) => Number(x)).filter((x) => Number.isFinite(x) && x > 0)
       : [];
@@ -1733,6 +1835,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       limitPerCus = 1,
       productId,
       productIds,
+      variantIds,
       categoryId,
       productScope,
       minInvoiceAmount,
@@ -1748,7 +1851,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
 
     // 1. Ưu đãi sản phẩm
     if (enableProduct) {
-      const targetVariantIds = await resolvePromotionVariantIds({ productIds, productId, categoryId, productScope });
+      const targetVariantIds = await resolvePromotionVariantIds({ variantIds, productIds, productId, categoryId, productScope });
       const prodDiscType = payload.productDiscountType || "percent";
       const rawVal = Number(productDiscount ?? discount ?? 10);
       const dbPct = prodDiscType === "percent" ? Math.min(100, Math.max(0, rawVal)) : 0;
@@ -1916,6 +2019,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       }
       if (pType === "fixed") {
         const variantIds = await resolvePromotionVariantIds({
+          variantIds: payload.variantIds,
           productIds: payload.productIds,
           productId: payload.productId,
           categoryId: payload.categoryId,

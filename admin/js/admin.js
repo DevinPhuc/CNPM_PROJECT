@@ -2328,6 +2328,7 @@
   state.promoPreviewId = null;
   state.promoSelectedIds = new Set();
   state.promoPickedProductIds = new Set();
+  state.promoPickedVariantIds = new Set();
   state.promoPickerFilter = "";
   state.issueSelectedCustomerIds = new Set();
 
@@ -2569,18 +2570,72 @@
     renderPromoProductChecklist(state.promoPickerFilter);
   };
 
+  function getProductActiveVariants(p) {
+    const vars = Array.isArray(p?.variants)
+      ? p.variants.filter((v) => v && v.is_active !== false)
+      : [];
+    return vars.slice().sort((a, b) => {
+      const sA = a.size != null && a.size !== "" ? Number(a.size) : Number.MAX_SAFE_INTEGER;
+      const sB = b.size != null && b.size !== "" ? Number(b.size) : Number.MAX_SAFE_INTEGER;
+      if (sA !== sB) return sA - sB;
+      return Number(a.variant_id) - Number(b.variant_id);
+    });
+  }
+
+  function formatAdminVariantSizeLabel(v) {
+    if (!v) return "Mặc định";
+    if (v.size != null && v.size !== "") return `Size ${Number(v.size)}`;
+    const parts = [v.material, v.gemstone].filter(Boolean);
+    return parts.length ? parts.join(" · ") : `Phiên bản #${v.variant_id}`;
+  }
+
+  function syncPromoPickedSummary() {
+    const prodSet = new Set();
+    const products = state.products || [];
+    products.forEach((p) => {
+      const vars = getProductActiveVariants(p);
+      if (vars.some((v) => state.promoPickedVariantIds.has(Number(v.variant_id)))) {
+        prodSet.add(Number(p.id));
+      }
+    });
+    state.promoPickedProductIds = prodSet;
+    const cnt = document.getElementById("promoPickedProductsCount");
+    if (cnt) {
+      const pCount = prodSet.size;
+      const vCount = state.promoPickedVariantIds.size;
+      cnt.textContent =
+        vCount > 0 ? `${pCount} SP · ${vCount} size/phiên bản` : "0";
+    }
+  }
+
   window.togglePromoPickedProduct = (prodId, checked) => {
     const idNum = Number(prodId);
+    const prod = (state.products || []).find((p) => Number(p.id) === idNum);
+    const vars = prod ? getProductActiveVariants(prod) : [];
+    if (vars.length > 0) {
+      vars.forEach((v) => {
+        const vid = Number(v.variant_id);
+        if (checked) state.promoPickedVariantIds.add(vid);
+        else state.promoPickedVariantIds.delete(vid);
+      });
+    }
     if (checked) state.promoPickedProductIds.add(idNum);
     else state.promoPickedProductIds.delete(idNum);
-    const cnt = document.getElementById("promoPickedProductsCount");
-    if (cnt) cnt.textContent = String(state.promoPickedProductIds.size);
+    syncPromoPickedSummary();
+    renderPromoProductChecklist(state.promoPickerFilter || "");
+  };
+
+  window.togglePromoPickedVariant = (prodId, variantId, checked) => {
+    const vid = Number(variantId);
+    if (checked) state.promoPickedVariantIds.add(vid);
+    else state.promoPickedVariantIds.delete(vid);
+    syncPromoPickedSummary();
+    renderPromoProductChecklist(state.promoPickerFilter || "");
   };
 
   function renderPromoProductChecklist(query = "") {
     const box = document.getElementById("promoProductChecklist");
-    const cnt = document.getElementById("promoPickedProductsCount");
-    if (cnt) cnt.textContent = String(state.promoPickedProductIds.size);
+    syncPromoPickedSummary();
     if (!box) return;
     const products = state.products || [];
     const q = String(query || "")
@@ -2594,7 +2649,10 @@
           .includes(q) ||
         String(p.category || "")
           .toLowerCase()
-          .includes(q),
+          .includes(q) ||
+        getProductActiveVariants(p).some((v) =>
+          formatAdminVariantSizeLabel(v).toLowerCase().includes(q),
+        ),
     );
     if (!filtered.length) {
       box.innerHTML =
@@ -2603,21 +2661,84 @@
     }
     box.innerHTML = filtered
       .map((p) => {
-        const checked = state.promoPickedProductIds.has(Number(p.id))
-          ? "checked"
-          : "";
+        const vars = getProductActiveVariants(p);
+        const pickedVars = vars.filter((v) =>
+          state.promoPickedVariantIds.has(Number(v.variant_id)),
+        );
+        const allChecked =
+          vars.length > 0
+            ? pickedVars.length === vars.length
+            : state.promoPickedProductIds.has(Number(p.id));
+        const someChecked =
+          vars.length > 1 && pickedVars.length > 0 && pickedVars.length < vars.length;
+
+        if (vars.length > 1) {
+          const prices = vars.map((v) => Number(v.price ?? p.price ?? 0));
+          const minP = Math.min(...prices);
+          const maxP = Math.max(...prices);
+          const priceTxt =
+            minP !== maxP ? `${formatMoney(minP)} – ${formatMoney(maxP)}` : formatMoney(minP);
+          const statusChip = allChecked
+            ? `<span class="promo-pick-size-badge is-all">Tất cả ${vars.length} size</span>`
+            : someChecked
+              ? `<span class="promo-pick-size-badge is-partial">${pickedVars.length}/${vars.length} size</span>`
+              : `<span class="promo-pick-size-badge is-idle">${vars.length} size</span>`;
+
+          const chipsHtml = `
+            <button type="button" class="promo-size-chip is-all ${allChecked ? "is-selected" : ""}" onclick="togglePromoPickedProduct(${p.id}, ${!allChecked})">
+              ${allChecked ? "✓ " : ""}Tất cả size
+            </button>
+            ${vars
+              .map((v) => {
+                const vid = Number(v.variant_id);
+                const isSel = state.promoPickedVariantIds.has(vid);
+                const lbl = formatAdminVariantSizeLabel(v);
+                return `
+                <button type="button" class="promo-size-chip ${isSel ? "is-selected" : ""}" onclick="togglePromoPickedVariant(${p.id}, ${vid}, ${!isSel})" title="${escPromoHtml(lbl)} · ${formatMoney(v.price)}">
+                  ${isSel ? "✓ " : ""}${escPromoHtml(lbl)} <span class="promo-size-chip-price">${formatMoney(v.price)}</span>
+                </button>`;
+              })
+              .join("")}
+          `;
+
+          return `
+          <div class="promo-pick-group ${allChecked || someChecked ? "has-selection" : ""}">
+            <label class="promo-pick-item">
+              <input type="checkbox" value="${p.id}" ${allChecked ? "checked" : ""} ${someChecked ? 'data-indeterminate="1"' : ""} onchange="togglePromoPickedProduct(${p.id}, this.checked)" />
+              <img class="promo-pick-thumb" src="${escPromoHtml(resolvePromoImg(p.image))}" alt="" onerror="this.src='../shared/images/product-item1.jpg'" />
+              <span class="promo-pick-info">
+                <span class="promo-pick-head-line">
+                  <span class="promo-pick-name">${escPromoHtml(p.name)}</span>
+                  ${statusChip}
+                </span>
+                <span class="promo-pick-price">${priceTxt} · ${escPromoHtml(p.category || "Trang sức")}</span>
+              </span>
+            </label>
+            <div class="promo-pick-variants">${chipsHtml}</div>
+          </div>`;
+        }
+
+        const singleVar = vars[0] || null;
+        const singleSizeTxt =
+          singleVar && singleVar.size != null && singleVar.size !== ""
+            ? ` · Size ${Number(singleVar.size)}`
+            : "";
         return `
         <label class="promo-pick-item">
-          <input type="checkbox" value="${p.id}" ${checked} onchange="togglePromoPickedProduct(${p.id}, this.checked)" />
+          <input type="checkbox" value="${p.id}" ${allChecked ? "checked" : ""} onchange="togglePromoPickedProduct(${p.id}, this.checked)" />
           <img class="promo-pick-thumb" src="${escPromoHtml(resolvePromoImg(p.image))}" alt="" onerror="this.src='../shared/images/product-item1.jpg'" />
           <span class="promo-pick-info">
             <span class="promo-pick-name">${escPromoHtml(p.name)}</span>
-            <span class="promo-pick-price">${formatMoney(p.price)} · ${escPromoHtml(p.category || "Trang sức")}</span>
+            <span class="promo-pick-price">${formatMoney(singleVar?.price ?? p.price)}${singleSizeTxt} · ${escPromoHtml(p.category || "Trang sức")}</span>
           </span>
         </label>
       `;
       })
       .join("");
+
+    box.querySelectorAll('input[data-indeterminate="1"]').forEach((cb) => {
+      cb.indeterminate = true;
+    });
   }
 
   // ----- BẬC HÓA ĐƠN CHI TIẾT 6 TRƯỜNG (GIỐNG MẪU) -----
@@ -2917,6 +3038,7 @@
         "Đã dùng 0 lượt. Một lượt là một đơn có áp dụng ưu đãi này.";
 
     state.promoPickedProductIds = new Set();
+    state.promoPickedVariantIds = new Set();
     state.promoPickerFilter = "";
     const pickerSearch = document.getElementById("promoProductPickerSearch");
     if (pickerSearch) pickerSearch.value = "";
@@ -3280,8 +3402,18 @@
       if (activeType === "product" && item.productRule) {
         const pr = item.productRule;
         const val = formatPromoDiscountVal(pr.discountType, pr.discountValue ?? pr.discountPercentage);
-        const count = Array.isArray(pr.products) ? pr.products.length : 0;
-        const scopeSub = count > 0 ? `${count} sản phẩm` : (item.productName || "Sản phẩm chỉ định");
+        const prods = Array.isArray(pr.products) ? pr.products : [];
+        const count = prods.length;
+        let scopeSub = item.productName || "Sản phẩm chỉ định";
+        if (count === 1) {
+          const single = prods[0];
+          scopeSub = single?.sizeSummary
+            ? `1 SP · ${single.sizeSummary}`
+            : "1 sản phẩm";
+        } else if (count > 1) {
+          const varCount = Array.isArray(pr.variantIds) ? pr.variantIds.length : count;
+          scopeSub = `${count} sản phẩm · ${varCount} phiên bản`;
+        }
         return `
           <div class="promo-offer-cell">
             <span class="promo-offer-main is-product">Giảm ${val}</span>
@@ -3479,21 +3611,51 @@
       const itemsHtml =
         (pr.products || []).length > 0
           ? pr.products
-              .map(
-                (prod) => `
+              .map((prod) => {
+                const appliedVars = Array.isArray(prod.appliedVariants)
+                  ? prod.appliedVariants
+                  : [];
+                const totalVars = Number(prod.totalVariantsCount || appliedVars.length || 1);
+                let sizeBadgeHtml = "";
+                if (totalVars > 1) {
+                  const labels = appliedVars.map((v) => v.label).join(", ");
+                  sizeBadgeHtml = prod.allVariantsApplied
+                    ? `<span class="promo-size-scope-badge is-all">✓ Tất cả size (${escPromoHtml(labels)})</span>`
+                    : `<span class="promo-size-scope-badge is-partial">⚠ Chỉ áp dụng: ${escPromoHtml(labels)} (${appliedVars.length}/${totalVars} size)</span>`;
+                } else if (prod.sizeSummary) {
+                  sizeBadgeHtml = `<span class="promo-size-scope-badge is-single">${escPromoHtml(prod.sizeSummary)}</span>`;
+                }
+
+                const priceBlockHtml =
+                  appliedVars.length > 1
+                    ? `<div class="promo-variant-price-list">${appliedVars
+                        .map(
+                          (v) => `
+                        <div class="promo-product-prices">
+                          <span class="promo-variant-tag">${escPromoHtml(v.label)}</span>
+                          <span class="promo-price-old">${formatMoney(v.originalPrice)}</span>
+                          <span class="promo-price-new">${formatMoney(v.discountedPrice)}</span>
+                          <span class="promo-save-pill">-${v.discountPercentage ?? pr.discountPercentage}%</span>
+                        </div>`,
+                        )
+                        .join("")}</div>`
+                    : `<div class="promo-product-prices">
+                        <span class="promo-price-old">${formatMoney(prod.originalPrice)}</span>
+                        <span class="promo-price-new">${formatMoney(prod.discountedPrice)}</span>
+                        <span class="promo-save-pill">-${prod.discountPercentage ?? pr.discountPercentage}%</span>
+                      </div>`;
+
+                return `
             <div class="promo-product-preview-item">
               <img class="promo-product-thumb" src="${escPromoHtml(resolvePromoImg(prod.imageUrl))}" alt="${escPromoHtml(prod.name)}" onerror="this.src='../shared/images/product-item1.jpg'" />
               <div class="promo-product-preview-info">
                 <span class="promo-product-preview-name" title="${escPromoHtml(prod.name)}">${escPromoHtml(prod.name)}</span>
-                <div class="promo-product-prices">
-                  <span class="promo-price-old">${formatMoney(prod.originalPrice)}</span>
-                  <span class="promo-price-new">${formatMoney(prod.discountedPrice)}</span>
-                  <span class="promo-save-pill">-${pr.discountPercentage}%</span>
-                </div>
+                ${sizeBadgeHtml}
+                ${priceBlockHtml}
               </div>
             </div>
-          `,
-              )
+          `;
+              })
               .join("")
           : `<div class="promo-box-meta">Áp dụng cho: <strong>${escPromoHtml(promo.productName || "Sản phẩm chỉ định")}</strong></div>`;
 
@@ -3723,10 +3885,23 @@
     if (cbInv) cbInv.checked = hasInv;
     if (cbVouch) cbVouch.checked = hasVouch;
 
-    // 1. Giảm giá sản phẩm
-    state.promoPickedProductIds = new Set(
-      (item.productRule?.productIds || item.productIds || []).map(Number),
-    );
+    // 1. Giảm giá sản phẩm (khôi phục chính xác từng size/variant đã áp dụng)
+    const rawVarIds = Array.isArray(item.productRule?.variantIds)
+      ? item.productRule.variantIds.map(Number).filter((x) => Number.isFinite(x) && x > 0)
+      : [];
+    const rawProdIds = (item.productRule?.productIds || item.productIds || []).map(Number);
+    state.promoPickedProductIds = new Set(rawProdIds);
+    if (rawVarIds.length > 0) {
+      state.promoPickedVariantIds = new Set(rawVarIds);
+    } else {
+      const expanded = [];
+      (state.products || []).forEach((p) => {
+        if (state.promoPickedProductIds.has(Number(p.id))) {
+          getProductActiveVariants(p).forEach((v) => expanded.push(Number(v.variant_id)));
+        }
+      });
+      state.promoPickedVariantIds = new Set(expanded);
+    }
     const prodTypeSel = document.getElementById("promoProductDiscountType");
     if (prodTypeSel)
       prodTypeSel.value = item.productRule?.discountType || "percent";
@@ -4024,14 +4199,17 @@
       }
 
       const productScope = fd.get("productScope") || "products";
+      syncPromoPickedSummary();
+      const variantIds = Array.from(state.promoPickedVariantIds);
       const productIds = Array.from(state.promoPickedProductIds);
       if (
         hasProduct &&
         productScope === "products" &&
+        variantIds.length === 0 &&
         productIds.length === 0
       ) {
         toast(
-          "Vui lòng chọn ít nhất 1 sản phẩm áp dụng (hoặc chuyển sang Theo danh mục).",
+          "Vui lòng chọn ít nhất 1 sản phẩm / size áp dụng (hoặc chuyển sang Theo danh mục).",
           "error",
         );
         return;
@@ -4101,6 +4279,7 @@
         hasInvoice,
         hasVoucher,
         productScope,
+        variantIds: productScope === "products" ? variantIds : [],
         productIds: productScope === "products" ? productIds : [],
         categoryId:
           productScope === "category" && fd.get("categoryId")
