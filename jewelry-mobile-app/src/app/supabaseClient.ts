@@ -1000,8 +1000,8 @@ export async function createOrderInDb(
   const taxable = Math.max(0, subtotal - discountAmount);
   const vatRate = 8;
   const vatAmount = Math.round(taxable * (vatRate / 100));
-  const shipping = subtotal >= 10000000 ? 0 : 83500;
-  const total = Math.max(0, taxable + shipping);
+  const shipping = taxable === 0 || taxable >= 10000000 ? 0 : 83500;
+  const total = taxable + vatAmount + shipping;
   const dbMethod =
     paymentMethod === "card"
       ? "credit_card"
