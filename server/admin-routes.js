@@ -35,6 +35,20 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   const isRevenueInvoice = (inv, statusOf) =>
     Boolean(inv && inv.order_id && statusOf(inv.order_id) === "delivered");
 
+  // Ẩn bản ghi hóa đơn cũ chưa gắn order_id nếu đã có hóa đơn liên kết đơn khớp hoàn toàn (ngày + tổng tiền + người mua)
+  const dedupeLegacyInvoices = (list) => {
+    const linkedKeys = new Set(
+      (list || [])
+        .filter((i) => i && i.order_id)
+        .map((i) => `${i.invoice_date || ""}|${Number(i.total_price || 0)}|${String(i.buyer_name || "").trim()}`)
+    );
+    return (list || []).filter((i) => {
+      if (!i || i.order_id) return true;
+      const key = `${i.invoice_date || ""}|${Number(i.total_price || 0)}|${String(i.buyer_name || "").trim()}`;
+      return !linkedKeys.has(key);
+    });
+  };
+
   const rbac = createRbac({ db, HttpError, jwt, JWT_SECRET, permissions });
 
   // Mọi route bảo vệ phải gắn guardFor(module). Route thiếu guard bị test coverage chặn.
@@ -137,20 +151,22 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       db.from("suppliers").select("*", { count: "exact", head: true }),
       db.from("discounts").select("*", { count: "exact", head: true }),
       db.from("orders").select("order_id,cus_name,total_amount,status,order_date").order("order_date", { ascending: false }).limit(50),
-      db.from("invoices").select("invoice_id,buyer_name,total_price,invoice_date").order("invoice_date", { ascending: false }).limit(50),
+      db.from("invoices").select("invoice_id,order_id,buyer_name,total_price,invoice_date").order("invoice_date", { ascending: false }).limit(60),
       db.from("goods_receipt").select("gr_id,total_amount,receipt_date,suppliers(name)").order("receipt_date", { ascending: false }).limit(50),
       db.from("product_variants").select("stock_quantity"),
-      db.from("invoices").select("total_price,order_id"),
+      db.from("invoices").select("total_price,order_id,invoice_date,buyer_name"),
       db.from("orders").select("order_id,status"),
     ]);
 
     const totalStock = (allVariants || []).reduce((acc, v) => acc + (Number(v.stock_quantity) || 0), 0);
     const orderStatusMap = new Map((allOrdersList || []).map((o) => [o.order_id, o.status]));
     // Tổng doanh thu thực tế: loại trừ các hóa đơn thuộc đơn hàng đã bị HỦY hoặc ĐÃ HOÀN HÀNG
-    const validInvoicesForRevenue = (invoicesSum || []).filter((inv) => {
+    const validInvoicesForRevenue = (invoicesSum || []).filter((inv) =>
       isRevenueInvoice(inv, (id) => orderStatusMap.get(id))
-    });
+    );
     const totalRevenue = validInvoicesForRevenue.reduce((acc, inv) => acc + (Number(inv.total_price) || 0), 0);
+    const dedupedInvoicesCount = dedupeLegacyInvoices(invoicesSum || []).length;
+    const dedupedRecentInvoices = dedupeLegacyInvoices(recentInvoices || []).slice(0, 50);
 
     res.json({
       kpis: {
@@ -161,7 +177,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
         totalStock,
         usersCount: usersCount || 0,
         employeesCount: employeesCount || 0,
-        invoicesCount: invoicesCount || 0,
+        invoicesCount: dedupedInvoicesCount || invoicesCount || 0,
         receiptsCount: receiptsCount || 0,
         suppliersCount: suppliersCount || 0,
         discountsCount: discountsCount || 0,
@@ -187,7 +203,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
         if (diff !== 0) return diff;
         return new Date(b.date) - new Date(a.date);
       }),
-      recentInvoices: (recentInvoices || []).map((i) => ({
+      recentInvoices: dedupedRecentInvoices.map((i) => ({
         id: i.invoice_id,
         code: `HD-${String(i.invoice_id).padStart(5, "0")}`,
         customer: i.buyer_name || "Khách lẻ",
@@ -1178,7 +1194,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       db.from("orders")
         .select("order_id,status,discount_id,shipping_fee,discount_amount,total_amount,discounts(code,name),order_items(order_item_id,product_name,material,gemstone,size,image_url,quantity,unit_price,subtotal),payments(method,status)")
     ]);
-    const invoices = must(invRes);
+    const invoices = dedupeLegacyInvoices(must(invRes));
     const orders = ordRes.data || [];
     const orderMap = new Map();
     for (const o of orders) orderMap.set(o.order_id, o);
