@@ -2607,7 +2607,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   // ---------- 8. QUẢN LÝ NHẬP HÀNG ----------
   router.get("/receipts", guardFor("stock"), wrap(async (_req, res) => {
     const receipts = must(await db.from("goods_receipt")
-      .select("gr_id,sup_id,receipt_date,total_amount,note,receipt_type,suppliers(name),gr_details(gr_detail_id,quantity,unit_cost,subtotal,variant_id,product_variants(pro_id,products(name)))")
+      .select("gr_id,sup_id,receipt_date,total_amount,note,suppliers(name),gr_details(gr_detail_id,quantity,unit_cost,subtotal,variant_id,product_variants(pro_id,products(name)))")
       .order("receipt_date", { ascending: false }));
     const workflowRows = receipts.length
       ? must(await db.from("goods_receipt_workflow").select("gr_id,status").in("gr_id", receipts.map((r) => r.gr_id)))
@@ -2797,7 +2797,6 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       total_amount: totalAmt,
       note: note || `Nhập kho ngày ${date || new Date().toISOString().split("T")[0]}`,
       receipt_date: date ? new Date(date).toISOString() : new Date().toISOString(),
-      receipt_type: "receipt",
     }).select("gr_id")));
 
     must(await db.from("gr_details").insert(itemsWithVariants.map((item) => ({

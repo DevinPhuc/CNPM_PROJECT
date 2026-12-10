@@ -4017,13 +4017,16 @@ function OrderScreen({
   };
 
   const subtotal = items.reduce((acc, item) => acc + item.price * item.qty, 0);
-  const isFreeShipping = subtotal >= 10000000;
+  const voucherDiscountAmount = selectedPromo ? selectedPromo.discountAmount : 0;
+  const taxable = Math.max(0, subtotal - voucherDiscountAmount);
+  const vatRate = 8;
+  const vatAmount = Math.round(taxable * (vatRate / 100));
+  const isFreeShipping = taxable === 0 || taxable >= 10000000;
   const shippingOriginal = 83500;
   const shippingDiscount = isFreeShipping ? 83500 : 0;
   const shippingFinal = shippingOriginal - shippingDiscount;
 
-  const voucherDiscountAmount = selectedPromo ? selectedPromo.discountAmount : 0;
-  const total = Math.max(0, subtotal - voucherDiscountAmount + shippingFinal);
+  const total = taxable + vatAmount + shippingFinal;
   const totalItemCount = items.reduce((acc, item) => acc + item.qty, 0);
   const eligiblePromoCount = promotions.filter((p) => p.eligible).length;
 
@@ -4629,6 +4632,14 @@ function OrderScreen({
                 </span>
               </div>
             )}
+            <div className="flex justify-between py-1">
+              <span className="text-xs font-['Inter'] text-[#6b6358]">
+                Thuế VAT ({vatRate}%)
+              </span>
+              <span className="text-xs font-['Inter'] font-semibold text-[#141210]">
+                {formatCurrency(vatAmount)}
+              </span>
+            </div>
 
             {showSummaryDetails && (
               <>
@@ -5194,6 +5205,31 @@ function OrdersHistoryScreen({
                     </strong>
                   </div>
                 )}
+                {(() => {
+                  const itemsSub = (selectedOrder.items || []).reduce(
+                    (s, it) => s + Number(it.subtotal || 0),
+                    0
+                  );
+                  const orderTaxable = Math.max(
+                    0,
+                    itemsSub - Number(selectedOrder.discountAmount || 0)
+                  );
+                  const orderVat = Math.max(
+                    0,
+                    Number(selectedOrder.totalAmount || 0) -
+                      orderTaxable -
+                      Number(selectedOrder.shippingFee || 0)
+                  );
+                  if (orderVat <= 0) return null;
+                  return (
+                    <div className="flex justify-between text-[#6b6358]">
+                      <span>Thuế VAT (8%)</span>
+                      <strong className="text-[#141210]">
+                        {formatCurrency(orderVat)}
+                      </strong>
+                    </div>
+                  );
+                })()}
                 <div
                   className="flex justify-between items-center pt-2 mt-1 text-sm font-bold"
                   style={{ borderTop: "1px solid #e9e0cf" }}
