@@ -12,6 +12,13 @@
 
   let cart, addresses = [], method = "cod", voucher = null, availablePromotions = [], showManualCodeInput = false;
 
+  // Chế độ "Mua ngay" từ trang chi tiết sản phẩm: chỉ thanh toán đúng 1 sản phẩm đó, không lấy giỏ hàng
+  const urlParams = new URLSearchParams(location.search);
+  const buyNowVariantId = urlParams.get("buyNow") === "1" ? Number(urlParams.get("variantId")) : 0;
+  const buyNowQty = Math.max(1, Math.floor(Number(urlParams.get("qty")) || 1));
+  const buyNow = buyNowVariantId > 0 ? { variantId: buyNowVariantId, quantity: buyNowQty } : null;
+  const buyNowQuery = buyNow ? `?variantId=${encodeURIComponent(buyNow.variantId)}&qty=${encodeURIComponent(buyNow.quantity)}` : "";
+
   let orderInfo = {
     recipientName: "",
     phone: "",
@@ -80,9 +87,9 @@
 
     try {
       const [cartData, addrData, promoData] = await Promise.all([
-        api("/cart"),
+        api("/cart" + buyNowQuery),
         api("/addresses"),
-        api("/promotions/available").catch(() => ({ items: [] })),
+        api("/promotions/available" + buyNowQuery).catch(() => ({ items: [] })),
       ]);
       cart = cartData;
       addresses = addrData;
@@ -436,7 +443,9 @@
             ${method === "cod" ? "Xác nhận đặt hàng →" : "Thanh toán →"}
           </button>
           <p class="feedback" id="orderFb"></p>
-          <a class="link-btn" href="cart.html" style="text-align:center;display:block;margin-top:8px">← Quay lại giỏ hàng</a>
+          ${buyNow && cart.items[0]?.productId
+            ? `<a class="link-btn" href="product.html?id=${encodeURIComponent(cart.items[0].productId)}" style="text-align:center;display:block;margin-top:8px">← Quay lại sản phẩm</a>`
+            : `<a class="link-btn" href="cart.html" style="text-align:center;display:block;margin-top:8px">← Quay lại giỏ hàng</a>`}
         </aside>
       </div>`;
 
@@ -461,9 +470,9 @@
       return;
     }
     try {
-      voucher = await api("/vouchers/validate", { method: "POST", body: { code } });
+      voucher = await api("/vouchers/validate", { method: "POST", body: buyNow ? { code, buyNow } : { code } });
       try {
-        const refreshed = await api("/promotions/available");
+        const refreshed = await api("/promotions/available" + buyNowQuery);
         availablePromotions = refreshed?.items || availablePromotions;
       } catch {}
       render();
@@ -476,7 +485,7 @@
   async function removeVoucher() {
     voucher = null;
     try {
-      const refreshed = await api("/promotions/available");
+      const refreshed = await api("/promotions/available" + buyNowQuery);
       availablePromotions = refreshed?.items || availablePromotions;
     } catch {}
     render();
@@ -1043,6 +1052,7 @@
         method,
         paid: isPaid,
         code: voucher?.code,
+        ...(buyNow ? { buyNow } : {}),
       },
     });
 
@@ -1372,6 +1382,7 @@
           address,
           method,
           code: voucher?.code,
+          ...(buyNow ? { buyNow } : {}),
         },
       });
 

@@ -543,9 +543,50 @@ async function syncCartStatus(cartId) {
   must(await db.from("carts").update({ status: n ? "active" : "empty", updated_at: new Date().toISOString() }).eq("cart_id", cartId));
 }
 
+async function loadBuyNowCart(variantId, quantity) {
+  const vid = Number(variantId);
+  const qty = Math.max(1, Math.floor(Number(quantity) || 1));
+  if (!Number.isInteger(vid) || vid <= 0) throw new HttpError(400, "Phiên bản sản phẩm không hợp lệ.");
+
+  const [v, realtimeDiscounts] = await Promise.all([
+    (async () => one(must(await db.from("product_variants")
+      .select("variant_id,pro_id,material,gemstone,size,price,stock_quantity,is_active,products(name,is_active)")
+      .eq("variant_id", vid)
+      .limit(1))))(),
+    getActiveRealtimeProductDiscounts(),
+  ]);
+  if (!v) throw new HttpError(404, "Không tìm thấy phiên bản sản phẩm.");
+
+  const images = await imagesFor([v.pro_id]);
+  const available = v.is_active && v.products?.is_active && v.stock_quantity > 0;
+  const origPrice = Number(v.price);
+  const disc = realtimeDiscounts[v.variant_id];
+  const unitDisc = disc ? calcSafeProductUnitDiscount(origPrice, disc) : 0;
+  const discPercent = origPrice > 0 && unitDisc > 0 ? Math.round((unitDisc / origPrice) * 100) : 0;
+  const finalPrice = Math.max(0, origPrice - unitDisc);
+
+  const line = {
+    id: `buynow-${v.variant_id}`, variantId: v.variant_id, productId: v.pro_id, name: v.products?.name || "",
+    material: v.material, gemstone: v.gemstone, size: v.size === null ? null : Number(v.size),
+    price: finalPrice, originalPrice: origPrice, hasDiscount: unitDisc > 0, discountPercent: discPercent,
+    discountId: disc?.discountId || null, quantity: qty, stock: v.stock_quantity || 0, available,
+    image: mainImage(images[v.pro_id], v.variant_id), subtotal: finalPrice * qty,
+  };
+  return { cartId: null, isBuyNow: true, lines: [line], subtotal: line.subtotal };
+}
+
 app.get("/api/cart", auth, wrap(async (req, res) => {
-  const cart = await loadCart(req.uid);
-  res.json({ items: cart.lines, subtotal: cart.subtotal, shipping: shippingFor(cart.subtotal), count: cart.lines.reduce((s, l) => s + l.quantity, 0), freeShippingFrom: FREE_SHIPPING_FROM });
+  const cart = req.query?.variantId
+    ? await loadBuyNowCart(req.query.variantId, req.query.qty)
+    : await loadCart(req.uid);
+  res.json({
+    items: cart.lines,
+    subtotal: cart.subtotal,
+    shipping: shippingFor(cart.subtotal),
+    count: cart.lines.reduce((s, l) => s + l.quantity, 0),
+    freeShippingFrom: FREE_SHIPPING_FROM,
+    isBuyNow: Boolean(cart.isBuyNow),
+  });
 }));
 
 async function checkVariant(variantId, quantity) {
@@ -724,13 +765,18 @@ async function getAvailablePromotionsForCart(cart, uid) {
 }
 
 app.get("/api/promotions/available", auth, wrap(async (req, res) => {
-  const cart = await loadCart(req.uid);
+  const cart = req.query?.variantId
+    ? await loadBuyNowCart(req.query.variantId, req.query.qty)
+    : await loadCart(req.uid);
   const items = await getAvailablePromotionsForCart(cart, req.uid);
   res.json({ items });
 }));
 
 app.post("/api/vouchers/validate", auth, wrap(async (req, res) => {
-  const cart = await loadCart(req.uid);
+  const buyNow = req.body?.buyNow;
+  const cart = buyNow?.variantId
+    ? await loadBuyNowCart(buyNow.variantId, buyNow.quantity)
+    : await loadCart(req.uid);
   const r = await evaluateCode(req.body?.code, cart.lines, cart.subtotal, req.uid);
   res.json({ code: r.code, label: r.label, amount: r.amount });
 }));
@@ -738,7 +784,7 @@ app.post("/api/vouchers/validate", auth, wrap(async (req, res) => {
 // ---------- đơn hàng ----------
 app.post("/api/orders", auth, wrap(async (req, res) => {
   await withCheckoutLock(req.uid, async () => {
-  const { recipientName, phone, address, addressId, method, code } = req.body || {};
+  const { recipientName, phone, address, addressId, method, code, buyNow } = req.body || {};
   if (!PAYMENT_METHODS.includes(method)) throw new HttpError(400, "Phương thức thanh toán không hợp lệ.");
 
   let cus_name = String(recipientName || "").trim();
@@ -762,7 +808,9 @@ app.post("/api/orders", auth, wrap(async (req, res) => {
   // Đảm bảo tồn tại bản ghi trong bảng customers
   must(await db.from("customers").upsert({ user_id: req.uid }, { onConflict: "user_id", ignoreDuplicates: true }));
 
-  const cart = await loadCart(req.uid);
+  const cart = buyNow?.variantId
+    ? await loadBuyNowCart(buyNow.variantId, buyNow.quantity)
+    : await loadCart(req.uid);
   if (!cart.lines.length) throw new HttpError(400, "Giỏ hàng đang trống.");
   for (const l of cart.lines) {
     if (!l.available || l.quantity > l.stock) throw new HttpError(400, `"${l.name}" không đủ hàng (còn ${l.stock}). Vui lòng cập nhật giỏ hàng.`);
@@ -818,8 +866,10 @@ app.post("/api/orders", auth, wrap(async (req, res) => {
     const v = one(must(await db.from("discount_by_voucher").select("times_used").eq("discount_id", discount.discount_id).limit(1)));
     await db.from("discount_by_voucher").update({ times_used: (v?.times_used || 0) + 1 }).eq("discount_id", discount.discount_id);
   }
-  must(await db.from("cart_items").delete().eq("cart_id", cart.cartId));
-  await syncCartStatus(cart.cartId);
+  if (!cart.isBuyNow && cart.cartId) {
+    must(await db.from("cart_items").delete().eq("cart_id", cart.cartId));
+    await syncCartStatus(cart.cartId);
+  }
 
   // Nếu là thanh toán thành công (các phương thức online), tự động tạo hóa đơn ngay
   let invoice = null;
