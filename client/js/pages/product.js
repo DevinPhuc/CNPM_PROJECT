@@ -95,17 +95,24 @@
       </div>`;
   }
 
-  async function addToCart(goCart) {
+  async function addToCart(goCheckout) {
     try { await requireLogin(); } catch { return; }
+    if (goCheckout) {
+      if (!variant || !variant.id) {
+        toast("Vui lòng chọn phiên bản sản phẩm.", "warn");
+        return;
+      }
+      location.href = `checkout.html?buyNow=1&variantId=${encodeURIComponent(variant.id)}&qty=${encodeURIComponent(qty)}`;
+      return;
+    }
     const btn = $("#addBtn");
-    btn.disabled = true;
+    if (btn) btn.disabled = true;
     try {
       await api("/cart/items", { method: "POST", body: { variantId: variant.id, quantity: qty } });
       await refreshCartCount();
-      if (goCart) location.href = "cart.html";
-      else toast("Đã thêm vào giỏ hàng", "ok");
+      toast("Đã thêm vào giỏ hàng", "ok");
     } catch (e) { toast(e.message, "error"); }
-    finally { btn.disabled = false; }
+    finally { if (btn) btn.disabled = false; }
   }
 
   root.addEventListener("click", (e) => {

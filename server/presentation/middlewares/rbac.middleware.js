@@ -28,8 +28,13 @@ function createRbac({ db, HttpError, jwt, JWT_SECRET, permissions = defaultPermi
     }
 
     const user = await readUser(payload.sub);
-    if (!user || !user.is_active) {
-      throw new HttpError(401, "Tài khoản không tồn tại hoặc đã bị khóa.");
+    if (!user) {
+      throw new HttpError(401, "Tài khoản không tồn tại.");
+    }
+    if (!user.is_active) {
+      const err = new HttpError(403, "Tài khoản không còn hiệu lực", "ACCOUNT_LOCKED");
+      err.isLocked = true;
+      throw err;
     }
     if (!permissions.isInternalRole(user.roles)) {
       throw new HttpError(

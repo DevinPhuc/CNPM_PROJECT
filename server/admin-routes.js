@@ -2676,6 +2676,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     const normalizedItems = itemList.map((it) => ({
       isNew: it.isNew === true,
       productId: it.isNew === true ? null : Number(it.productId),
+      variantId: it.isNew === true ? null : (it.variantId ? Number(it.variantId) : null),
       productName: String(it.productName || "").trim(),
       categoryId: Number(it.categoryId),
       quantity: Number(it.quantity || 0),
@@ -2743,12 +2744,22 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
           is_active: true,
         }).select("variant_id,pro_id")));
       } else {
-        const variants = must(await db.from("product_variants")
-          .select("variant_id,pro_id")
-          .eq("pro_id", item.productId)
-          .order("variant_id")
-          .limit(1));
-        variant = one(variants);
+        if (Number.isInteger(item.variantId) && item.variantId > 0) {
+          const matchedVariants = must(await db.from("product_variants")
+            .select("variant_id,pro_id")
+            .eq("pro_id", item.productId)
+            .eq("variant_id", item.variantId)
+            .limit(1));
+          variant = one(matchedVariants);
+        }
+        if (!variant) {
+          const variants = must(await db.from("product_variants")
+            .select("variant_id,pro_id")
+            .eq("pro_id", item.productId)
+            .order("variant_id")
+            .limit(1));
+          variant = one(variants);
+        }
       }
 
       if (!variant) {

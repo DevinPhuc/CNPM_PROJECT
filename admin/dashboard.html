@@ -395,6 +395,11 @@
             </div>
             <div class="admin-module-actions">
               <input id="accountSearch" class="admin-search" type="search" placeholder="Tìm kiếm tên, email, sđt..." />
+              <select id="accountStatusFilter" class="admin-search" style="min-width: 155px; width: auto; cursor: pointer;" aria-label="Lọc theo trạng thái tài khoản">
+                <option value="all">Tất cả trạng thái</option>
+                <option value="active">Hoạt động</option>
+                <option value="locked">Khóa</option>
+              </select>
               <button type="button" class="admin-primary-btn" data-add="accounts">
                 + Thêm tài khoản
               </button>
@@ -466,6 +471,11 @@
             </div>
             <div class="admin-module-actions">
               <input id="staffSearch" class="admin-search" type="search" placeholder="Tìm kiếm nhân viên..." />
+              <select id="staffStatusFilter" class="admin-search" style="min-width: 155px; width: auto; cursor: pointer;" aria-label="Lọc theo trạng thái nhân viên">
+                <option value="all">Tất cả trạng thái</option>
+                <option value="active">Đang làm việc</option>
+                <option value="locked">Nghỉ việc</option>
+              </select>
               <button type="button" class="admin-primary-btn" data-add="staff">
                 + Thêm nhân viên
               </button>
@@ -537,6 +547,11 @@
             </div>
             <div class="admin-module-actions">
               <input id="customerSearch" class="admin-search" type="search" placeholder="Tìm khách hàng..." />
+              <select id="customerStatusFilter" class="admin-search" style="min-width: 155px; width: auto; cursor: pointer;" aria-label="Lọc theo trạng thái khách hàng">
+                <option value="all">Tất cả trạng thái</option>
+                <option value="active">Hoạt động</option>
+                <option value="locked">Khóa</option>
+              </select>
               <button type="button" class="admin-primary-btn" data-add="customers">
                 + Thêm khách hàng
               </button>
@@ -1732,7 +1747,7 @@
   <script src="../shared/js/pdf-export.js?v=20261209_1"></script>
   <script src="js/import-utils.js?v=20261207_1"></script>
   <script defer src="js/advanced-search.js?v=20261206_2"></script>
-  <script defer src="js/admin.js?v=20261209_2"></script>
+  <script defer src="js/admin.js?v=20261210_3"></script>
 </body>
 
 </html>

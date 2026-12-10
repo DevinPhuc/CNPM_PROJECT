@@ -75,6 +75,32 @@
     if (dropRole) dropRole.textContent = label;
   }
 
+  function showAdminAccountInvalidModal() {
+    sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    localStorage.removeItem(ADMIN_SESSION_KEY);
+    if (document.getElementById("adminAccountInvalidOverlay")) return;
+    const overlay = document.createElement("div");
+    overlay.id = "adminAccountInvalidOverlay";
+    overlay.setAttribute("role", "alertdialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.style.cssText =
+      "position:fixed;inset:0;z-index:999999;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px;";
+    overlay.innerHTML = `
+      <div style="width:100%;max-width:400px;background:#ffffff;border-radius:16px;padding:28px 24px;text-align:center;box-shadow:0 24px 48px rgba(0,0,0,0.32);">
+        <div style="width:54px;height:54px;border-radius:50%;background:#fee2e2;color:#dc2626;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;font-size:26px;">⚠️</div>
+        <h3 style="margin:0 0 10px;font-size:19px;font-weight:700;color:#0f172a;">Tài khoản không còn hiệu lực</h3>
+        <p style="margin:0 0 22px;font-size:14px;color:#475569;line-height:1.5;">Phiên đăng nhập của bạn đã kết thúc. Vui lòng quay về trang đăng nhập.</p>
+        <button type="button" id="adminAccountInvalidBackLoginBtn" style="width:100%;padding:12px 18px;border:none;border-radius:10px;background:#1d4e34;color:#ffffff;font-size:14px;font-weight:700;cursor:pointer;">Quay về trang đăng nhập</button>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    overlay
+      .querySelector("#adminAccountInvalidBackLoginBtn")
+      ?.addEventListener("click", () => {
+        window.location.replace("login.html");
+      });
+  }
+
   // Fetches the live roles/permissions/scopes from the DB. Returns false when access is gone.
   async function refreshSession() {
     try {
@@ -82,6 +108,11 @@
         headers: { Authorization: "Bearer " + session.token },
       });
       if (res.status === 401 || res.status === 403) {
+        const errData = await res.json().catch(() => ({}));
+        if (errData.isLocked || errData.code === "ACCOUNT_LOCKED") {
+          showAdminAccountInvalidModal();
+          return false;
+        }
         logoutNow();
         return false;
       }
@@ -563,6 +594,10 @@
         return;
       }
       if (res.status === 403) {
+        if (data.isLocked || data.code === "ACCOUNT_LOCKED") {
+          showAdminAccountInvalidModal();
+          return;
+        }
         // Re-check live access; redirects to login if the role was revoked or the account locked.
         const stillAllowed = await refreshSession();
         if (!stillAllowed) return;
@@ -1027,15 +1062,21 @@
     const table = document.getElementById("accountsTable");
     if (!table) return;
     const filter = String(keyword || "").toLowerCase();
-    const rows = state.accounts.filter(
-      (a) =>
-        a &&
-        a.id &&
-        a.email &&
-        ((a.name && a.name.toLowerCase().includes(filter)) ||
-          a.email.toLowerCase().includes(filter) ||
-          (a.phone && a.phone.toLowerCase().includes(filter))),
-    );
+    const statusFilter =
+      document.getElementById("accountStatusFilter")?.value || "all";
+    const rows = state.accounts.filter((a) => {
+      if (!a || !a.id || !a.email) return false;
+      const isAct = Boolean(
+        a.isActive || a.status === "Hoạt động" || a.status === "Đang hoạt động",
+      );
+      if (statusFilter === "active" && !isAct) return false;
+      if (statusFilter === "locked" && isAct) return false;
+      return (
+        (a.name && a.name.toLowerCase().includes(filter)) ||
+        a.email.toLowerCase().includes(filter) ||
+        (a.phone && a.phone.toLowerCase().includes(filter))
+      );
+    });
 
     // Sắp xếp: tài khoản mới (ID lớn) lên trên, sau trạng thái Hoạt động
     rows.sort((a, b) => {
@@ -1190,15 +1231,21 @@
     const table = document.getElementById("staffTable");
     if (!table) return;
     const filter = String(keyword || "").toLowerCase();
-    const rows = state.staff.filter(
-      (s) =>
-        s &&
-        s.id &&
-        s.email &&
-        ((s.name && s.name.toLowerCase().includes(filter)) ||
-          s.email.toLowerCase().includes(filter) ||
-          (s.position && s.position.toLowerCase().includes(filter))),
-    );
+    const statusFilter =
+      document.getElementById("staffStatusFilter")?.value || "all";
+    const rows = state.staff.filter((s) => {
+      if (!s || !s.id || !s.email) return false;
+      const isAct = Boolean(
+        s.isActive || s.status === "Làm việc" || s.status === "Đang làm việc",
+      );
+      if (statusFilter === "active" && !isAct) return false;
+      if (statusFilter === "locked" && isAct) return false;
+      return (
+        (s.name && s.name.toLowerCase().includes(filter)) ||
+        s.email.toLowerCase().includes(filter) ||
+        (s.position && s.position.toLowerCase().includes(filter))
+      );
+    });
 
     // Sắp xếp trạng thái hiện hữu (Đang làm việc / Làm việc) xếp từ trên xuống dưới
     rows.sort((a, b) => {
@@ -1310,12 +1357,20 @@
     const table = document.getElementById("customersTable");
     if (!table) return;
     const filter = String(keyword || "").toLowerCase();
-    const rows = state.customers.filter(
-      (c) =>
+    const statusFilter =
+      document.getElementById("customerStatusFilter")?.value || "all";
+    const rows = state.customers.filter((c) => {
+      const isAct = Boolean(
+        c.isActive || c.status === "Hoạt động" || c.status === "Đang hoạt động",
+      );
+      if (statusFilter === "active" && !isAct) return false;
+      if (statusFilter === "locked" && isAct) return false;
+      return (
         c.name.toLowerCase().includes(filter) ||
         c.email.toLowerCase().includes(filter) ||
-        c.phone.toLowerCase().includes(filter),
-    );
+        c.phone.toLowerCase().includes(filter)
+      );
+    });
 
     // Sắp xếp trạng thái hiện hữu (Hoạt động) xếp từ trên xuống dưới
     rows.sort((a, b) => {
@@ -4784,6 +4839,86 @@
     );
   }
 
+  function formatReceiptVariantLabel(variant) {
+    if (!variant) return "Mặc định";
+    const parts = [
+      variant.material,
+      variant.gemstone,
+      variant.size != null && variant.size !== "" ? `Size ${variant.size}` : "",
+    ].filter(Boolean);
+    const label = parts.length ? parts.join(" · ") : `Phiên bản #${variant.variant_id}`;
+    const stock = Number(variant.stock_quantity);
+    return Number.isFinite(stock) ? `${label} (Tồn: ${stock})` : label;
+  }
+
+  function renderReceiptVariantSlot(row, variants = []) {
+    const slot = row?.querySelector(".receipt-variant-slot");
+    if (!slot) return null;
+
+    if (!variants.length) {
+      slot.innerHTML = `
+        <input type="text" class="receipt-variant-readonly" value="-- Chọn sản phẩm trước --" readonly disabled style="width:100%; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px; background:#f3f4f6; color:#6b7280;" />
+        <input type="hidden" name="itemVariantId" value="" />
+      `;
+      return null;
+    }
+
+    if (variants.length === 1) {
+      const onlyVariant = variants[0];
+      const label = escapeReceiptHtml(formatReceiptVariantLabel(onlyVariant));
+      slot.innerHTML = `
+        <input type="text" class="receipt-variant-readonly" value="${label}" title="${label}" readonly style="width:100%; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px; background:#f3f4f6; color:#374151; cursor:default;" />
+        <input type="hidden" name="itemVariantId" value="${Number(onlyVariant.variant_id)}" />
+      `;
+      return Number(onlyVariant.variant_id);
+    }
+
+    slot.innerHTML = `
+      <select name="itemVariantId" class="receipt-variant-select" required style="width:100%; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;">
+        ${variants
+          .map(
+            (v) =>
+              `<option value="${Number(v.variant_id)}">${escapeReceiptHtml(formatReceiptVariantLabel(v))}</option>`,
+          )
+          .join("")}
+      </select>
+    `;
+    return Number(variants[0].variant_id);
+  }
+
+  function fillReceiptUnitCost(row, productId, variantId) {
+    const costInput = row?.querySelector('[name="itemUnitCost"]');
+    if (!costInput) return;
+    costInput.title = "";
+    costInput.value = "";
+    if (!productId) return;
+
+    const allProductCosts = (state.stock || [])
+      .flatMap((receipt) =>
+        (receipt.items || [])
+          .filter((item) => Number(item.productId) === productId)
+          .map((item) => ({
+            receiptId: Number(receipt.id),
+            detailId: Number(item.id),
+            variantId: Number(item.variantId || 0),
+            unitCost: Number(item.unitCost),
+          })),
+      )
+      .filter((item) => Number.isFinite(item.unitCost) && item.unitCost >= 0)
+      .sort((a, b) => a.receiptId - b.receiptId || a.detailId - b.detailId);
+
+    const matchedCost =
+      (variantId
+        ? allProductCosts.find((item) => item.variantId === Number(variantId))
+        : null) || allProductCosts[0];
+
+    if (matchedCost) {
+      costInput.value = String(matchedCost.unitCost);
+      costInput.title =
+        "Giá tham khảo từ lần nhập trước (bảng gr_details); bạn có thể chỉnh sửa.";
+    }
+  }
+
   function buildReceiptItemRow(index, mode = "existing") {
     const categoryOptions = (state.categories || [])
       .map(
@@ -4821,7 +4956,7 @@
     }
 
     return `
-      <div class="receipt-item-row" data-index="${index}" data-product-mode="existing" style="display:grid; grid-template-columns: minmax(130px, 1fr) minmax(170px, 1.5fr) minmax(90px, 0.7fr) minmax(130px, 1fr) 36px; gap:10px; align-items:end; padding:10px 12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
+      <div class="receipt-item-row" data-index="${index}" data-product-mode="existing" style="display:grid; grid-template-columns: minmax(115px, 0.9fr) minmax(150px, 1.35fr) minmax(155px, 1.3fr) minmax(72px, 0.55fr) minmax(115px, 0.9fr) 36px; gap:10px; align-items:end; padding:10px 12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
         <strong class="receipt-item-heading" style="grid-column:1 / -1; font-size:12px; color:#1f2937;">Mặt hàng ${index + 1}</strong>
         <label style="font-size:12px; color:#374151; font-weight:600;">
           Danh mục
@@ -4835,6 +4970,13 @@
           <select name="itemProductId" class="receipt-product-select" required disabled style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;">
             <option value="">-- Chọn danh mục trước --</option>
           </select>
+        </label>
+        <label class="receipt-variant-field" style="font-size:12px; color:#374151; font-weight:600;">
+          Loại sản phẩm
+          <div class="receipt-variant-slot" style="margin-top:6px;">
+            <input type="text" class="receipt-variant-readonly" value="-- Chọn sản phẩm trước --" readonly disabled style="width:100%; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px; background:#f3f4f6; color:#6b7280;" />
+            <input type="hidden" name="itemVariantId" value="" />
+          </div>
         </label>
         <label style="font-size:12px; color:#374151; font-weight:600;">
           SL
@@ -6731,7 +6873,12 @@
     totalRow = null,
     opts = {},
   ) {
-    const { clickable = false, selectedKey = null } = opts;
+    const {
+      clickable = false,
+      selectedKey = null,
+      compactFirstWidth = null,
+      compactFirstTrack = null,
+    } = opts;
     const box = document.getElementById(containerId);
     if (!box) return;
     if (!rows || rows.length === 0) {
@@ -6741,15 +6888,26 @@
     }
 
     const numCols = columns.length - 1;
-    const firstW = 220;
-    const colW = numCols > 6 ? 130 : 110;
-    const gridCols = `minmax(${firstW}px, 2fr) repeat(${numCols}, minmax(${colW}px, 1fr))`;
-    const minW = firstW + numCols * colW + numCols * 12 + 28;
-    const rowStyle = `grid-template-columns: ${gridCols}; min-width: ${minW}px;`;
+    const isCompactFit = Boolean(compactFirstWidth) && numCols <= 5;
+    let rowStyle;
+    if (isCompactFit) {
+      const firstTrack =
+        compactFirstTrack || `minmax(${compactFirstWidth}px, 0.9fr)`;
+      const gridCols = `${firstTrack} repeat(${numCols}, minmax(0, 1fr))`;
+      rowStyle = `grid-template-columns: ${gridCols}; min-width: 0; width: 100%; gap: 8px; padding-left: 12px; padding-right: 12px;`;
+    } else {
+      const firstW = compactFirstWidth || 220;
+      const colW = numCols > 6 ? 130 : 110;
+      const gridCols = `minmax(${firstW}px, ${compactFirstWidth ? "1.15fr" : "2fr"}) repeat(${numCols}, minmax(${colW}px, 1fr))`;
+      const minW = firstW + numCols * colW + numCols * 12 + 28;
+      rowStyle = `grid-template-columns: ${gridCols}; min-width: ${minW}px;`;
+    }
 
     const firstStyle =
-      "min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.35;";
-    const numStyle = "min-width: 0; white-space: nowrap;";
+      "min-width: 0; white-space: normal; overflow-wrap: break-word; line-height: 1.35;";
+    const numStyle = isCompactFit
+      ? "min-width: 0; white-space: nowrap; font-size: 12.5px; text-align: right;"
+      : "min-width: 0; white-space: nowrap;";
 
     const headerHtml = `
     <div class="admin-row admin-row-header header-row" style="${rowStyle}">
@@ -6948,6 +7106,8 @@
       {
         clickable: true,
         selectedKey: sumSel,
+        compactFirstWidth: 76,
+        compactFirstTrack: "minmax(76px, 0.72fr)",
       },
     );
 
@@ -6992,6 +7152,8 @@
       {
         clickable: true,
         selectedKey: prodSel,
+        compactFirstWidth: 115,
+        compactFirstTrack: "minmax(115px, 1.15fr)",
       },
     );
 
@@ -8455,6 +8617,7 @@
               .join("")}`
           : '<option value="">-- Chọn danh mục trước --</option>';
         productSelect.disabled = !categoryId;
+        renderReceiptVariantSlot(row, []);
         const costInput = row.querySelector('[name="itemUnitCost"]');
         if (costInput) {
           costInput.value = "";
@@ -8462,49 +8625,30 @@
         }
         return;
       }
+      if (target.matches(".receipt-variant-select")) {
+        const productId = Number(
+          row?.querySelector(".receipt-product-select")?.value || 0,
+        );
+        const variantId = Number(target.value || 0);
+        fillReceiptUnitCost(row, productId, variantId);
+        return;
+      }
       if (!target.matches(".receipt-product-select")) return;
-      const costInput = row?.querySelector('[name="itemUnitCost"]');
-      if (!costInput) return;
-      costInput.title = "";
-      costInput.value = "";
 
       const productId = Number(target.value);
-      if (!productId) return;
+      if (!productId) {
+        renderReceiptVariantSlot(row, []);
+        fillReceiptUnitCost(row, 0, 0);
+        return;
+      }
       const product = (state.products || []).find(
         (item) => Number(item.id) === productId,
       );
-      const firstVariant = [...(product?.variants || [])].sort(
+      const variants = [...(product?.variants || [])].sort(
         (a, b) => Number(a.variant_id) - Number(b.variant_id),
-      )[0];
-      const firstCost = (state.stock || [])
-        .flatMap((receipt) =>
-          (receipt.items || [])
-            .filter(
-              (item) =>
-                Number(item.productId) === productId &&
-                (!item.variantId ||
-                  !firstVariant ||
-                  Number(item.variantId) === Number(firstVariant.variant_id)),
-            )
-            .map((item) => ({
-              receiptId: Number(receipt.id),
-              detailId: Number(item.id),
-              unitCost: Number(item.unitCost),
-            })),
-        )
-        .filter(
-          (item) => Number.isFinite(item.unitCost) && item.unitCost >= 0,
-        )
-        .sort(
-          (a, b) =>
-            a.receiptId - b.receiptId || a.detailId - b.detailId,
-        )[0];
-
-      if (firstCost) {
-        costInput.value = String(firstCost.unitCost);
-        costInput.title =
-          "Giá tham khảo từ lần nhập đầu tiên; bạn có thể chỉnh sửa.";
-      }
+      );
+      const selectedVariantId = renderReceiptVariantSlot(row, variants);
+      fillReceiptUnitCost(row, productId, selectedVariantId);
     });
   }
 
@@ -8537,6 +8681,7 @@
 
         return {
           productId: row.querySelector('[name="itemProductId"]')?.value,
+          variantId: row.querySelector('[name="itemVariantId"]')?.value || null,
           quantity,
           unitCost,
           unitCostEmpty,
@@ -8685,6 +8830,21 @@
     if (input) {
       const debounced = debounce(fn, 180);
       input.addEventListener("input", (e) => debounced(e.target.value));
+    }
+  });
+
+  // Lắng nghe bộ lọc trạng thái cho Tài khoản, Nhân viên, Khách hàng
+  [
+    ["accountStatusFilter", "accountSearch", renderAccountsTable],
+    ["staffStatusFilter", "staffSearch", renderStaffTable],
+    ["customerStatusFilter", "customerSearch", renderCustomersTable],
+  ].forEach(([selectId, searchId, renderFn]) => {
+    const sel = document.getElementById(selectId);
+    if (sel) {
+      sel.addEventListener("change", () => {
+        const kw = document.getElementById(searchId)?.value || "";
+        renderFn(kw);
+      });
     }
   });
 
@@ -8927,7 +9087,24 @@
       }
       case "ACCOUNT_CHANGED":
       case "CUSTOMER_CHANGED": {
-        if (data?.userId && session.userId && data.userId === session.userId) {
+        const myId = String(session?.userId || session?.user?.id || "").trim().toLowerCase();
+        const myEmail = String(session?.email || session?.user?.email || "").trim().toLowerCase();
+        const targetId = String(data?.userId || "").trim().toLowerCase();
+        const targetEmail = String(data?.email || "").trim().toLowerCase();
+        const isSelf =
+          (targetId && myId && targetId === myId) ||
+          (targetEmail && myEmail && targetEmail === myEmail);
+        const isLockedEvent =
+          data?.isActive === false ||
+          data?.isActive === "false" ||
+          data?.status === "Khóa" ||
+          data?.status === "Bị khóa";
+
+        if (isSelf && isLockedEvent) {
+          showAdminAccountInvalidModal();
+          return;
+        }
+        if (isSelf) {
           // Our own roles/active flag changed: re-check access immediately.
           refreshSession().then((ok) => {
             if (!ok) return;

@@ -55,6 +55,7 @@ import {
   DbProduct,
   DbPromotion,
   DbVoucher,
+  checkUserActiveStatus,
   fetchActiveVouchers,
   fetchAvailablePromotionsForCheckout,
   fetchCustomerCart,
@@ -70,6 +71,7 @@ import {
   removeCartItemFromDb,
   reserveVoucherInDb,
   saveReadNotificationIds,
+  supabase,
   updateCartItemQtyInDb,
   updateCustomerPassword,
   updateCustomerProfile,
@@ -5346,6 +5348,8 @@ export default function App() {
   const [notifications, setNotifications] = useState<DbNotification[]>([]);
   const [readNotificationIds, setReadNotificationIds] = useState<number[]>([5]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [accountInvalidModalOpen, setAccountInvalidModalOpen] =
+    useState<boolean>(false);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -5370,7 +5374,10 @@ export default function App() {
       setNotifications(notifs);
       setReadNotificationIds(restoredReadIds);
       setCustomerOrders(ords);
-    } catch {
+    } catch (err: any) {
+      if (err?.isLocked) {
+        setAccountInvalidModalOpen(true);
+      }
       // Nếu lỗi session thì để người dùng đăng nhập lại
     } finally {
       setOrdersLoading(false);
@@ -5550,6 +5557,68 @@ export default function App() {
       `Đã đăng xuất tài khoản ${prevName} thành công! Vui lòng đăng nhập lại.`
     );
     showToast("Bạn đã đăng xuất thành công!");
+  };
+
+  // Theo dõi trạng thái tài khoản đang mở: nếu Admin khóa -> hiện modal "Tài khoản không còn hiệu lực"
+  useEffect(() => {
+    const uid = currentUser?.id;
+    if (!uid) return;
+    let active = true;
+
+    const verifyActive = async () => {
+      const stillActive = await checkUserActiveStatus(uid);
+      if (active && !stillActive) {
+        setAccountInvalidModalOpen(true);
+      }
+    };
+
+    const channel = supabase
+      .channel(`user-lock-${uid}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "users",
+          filter: `id=eq.${uid}`,
+        },
+        (payload: any) => {
+          if (active && payload?.new && payload.new.is_active === false) {
+            setAccountInvalidModalOpen(true);
+          }
+        }
+      )
+      .subscribe();
+
+    const intervalId = window.setInterval(verifyActive, 5000);
+    const onFocus = () => verifyActive();
+    window.addEventListener("focus", onFocus);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", onFocus);
+      supabase.removeChannel(channel).catch(() => {});
+    };
+  }, [currentUser?.id]);
+
+  const handleReturnToLoginFromLocked = () => {
+    appStorage.removeItem("jewels_mobile_uid");
+    appStorage.removeItem("jewels_user_id");
+    appStorage.removeItem("jewels_user_email");
+    appStorage.removeItem("jewels_token");
+    localStorage.removeItem("jewels_mobile_uid");
+    localStorage.removeItem("jewels_user_id");
+    localStorage.removeItem("jewels_user_email");
+    appStorage.setItem("jewels_mobile_logged_out", "1");
+    sessionStorage.setItem("jewels_mobile_logged_out", "1");
+    setAccountInvalidModalOpen(false);
+    setCurrentUser(null);
+    setCartItems([]);
+    setCustomerOrders([]);
+    setSelectedProduct(null);
+    setOverlayScreen("main");
+    setLoggedOutMessage(null);
   };
 
   const handleLoginSuccess = async (profile: CustomerProfile) => {
@@ -5821,6 +5890,91 @@ export default function App() {
               unread={unreadCount}
             />
           </>
+        )}
+
+        {accountInvalidModalOpen && (
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 99999,
+              background: "rgba(15, 23, 42, 0.72)",
+              backdropFilter: "blur(4px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 20,
+            }}
+          >
+            <div
+              style={{
+                width: "100%",
+                maxWidth: 340,
+                background: "#ffffff",
+                borderRadius: 18,
+                padding: "26px 22px",
+                textAlign: "center",
+                boxShadow: "0 20px 44px rgba(0, 0, 0, 0.3)",
+              }}
+            >
+              <div
+                style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: "50%",
+                  background: "#fee2e2",
+                  color: "#dc2626",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  margin: "0 auto 12px",
+                  fontSize: 24,
+                }}
+              >
+                ⚠️
+              </div>
+              <div
+                style={{
+                  fontSize: 18,
+                  fontWeight: 700,
+                  color: "#0f172a",
+                  marginBottom: 8,
+                }}
+              >
+                Tài khoản không còn hiệu lực
+              </div>
+              <div
+                style={{
+                  fontSize: 13.5,
+                  color: "#475569",
+                  lineHeight: 1.5,
+                  marginBottom: 20,
+                }}
+              >
+                Phiên đăng nhập của bạn đã kết thúc. Vui lòng quay về trang đăng
+                nhập.
+              </div>
+              <button
+                type="button"
+                onClick={handleReturnToLoginFromLocked}
+                style={{
+                  width: "100%",
+                  padding: "12px 16px",
+                  border: "none",
+                  borderRadius: 12,
+                  background: PRIMARY_GOLD,
+                  color: "#ffffff",
+                  fontSize: 14,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                Quay về trang đăng nhập
+              </button>
+            </div>
+          </div>
         )}
       </div>
     </div>

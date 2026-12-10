@@ -425,11 +425,7 @@ export async function fetchCustomerProfileById(
   }
   const user = users[0];
   if (!user.is_active) {
-    const err: any = new Error(
-      "Tài khoản của bạn đã bị khóa bởi quản trị viên."
-    );
-    err.isLocked = true;
-    throw err;
+    throw new Error("Tài khoản không tồn tại");
   }
 
   const [custRes, addrRes, ordRes] = await Promise.all([
@@ -518,11 +514,7 @@ export async function loginCustomer(
   }
 
   if (!user.is_active) {
-    const err: any = new Error(
-      "Tài khoản của bạn đã bị khóa bởi quản trị viên."
-    );
-    err.isLocked = true;
-    throw err;
+    throw new Error("Tài khoản không tồn tại");
   }
 
   const ok =
@@ -585,11 +577,16 @@ export async function registerCustomer(payload: {
 
   const { data: existing } = await supabase
     .from("users")
-    .select("id")
-    .eq("email", mail)
+    .select("id,is_active")
+    .ilike("email", mail)
     .limit(1);
   if (existing && existing.length > 0) {
-    throw new Error("Email này đã được đăng ký. Hãy đăng nhập.");
+    if (!existing[0].is_active) {
+      throw new Error(
+        "Tài khoản đã bị khóa, liên hệ với nhân viên để được hỗ trợ hoặc sử dụng tên/email khác cho tài khoản"
+      );
+    }
+    throw new Error("Tài khoản đã tồn tại");
   }
 
   const password_hash = await bcrypt.hash(payload.password, 10);
@@ -616,6 +613,21 @@ export async function registerCustomer(payload: {
   localStorage.setItem("jewels_user_email", profile.email);
   localStorage.setItem("jewels_user_id", profile.id);
   return profile;
+}
+
+export async function checkUserActiveStatus(userId: string): Promise<boolean> {
+  if (!userId) return true;
+  try {
+    const { data, error } = await supabase
+      .from("users")
+      .select("is_active")
+      .eq("id", userId)
+      .limit(1);
+    if (error || !data || data.length === 0) return true;
+    return Boolean(data[0].is_active);
+  } catch {
+    return true;
+  }
 }
 
 export async function updateCustomerProfile(
