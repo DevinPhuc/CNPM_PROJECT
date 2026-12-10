@@ -406,27 +406,48 @@ app.get("/api/products", wrap(async (req, res) => {
   ]);
 
   const items = data.map((p) => {
-    const variants = (p.product_variants || []).filter((v) => v.is_active);
-    const inStockVariants = variants.filter((v) => Number(v.stock_quantity) > 0);
-    const defVariant = inStockVariants[0] || variants[0] || null;
-    const totalStock = inStockVariants.reduce((sum, v) => sum + (Number(v.stock_quantity) || 0), 0);
+    const variants = (p.product_variants || [])
+      .filter((v) => v.is_active)
+      .sort((a, b) => Number(a.variant_id) - Number(b.variant_id));
 
-    // Tính giá gốc và giá khuyến mãi thời gian thực (áp dụng đúng loại giảm %/cố định + giảm tối đa + trần an toàn 40%)
-    let maxDiscountPercent = 0;
-    const origPrices = variants.map((v) => Number(v.price ?? p.base_price));
-    const origMin = origPrices.length ? Math.min(...origPrices) : Number(p.base_price);
-    const origMax = origPrices.length ? Math.max(...origPrices) : Number(p.base_price);
-
-    const salePrices = variants.map((v) => {
+    // Tính giá gốc và giá khuyến mãi thời gian thực cho từng biến thể (đồng bộ 100% giữa thẻ cửa hàng và giỏ hàng)
+    const evaluatedVariants = variants.map((v) => {
       const orig = Number(v.price ?? p.base_price);
       const disc = realtimeDiscounts[v.variant_id];
       const unitDisc = disc ? calcSafeProductUnitDiscount(orig, disc) : 0;
       const effPct = orig > 0 && unitDisc > 0 ? Math.round((unitDisc / orig) * 100) : 0;
-      if (effPct > maxDiscountPercent) maxDiscountPercent = effPct;
-      return Math.max(0, orig - unitDisc);
+      return {
+        variant: v,
+        orig,
+        unitDisc,
+        effPct,
+        finalPrice: Math.max(0, orig - unitDisc),
+        stock: Number(v.stock_quantity) || 0,
+      };
     });
-    const finalPrice = salePrices.length ? Math.min(...salePrices) : origMin;
-    const finalMaxPrice = salePrices.length ? Math.max(...salePrices) : origMax;
+
+    const inStockEvaluated = evaluatedVariants.filter((ev) => ev.stock > 0);
+    const totalStock = inStockEvaluated.reduce((sum, ev) => sum + ev.stock, 0);
+
+    // Biến thể mặc định khi bấm "Thêm giỏ" phải trùng đúng biến thể có giá thấp nhất đang hiển thị trên thẻ sản phẩm
+    const poolForDefault = inStockEvaluated.length > 0 ? inStockEvaluated : evaluatedVariants;
+    const defEval = poolForDefault.length > 0
+      ? poolForDefault.reduce((best, cur) => {
+          if (cur.finalPrice !== best.finalPrice) return cur.finalPrice < best.finalPrice ? cur : best;
+          if (cur.effPct !== best.effPct) return cur.effPct > best.effPct ? cur : best;
+          return Number(cur.variant.variant_id) < Number(best.variant.variant_id) ? cur : best;
+        })
+      : null;
+
+    const origPrices = evaluatedVariants.map((ev) => ev.orig);
+    const salePrices = evaluatedVariants.map((ev) => ev.finalPrice);
+    const fallbackPrice = Number(p.base_price);
+
+    const finalPrice = defEval ? defEval.finalPrice : fallbackPrice;
+    const originalPrice = defEval ? defEval.orig : fallbackPrice;
+    const discountPercent = defEval ? defEval.effPct : 0;
+    const finalMaxPrice = salePrices.length ? Math.max(...salePrices) : originalPrice;
+    const origMax = origPrices.length ? Math.max(...origPrices) : originalPrice;
 
     return {
       id: p.pro_id,
@@ -435,14 +456,14 @@ app.get("/api/products", wrap(async (req, res) => {
       image: mainImage(images[p.pro_id]),
       price: finalPrice,
       maxPrice: finalMaxPrice,
-      originalPrice: origMin,
+      originalPrice,
       originalMaxPrice: origMax,
-      hasDiscount: maxDiscountPercent > 0,
-      discountPercent: maxDiscountPercent,
-      inStock: inStockVariants.length > 0 && totalStock > 0,
+      hasDiscount: discountPercent > 0,
+      discountPercent,
+      inStock: inStockEvaluated.length > 0 && totalStock > 0,
       stock: totalStock,
       stockQuantity: totalStock,
-      defaultVariantId: defVariant?.variant_id || null,
+      defaultVariantId: defEval?.variant?.variant_id || null,
     };
   });
   res.json({ items, total: count || 0, page, pages: Math.max(1, Math.ceil((count || 0) / size)) });
@@ -481,6 +502,15 @@ app.get("/api/products/:id", wrap(async (req, res) => {
       discountPercent: discPercent,
       stock: v.stock_quantity || 0,
     };
+  });
+
+  processedVariants.sort((a, b) => {
+    if (a.price !== b.price) return a.price - b.price;
+    if (a.discountPercent !== b.discountPercent) return b.discountPercent - a.discountPercent;
+    const sizeA = a.size != null ? a.size : Number.MAX_SAFE_INTEGER;
+    const sizeB = b.size != null ? b.size : Number.MAX_SAFE_INTEGER;
+    if (sizeA !== sizeB) return sizeA - sizeB;
+    return Number(a.id) - Number(b.id);
   });
 
   const basePriceNum = Number(p.base_price);
