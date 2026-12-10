@@ -147,6 +147,33 @@ class ProductDal {
       .eq("variant_id", variantId);
     return must(res);
   }
+
+  // Atomic deduction: atomically deduct quantity from stock if sufficient stock exists.
+  // Returns the updated variant row if successful, or throws HttpError(400) if insufficient stock.
+  async deductVariantStock(variantId, quantity) {
+    const { data, error } = await db
+      .from("product_variants")
+      .update({ stock_quantity: db.raw(`stock_quantity - ${quantity}`) })
+      .eq("variant_id", variantId)
+      .select("variant_id,stock_quantity,is_active,products(is_active)")
+      .single();
+    if (error) throw new HttpError(500, error.message);
+    if (!data) throw new HttpError(400, `Không đủ hàng trong kho (còn ${quantity} cần) cho biến thể này.`);
+    return data;
+  }
+
+  // Atomic restock: atomically add quantity back to stock.
+  async restockVariantStock(variantId, quantity) {
+    const { data, error } = await db
+      .from("product_variants")
+      .update({ stock_quantity: db.raw(`stock_quantity + ${quantity}`) })
+      .eq("variant_id", variantId)
+      .select("variant_id,stock_quantity,is_active,products(is_active)")
+      .single();
+    if (error) throw new HttpError(500, error.message);
+    if (!data) throw new HttpError(500, "Lỗi khi hoàn trả tồn kho.");
+    return data;
+  }
 }
 
 module.exports = new ProductDal();

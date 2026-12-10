@@ -2,6 +2,7 @@
 
 const bcrypt = require("bcryptjs");
 const userDal = require("../dal/userDal");
+const permissions = require("./permissions");
 const { HttpError, splitName, fullName, signToken } = require("../utils/helpers");
 
 class AuthBll {
@@ -112,7 +113,7 @@ class AuthBll {
     if (!user.is_active) throw new HttpError(403, "Tài khoản quản trị đã bị khóa.");
 
     const roles = user.roles || [];
-    if (!roles.some((r) => ["ADMIN", "SALES_STAFF", "WAREHOUSE_STAFF"].includes(r))) {
+    if (!permissions.isInternalRole(roles)) {
       throw new HttpError(
         403,
         "Tài khoản khách hàng không đăng nhập được trang quản trị.",

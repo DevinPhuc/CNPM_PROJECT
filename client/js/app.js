@@ -149,6 +149,44 @@
     setTimeout(() => el.remove(), 3600);
   }
 
+  function confirm(message) {
+    const dlg = $("#confirmDialog");
+    if (!dlg) {
+      const newDlg = document.createElement("div");
+      newDlg.id = "confirmDialog";
+      newDlg.style = `
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(0,0,0,0.4);
+        display: flex; align-items: center; justify-content: center;
+        padding: 20px;
+      `;
+      newDlg.innerHTML = `
+        <div style="
+          background: white; padding: 24px 32px; border-radius: 12px;
+          max-width: 400px; text-align: center; width: 90%;
+          border: 1px solid #e5e7eb;
+        ">
+          <p style="margin: 0 0 24px; font-size: 14px; color: #374151;">${message}</p>
+          <div style="display: flex; gap: 12px; justify-content: center;">
+            <button id="confirmYes" style="flex: 1; padding: 8px 16px; background: #18181b; color: white; border: none; border-radius: 6px; cursor: pointer;">Có</button>
+            <button id="confirmNo" style="flex: 1; padding: 8px 16px; background: transparent; color: #6b7280; border: 1px solid #d1d5db; border-radius: 6px; cursor: pointer;">Không</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(newDlg);
+      dlg = newDlg;
+    }
+    const yesBtn = dlg.querySelector("#confirmYes");
+    const noBtn = dlg.querySelector("#confirmNo");
+    return new Promise((resolve) => {
+      const handleYes = () => { dlg.remove(); resolve(true); };
+      const handleNo = () => { dlg.remove(); resolve(false); };
+      if (yesBtn) yesBtn.onclick = handleYes;
+      if (noBtn) noBtn.onclick = handleNo;
+    });
+  }
+
   // ---------- layout ----------
   const ICONS = {
     cart: '<svg viewBox="0 0 16 16"><path d="M0 1.5A.5.5 0 0 1 .5 1H2a.5.5 0 0 1 .485.379L2.89 3H14.5a.5.5 0 0 1 .491.592l-1.5 8A.5.5 0 0 1 13 12H4a.5.5 0 0 1-.491-.408L2.01 3.607 1.61 2H.5a.5.5 0 0 1-.5-.5zM5 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>',

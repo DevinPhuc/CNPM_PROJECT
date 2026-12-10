@@ -1202,7 +1202,7 @@
           <h2 style="margin:0 0 6px">Thanh toán thành công & Hóa đơn điện tử đã được tạo!</h2>
           <p class="muted" style="margin:0 0 16px">Cảm ơn quý khách đã tin tưởng và mua sắm tại <strong>Jewels High Jewelry</strong>.</p>
           <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
-            <button class="btn gold" type="button" onclick="window.print()">🖨️ In hóa đơn / Tải PDF</button>
+            <button class="btn gold" type="button" onclick="JewelsPdf.exportElement(document.getElementById('officialInvoice'), 'HoaDon-${invoiceCode}.pdf')">⬇️ Tải hóa đơn PDF</button>
             <a class="btn" href="orders.html">Xem danh sách đơn hàng →</a>
             <a class="btn outline btn-continue-shopping" href="${esc(typeof Jewels.getLastShopUrl === "function" ? Jewels.getLastShopUrl() : "shop.html")}">Tiếp tục mua sắm</a>
           </div>

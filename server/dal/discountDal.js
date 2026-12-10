@@ -41,6 +41,15 @@ class DiscountDal {
       .eq("discount_id", discountId);
     return must(res);
   }
+
+  async countOrdersByDiscount(discountId) {
+    const res = await db
+      .from("orders")
+      .select("order_id")
+      .eq("discount_id", discountId)
+      .neq("status", "cancelled");
+    return must(res).length;
+  }
 }
 
 module.exports = new DiscountDal();

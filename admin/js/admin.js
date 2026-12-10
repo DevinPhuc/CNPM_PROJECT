@@ -3054,16 +3054,22 @@
     )
       return;
     try {
-      await Promise.all(
+      const results = await Promise.all(
         ids.map((id) => api(`/promotions/${id}`, { method: "DELETE" })),
       );
+      const hard = results.filter((r) => r && !r.softDeleted).length;
+      const paused = ids.length - hard
       ids.forEach((id) => {
         if (state.promoPinnedId === id) state.promoPinnedId = null;
         if (state.promoPreviewId === id) state.promoPreviewId = null;
       });
       state.promoSelectedIds.clear();
-      updatePromoBulkBar();
-      toast(`Đã xử lý xóa ${ids.length} chương trình!`);
+      updatePromoBulkBar()
+      toast(
+        paused > 0
+          ? `Đã xóa ${hard}, ngưng ${paused} (đã có đơn dùng).`
+          : `Đã xóa ${hard} chương trình!`,
+      );
       loadPromotions();
     } catch (err) {
       toast("Lỗi xóa hàng loạt: " + err.message, "error");
@@ -8122,31 +8128,6 @@
     });
   }
 
-  // 5. Invoice Form
-  const invoiceForm = document.getElementById("invoiceForm");
-  if (invoiceForm) {
-    invoiceForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const fd = new FormData(invoiceForm);
-      const body = {
-        customer: fd.get("customer"),
-        phone: fd.get("phone"),
-        address: fd.get("address"),
-        amount: Number(fd.get("amount")),
-        vatRate: Number(fd.get("vatRate") || 8),
-      };
-      try {
-        await api("/invoices", { method: "POST", body });
-        toast("Đã lưu hóa đơn thành công!");
-        invoiceForm.reset();
-        closeFormModal("invoicesModal");
-        loadInvoices();
-      } catch (err) {
-        toast("Lỗi: " + err.message, "error");
-      }
-    });
-  }
-
   // 7. Order Form (Update Status)
   const orderForm = document.getElementById("orderForm");
   if (orderForm) {
@@ -8606,7 +8587,6 @@
           staff: "Thêm nhân viên",
           customers: "Thêm khách hàng",
           products: "Thêm sản phẩm",
-          invoices: "Lập hóa đơn tại quầy",
           promotions: "Tạo chương trình ưu đãi",
           stock: "Phiếu nhập kho mới",
           suppliers: "Thêm nhà cung cấp",
