@@ -1,3 +1,16 @@
 node_modules/
 .env
 server/.env
+
+# Tài liệu quy trình AI Agent & kiến trúc nội bộ (không commit lên GitHub)
+AGENTS.md
+PLAN.md
+TASKS.md
+LOG.md
+docs/ARCHITECTURE.md
+
+# Thư mục agent & Archify cài đặt cục bộ
+.agent/
+.agents/
+.archify/
+skills-lock.json

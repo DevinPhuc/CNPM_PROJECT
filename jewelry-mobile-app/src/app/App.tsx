@@ -941,18 +941,57 @@ function CartScreen({
                     <p className="text-xs font-['Inter'] text-muted-foreground mt-0.5">
                       {item.variant}
                     </p>
+                    <div className="flex items-center gap-2 mt-1 flex-wrap">
+                      <p
+                        className="text-sm font-['Inter'] font-bold"
+                        style={{
+                          color: item.hasDiscount ? "#dc2626" : PRIMARY_GOLD,
+                        }}
+                      >
+                        {formatCurrency(item.price)}
+                      </p>
+                      {item.hasDiscount &&
+                        item.originalPrice &&
+                        item.originalPrice > item.price && (
+                          <span className="text-[11px] font-['Inter'] text-[#94a3b8] line-through">
+                            {formatCurrency(item.originalPrice)}
+                          </span>
+                        )}
+                      {item.hasDiscount && (item.discountPercent ?? 0) > 0 && (
+                        <span
+                          className="px-1.5 py-0.5 rounded-md text-[9px] font-['Inter'] font-bold text-white"
+                          style={{
+                            background:
+                              "linear-gradient(135deg, #dc2626, #b91c1c)",
+                          }}
+                        >
+                          🔥 -{item.discountPercent}%
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Dòng hiển thị số lượng hàng có sẵn dưới dòng tiền hàng */}
                     <p
-                      className="text-sm font-['Inter'] font-bold mt-1"
-                      style={{ color: PRIMARY_GOLD }}
+                      className="text-[11px] font-['Inter'] mt-0.5"
+                      style={{
+                        color: item.stock > 0 ? "#6b6358" : "#dc2626",
+                      }}
                     >
-                      {formatCurrency(item.price)}
+                      {item.stock > 0
+                        ? `Hàng có sẵn: ${item.stock} sản phẩm`
+                        : "Hết hàng"}
                     </p>
 
                     <div className="flex items-center justify-between mt-2.5">
                       <div className="flex items-center gap-2.5">
                         <button
                           onClick={() => onUpdateQty(item, -1)}
-                          className="w-7 h-7 rounded-xl flex items-center justify-center text-foreground active:scale-95 transition-transform cursor-pointer"
+                          disabled={item.qty <= 1}
+                          className={`w-7 h-7 rounded-xl flex items-center justify-center text-foreground transition-transform ${
+                            item.qty <= 1
+                              ? "opacity-45 cursor-not-allowed"
+                              : "active:scale-95 cursor-pointer"
+                          }`}
                           style={{
                             border: `1px solid ${BORDER_GOLD_LIGHT}`,
                             background: "#ffffff",
@@ -965,10 +1004,27 @@ function CartScreen({
                         </span>
                         <button
                           onClick={() => onUpdateQty(item, 1)}
-                          className="w-7 h-7 rounded-xl flex items-center justify-center text-white active:scale-95 transition-transform cursor-pointer"
-                          style={{ background: PRIMARY_GOLD }}
+                          disabled={item.qty >= item.stock || item.stock <= 0}
+                          className={`w-7 h-7 rounded-xl flex items-center justify-center transition-transform ${
+                            item.qty >= item.stock || item.stock <= 0
+                              ? "opacity-50 cursor-not-allowed"
+                              : "text-white active:scale-95 cursor-pointer"
+                          }`}
+                          style={{
+                            background:
+                              item.qty >= item.stock || item.stock <= 0
+                                ? "#d6d0c4"
+                                : PRIMARY_GOLD,
+                          }}
                         >
-                          <Plus size={13} color="white" />
+                          <Plus
+                            size={13}
+                            color={
+                              item.qty >= item.stock || item.stock <= 0
+                                ? "#78716c"
+                                : "white"
+                            }
+                          />
                         </button>
                       </div>
 
@@ -3846,7 +3902,9 @@ function OrderScreen({
   >("cod");
   const [isSuccess, setIsSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
   const [orderCode, setOrderCode] = useState(() => "HD51411063");
+  const [invoiceCode, setInvoiceCode] = useState<string | null>(null);
 
   // State quản lý danh sách Mã khuyến mãi & Ưu đãi giống Web (Hình 4)
   const [promotions, setPromotions] = useState<DbPromotion[]>([]);
@@ -3968,6 +4026,7 @@ function OrderScreen({
   const eligiblePromoCount = promotions.filter((p) => p.eligible).length;
 
   const handleConfirmOrder = async () => {
+    setOrderError(null);
     setSubmitting(true);
     try {
       const res = await createOrderInDb(
@@ -3981,13 +4040,14 @@ function OrderScreen({
       orderConfirmedRef.current = true;
       reservedVoucherIdRef.current = null;
       setOrderCode(res.orderCode);
+      setInvoiceCode(res.invoiceCode || null);
       setIsSuccess(true);
       onOrderPlaced(res.orderCode);
-    } catch {
-      orderConfirmedRef.current = true;
-      reservedVoucherIdRef.current = null;
-      setIsSuccess(true);
-      onOrderPlaced(orderCode);
+    } catch (e: any) {
+      const msg =
+        e?.message || "Không thể đặt hàng lúc này, vui lòng thử lại.";
+      setOrderError(msg);
+      onShowToast?.(msg);
     } finally {
       setSubmitting(false);
     }
@@ -4016,8 +4076,13 @@ function OrderScreen({
           <p className="text-sm font-['Inter'] font-semibold text-[#6b6358]">
             Mã đơn hàng: {orderCode}
           </p>
+          {invoiceCode && (
+            <p className="text-xs font-['Inter'] font-semibold text-[#16a34a] mt-1">
+              Đã xuất hóa đơn điện tử: {invoiceCode}
+            </p>
+          )}
           <p className="text-xs font-['Inter'] text-[#8a7a5c] mt-1">
-            Đơn hàng đã được lưu vào cơ sở dữ liệu Supabase
+            Đơn hàng &amp; tồn kho đã được cập nhật vào cơ sở dữ liệu Supabase
           </p>
         </div>
         <div className="flex flex-col gap-2.5 w-full max-w-[240px]">
@@ -4703,6 +4768,18 @@ function OrderScreen({
           boxShadow: "0 -4px 16px rgba(0,0,0,0.06)",
         }}
       >
+        {orderError && (
+          <div
+            className="mb-2.5 px-3 py-2 rounded-xl text-xs font-['Inter'] font-medium leading-snug"
+            style={{
+              background: "#fff1f2",
+              border: "1px solid #fecdd3",
+              color: "#be123c",
+            }}
+          >
+            ⚠️ {orderError}
+          </div>
+        )}
         <div className="flex items-center justify-between">
           <div>
             <p className="text-[11px] font-['Inter'] text-[#6b6358]">
@@ -5421,7 +5498,16 @@ export default function App() {
   };
 
   const handleUpdateCartQty = async (item: CartItem, delta: number) => {
-    const nextQty = Math.max(1, item.qty + delta);
+    const maxStock = Math.max(0, Number(item.stock ?? 0));
+    if (delta > 0 && item.qty >= maxStock) {
+      showToast(`Chỉ còn ${maxStock} sản phẩm có sẵn trong kho!`);
+      return;
+    }
+    const nextQty = Math.min(
+      Math.max(1, maxStock),
+      Math.max(1, item.qty + delta)
+    );
+    if (nextQty === item.qty) return;
     setCartItems((prev) =>
       prev.map((i) => (i.id === item.id ? { ...i, qty: nextQty } : i))
     );
