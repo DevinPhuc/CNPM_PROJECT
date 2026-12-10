@@ -4165,24 +4165,25 @@
         o.phone.toLowerCase().includes(filter),
     );
 
-    // Sắp xếp trạng thái hiện hữu (Đang chờ duyệt, Đã xác nhận, Đang giao hàng) xếp từ trên xuống dưới
+    // Hiển thị đơn đặt "Hôm nay" ở đầu tiên, tiếp đến là thứ tự thời gian đặt từ mới nhất đến cũ nhất
+    const now = new Date();
+    const isTodayOrder = (d) => {
+      if (!d) return false;
+      const dt = new Date(d);
+      if (isNaN(dt.getTime())) return false;
+      return (
+        dt.getDate() === now.getDate() &&
+        dt.getMonth() === now.getMonth() &&
+        dt.getFullYear() === now.getFullYear()
+      );
+    };
     rows.sort((a, b) => {
-      const getPrio = (o) => {
-        const s = String(o.status || "").toLowerCase();
-        if (s.includes("chờ") || s === "pending") return 1;
-        if (s.includes("xác nhận") || s === "processing") return 2;
-        if (
-          s.includes("giao hàng") ||
-          s.includes("đang giao") ||
-          s === "shipped"
-        )
-          return 3;
-        if (s.includes("thành công") || s === "delivered") return 4;
-        return 5;
-      };
-      const diff = getPrio(a) - getPrio(b);
-      if (diff !== 0) return diff;
-      return new Date(b.date || 0) - new Date(a.date || 0);
+      const aToday = isTodayOrder(a.date);
+      const bToday = isTodayOrder(b.date);
+      if (aToday !== bToday) return aToday ? -1 : 1;
+      const timeDiff = new Date(b.date || 0) - new Date(a.date || 0);
+      if (timeDiff !== 0) return timeDiff;
+      return Number(b.id || 0) - Number(a.id || 0);
     });
 
     if (rows.length === 0) {

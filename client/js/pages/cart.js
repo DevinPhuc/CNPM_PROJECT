@@ -180,6 +180,7 @@
                     <span style="background:#dc2626;color:#fff;font-size:0.72rem;font-weight:700;padding:1px 5px;border-radius:4px;">🔥 -${i.discountPercent}%</span>
                   </div>
                 ` : `<small>${money(i.price)}</small>`}
+                <small class="line-stock-info" style="display:block;color:var(--ink-soft);margin-top:2px;">Hiện có: ${Number(i.stock) || 0} sản phẩm</small>
                 <span class="warn line-stock-warn" ${!i.available || i.quantity > i.stock ? "" : "hidden"}>${!i.available ? "Sản phẩm đã hết hàng hoặc ngừng kinh doanh" : `Chỉ còn ${i.stock} sản phẩm`}</span>
               </div>
               <div class="right">
