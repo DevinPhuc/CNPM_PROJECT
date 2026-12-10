@@ -9,6 +9,7 @@ const adminAuthController = require("./presentation/controllers/adminAuthControl
 const adminAccountController = require("./presentation/controllers/adminAccountController");
 const adminSupplierController = require("./presentation/controllers/adminSupplierController");
 const adminCustomerController = require("./presentation/controllers/adminCustomerController");
+const { VAT_RATE } = require("./utils/constants");
 const { createRbac } = require("./presentation/middlewares/rbac.middleware");
 const {
   MAX_SINGLE_RULE_PERCENT,
@@ -29,6 +30,10 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     cancelled: "Đã hủy",
     returned: "Đã hoàn hàng",
   };
+
+  // Doanh thu: chỉ hóa đơn của đơn đã giao.
+  const isRevenueInvoice = (inv, statusOf) =>
+    Boolean(inv && inv.order_id && statusOf(inv.order_id) === "delivered");
 
   const rbac = createRbac({ db, HttpError, jwt, JWT_SECRET, permissions });
 
@@ -143,9 +148,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     const orderStatusMap = new Map((allOrdersList || []).map((o) => [o.order_id, o.status]));
     // Tổng doanh thu thực tế: loại trừ các hóa đơn thuộc đơn hàng đã bị HỦY hoặc ĐÃ HOÀN HÀNG
     const validInvoicesForRevenue = (invoicesSum || []).filter((inv) => {
-      if (!inv.order_id) return true;
-      const st = orderStatusMap.get(inv.order_id);
-      return st !== "cancelled" && st !== "returned";
+      isRevenueInvoice(inv, (id) => orderStatusMap.get(id))
     });
     const totalRevenue = validInvoicesForRevenue.reduce((acc, inv) => acc + (Number(inv.total_price) || 0), 0);
 
@@ -300,13 +303,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     });
 
     // Hóa đơn hợp lệ (bỏ qua nếu đơn hàng liên kết đã bị hủy)
-    const isValidInvoice = (inv) => {
-      if (!inv) return false;
-      if (inv.order_id && orderMap[inv.order_id]) {
-        return orderMap[inv.order_id].status !== "cancelled" && orderMap[inv.order_id].status !== "returned";
-      }
-      return true;
-    };
+    const isValidInvoice = (inv) => isRevenueInvoice(inv, (id) => orderMap[id]?.status);
 
     const validInvoices = (invoices || []).filter(isValidInvoice);
     const filteredInvoices = validInvoices.filter((i) => isInRange(i.invoice_date));
@@ -510,7 +507,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     }
 
     // Top sản phẩm bán chạy (lọc từ các đơn không hủy trong kỳ)
-    const activeFilteredOrderIds = new Set(filteredOrders.filter((o) => o.status !== "cancelled" && o.status !== "returned").map((o) => o.order_id));
+    const activeFilteredOrderIds = new Set(filteredOrders.filter((o) => o.status === "delivered").map((o) => o.order_id));
     const filteredInvoiceIds = new Set(filteredInvoices.map((i) => i.invoice_id));
 
     const productStats = {};
@@ -543,7 +540,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
 
     if (topProducts.length === 0) {
       const allTimeStats = {};
-      const activeOrderIds = new Set((orders || []).filter((o) => o.status !== "cancelled").map((o) => o.order_id));
+      const activeOrderIds = new Set((orders || []).filter((o) => o.status === "delivered").map((o) => o.order_id));
       (orderItems || []).forEach((it) => {
         if (activeOrderIds.has(it.order_id)) {
           const name = String(it.product_name || "Trang sức cao cấp").trim();
@@ -622,13 +619,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     // Hóa đơn hợp lệ: loại bỏ hóa đơn thuộc đơn đã hủy / đã hoàn hàng (như /analytics)
     const orderStatusMap = {};
     (orders || []).forEach((o) => { orderStatusMap[o.order_id] = o.status; });
-    const isValidInvoice = (inv) => {
-      if (!inv) return false;
-      if (inv.order_id && orderStatusMap[inv.order_id]) {
-        return orderStatusMap[inv.order_id] !== "cancelled" && orderStatusMap[inv.order_id] !== "returned";
-      }
-      return true;
-    };
+    const isValidInvoice = (inv) => isRevenueInvoice(inv, (id) => orderStatusMap[id]);
     const validInvoices = (invoices || []).filter(isValidInvoice);
     const validById = new Map(validInvoices.map((i) => [i.invoice_id, i]));
 
@@ -1222,12 +1213,9 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       const itemsSubtotal = items.reduce((s, it) => s + it.subtotal, 0);
       const shippingFee = order ? Number(order.shipping_fee || 0) : 0;
       const discountAmount = Number(i.discount_amount || order?.discount_amount || 0);
-      const vatRate = Number(i.vat_rate || 8);
-      const taxable = Math.max(0, itemsSubtotal - discountAmount);
-      // Thuế VAT 8% chuẩn tính trên tiền hàng sau giảm giá:
-      const vatAmount = Math.round(taxable * (vatRate / 100));
-      // Tổng thanh toán chính xác = Tiền hàng - Giảm giá + Thuế VAT + Phí vận chuyển:
-      const totalPrice = taxable + vatAmount + shippingFee;
+      const vatRate = Number(i.vat_rate || VAT_RATE);
+      const totalPrice = Number(i.total_price || 0);
+      const vatAmount = Number(i.vat_amount || 0);
       const payment = one(order?.payments) || null;
       const discountInfo = one(order?.discounts) || null;
       const ORDER_STATUS_VI = {
@@ -1274,27 +1262,6 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       .eq("invoice_id", id).limit(1)));
     if (!invoice) throw new HttpError(404, "Không tìm thấy hóa đơn.");
     res.json(invoice);
-  }));
-
-  router.post("/invoices", guardFor("invoices"), wrap(async (req, res) => {
-    const { customer, phone, address, amount, orderId, vatRate = 8 } = req.body || {};
-    const totalPrice = Number(amount || 0);
-    const vatAmount = Math.round(totalPrice * (Number(vatRate) / 100));
-
-    const inv = one(must(await db.from("invoices").insert({
-      order_id: orderId ? Number(orderId) : null,
-      buyer_name: String(customer || "Khách mua tại cửa hàng").trim(),
-      buyer_phone: String(phone || "").trim(),
-      buyer_address: String(address || "").trim(),
-      vat_rate: Number(vatRate),
-      vat_amount: vatAmount,
-      discount_amount: 0,
-      total_price: totalPrice,
-      invoice_date: new Date().toISOString(),
-    }).select("invoice_id")));
-
-    broadcastRealtime("INVOICE_CHANGED", { id: inv.invoice_id, amount: totalPrice, customer: customer || "Khách lẻ" });
-    res.status(201).json({ id: inv.invoice_id, ok: true });
   }));
 
   // ---------- 6. QUẢN LÝ KHUYẾN MÃI (3 LOẠI: THEO SẢN PHẨM, THEO VOUCHER, THEO HÓA ĐƠN) ----------
@@ -2267,11 +2234,32 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     res.json({ ok: true, addedCount, totalIssued: existingGrants.length });
   }));
 
-  router.delete("/promotions/:id", guardFor("promotions"), wrap(async (req, res) => {
-    const { id } = req.params;
-    must(await db.from("discounts").update({ is_active: false, updated_at: new Date().toISOString() }).eq("discount_id", id));
+    router.delete("/promotions/:id", guardFor("promotions"), wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const used = must(await db.from("orders").select("order_id").eq("discount_id", id).limit(1));
+
+    // Đã có đơn dùng: giữ lại để không mất lịch sử. Chỉ ngưng.
+    if (used.length > 0) {
+      must(await db.from("discounts").update({ is_active: false, updated_at: new Date().toISOString() }).eq("discount_id", id));
+      broadcastRealtime("PROMOTION_CHANGED", { action: "paused", id });
+      return res.json({
+        ok: true,
+        softDeleted: true,
+        message: "Chương trình đã có đơn hàng sử dụng. Chỉ ngưng áp dụng, không xóa.",
+      });
+    }
+
+    must(await db.from("discount_by_product").delete().eq("discount_id", id));
+    must(await db.from("discount_by_invoice").delete().eq("discount_id", id));
+    must(await db.from("discount_by_voucher").delete().eq("discount_id", id));
+    must(await db.from("discounts").delete().eq("discount_id", id));
+
+    const meta = readPromoMeta();
+    delete meta[String(id)];
+    writePromoMeta(meta);
+
     broadcastRealtime("PROMOTION_CHANGED", { action: "deleted", id });
-    res.json({ ok: true, softDeleted: false });
+    res.json({ ok: true, softDeleted: false, message: "Đã xóa chương trình khuyến mãi." });
   }));
 
   router.get("/orders", guardFor("orders"), wrap(async (_req, res) => {
@@ -2292,9 +2280,9 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       const itemsSub = (o.order_items || []).reduce((s, it) => s + Number(it.subtotal || 0), 0);
       const disc = Number(o.discount_amount || 0);
       const taxable = Math.max(0, itemsSub - disc);
-      const vat = Math.round(taxable * 0.08);
+      const vat = Math.round((taxable * VAT_RATE) / 100);
       const shipping = Number(o.shipping_fee || 0);
-      const total = taxable + vat + shipping;
+      const total = Number(o.total_amount || 0);
       return {
         id: o.order_id,
         code: `#${o.order_id}`,
@@ -2404,49 +2392,45 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       updated_at: new Date().toISOString()
     }).eq("order_id", id));
 
-    // 4. Khi đơn hoàn tất (delivered): Tự tạo hóa đơn nếu chưa có & hoàn tất thanh toán
+    // 4. delivered: tạo hóa đơn (nếu chưa có) + chốt thanh toán
     if (targetDbStatus === "delivered") {
       const existingInv = one(must(await db.from("invoices").select("invoice_id").eq("order_id", id).limit(1)));
       if (!existingInv) {
         const itemsSub = (currentOrder.order_items || []).reduce((s, it) => s + Number(it.subtotal || 0), 0);
         const disc = Number(currentOrder.discount_amount || 0);
         const taxable = Math.max(0, itemsSub - disc);
-        const vat = Math.round(taxable * 0.08);
+        const vat = Math.round((taxable * VAT_RATE) / 100);
         const inv = one(must(await db.from("invoices").insert({
           order_id: currentOrder.order_id,
           buyer_name: currentOrder.cus_name,
           buyer_phone: currentOrder.cus_phone,
           buyer_address: currentOrder.address,
-          vat_rate: 8,
+          vat_rate: VAT_RATE,
           vat_amount: vat,
           discount_amount: disc,
           total_price: Number(currentOrder.total_amount),
           invoice_date: new Date().toISOString(),
         }).select("invoice_id")));
 
-        if (currentOrder.order_items && currentOrder.order_items.length > 0) {
-          await db.from("invoice_detail").insert(currentOrder.order_items.map((it) => ({
+        if (currentOrder.order_items?.length) {
+          must(await db.from("invoice_detail").insert(currentOrder.order_items.map((it) => ({
             invoice_id: inv.invoice_id,
             variant_id: it.variant_id,
             product_name: it.product_name,
             quantity: it.quantity,
             unit_price: it.unit_price,
             subtotal: it.subtotal,
-          })));
+          }))));
         }
 
-        // Cập nhật thanh toán nếu có
-        await db.from("payments").update({ status: "completed" }).eq("order_id", id);
-
-        broadcastRealtime("INVOICE_CREATED", {
-          invoiceId: inv.invoice_id,
-          orderId: currentOrder.order_id,
-          amount: Number(currentOrder.total_amount),
-        });
+        broadcastRealtime("INVOICE_CHANGED", { id: inv.invoice_id, orderId: currentOrder.order_id });
       }
+
+      // Luôn chốt thanh toán, kể cả khi hóa đơn đã tồn tại
+      must(await db.from("payments").update({ status: "completed" }).eq("order_id", id));
     }
 
-    // 5. Cập nhật trạng thái thanh toán tương ứng
+    // 5. Thanh toán theo trạng thái còn lại
     if (targetDbStatus === "returned") {
       await db.from("payments").update({ status: "refunded" }).eq("order_id", id);
     } else if (targetDbStatus === "cancelled") {

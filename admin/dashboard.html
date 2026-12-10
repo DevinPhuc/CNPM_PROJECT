@@ -741,9 +741,6 @@
               <h2>Quản lý hóa đơn</h2>
             </div>
             <div class="admin-module-actions">
-              <button type="button" class="admin-primary-btn" data-open-modal="invoicesModal">
-                + Lập hóa đơn mới
-              </button>
               <input id="invoiceSearch" class="admin-search" type="search"
                 placeholder="Tìm mã HĐ, tên người mua, sđt..." />
             </div>
@@ -753,34 +750,6 @@
               <div class="admin-list" id="invoicesTable"></div>
             </div>
             <aside class="admin-side-detail" id="invoiceDetailPanel" hidden></aside>
-          </div>
-
-          <!-- MODAL LẬP HÓA ĐƠN MỚI -->
-          <div class="admin-modal-backdrop" id="invoicesModal" hidden>
-            <div class="admin-modal">
-              <div class="admin-modal-header">
-                <h3>Lập hóa đơn tại quầy</h3>
-                <button type="button" class="admin-modal-close" data-close-modal="invoicesModal">&times;</button>
-              </div>
-              <form id="invoiceForm" class="admin-form">
-                <input type="hidden" name="id" />
-                <label>Tên khách hàng / Người mua<input name="customer" type="text" placeholder="Nguyễn Văn A"
-                    required /></label>
-                <label>Số điện thoại<input name="phone" type="tel" placeholder="0901234567" /></label>
-                <label>Địa chỉ người mua<input name="address" type="text" placeholder="TP. Hồ Chí Minh" /></label>
-                <label>Tổng thanh toán (VNĐ)<input name="amount" type="number" min="0" placeholder="5000000"
-                    required /></label>
-                <label>Thuế VAT (%)<input name="vatRate" type="number" value="8" min="0" max="20" /></label>
-                <div class="admin-form-actions">
-                  <button type="button" class="admin-secondary-btn" data-reset="invoices">
-                    Hủy
-                  </button>
-                  <button type="submit" class="admin-primary-btn">
-                    Xuất & Lưu hóa đơn
-                  </button>
-                </div>
-              </form>
-            </div>
           </div>
         </section>
       </div>

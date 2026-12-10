@@ -8,9 +8,8 @@ const discountDal = require("../dal/discountDal");
 const productDal = require("../dal/productDal");
 const userDal = require("../dal/userDal");
 const addressDal = require("../dal/addressDal");
-const invoiceDal = require("../dal/invoiceDal");
 const { HttpError, one } = require("../utils/helpers");
-const { PAYMENT_METHODS } = require("../utils/constants");
+const { PAYMENT_METHODS, VAT_RATE } = require("../utils/constants");
 const { broadcastRealtime } = require("../realtime");
 
 class OrderBll {
@@ -55,7 +54,9 @@ class OrderBll {
     }
     const shipping = cartBll.shippingFor(cart.subtotal);
     const discountAmount = discount?.amount || 0;
-    const total = cart.subtotal - discountAmount + shipping;
+    const taxable = Math.max(0, cart.subtotal - discountAmount);
+    const vatAmount = Math.round((taxable * VAT_RATE) / 100);
+    const total = taxable + vatAmount + shipping;
 
     const order = await orderDal.createOrder({
       customer_id: customerId,
@@ -107,28 +108,6 @@ class OrderBll {
     await cartDal.clearCartItems(cart.cartId);
     await cartBll.syncCartStatus(cart.cartId);
 
-    // Tự động tạo hóa đơn tài chính ngay khi đặt hàng
-    const invoice = await invoiceDal.createInvoice({
-      order_id: order.order_id,
-      buyer_name: cus_name,
-      buyer_phone: cus_phone,
-      buyer_address: cus_address,
-      vat_rate: 8,
-      vat_amount: Math.round(Number(total) * 0.08),
-      discount_amount: discountAmount,
-      total_price: total,
-      invoice_date: new Date().toISOString(),
-    });
-    await invoiceDal.createInvoiceDetails(cart.lines.map((l) => ({
-      invoice_id: invoice.invoice_id,
-      variant_id: l.variantId,
-      product_name: l.name,
-      quantity: l.quantity,
-      unit_price: l.price,
-      subtotal: l.subtotal,
-    })));
-    const invoiceId = invoice.invoice_id;
-
     broadcastRealtime("ORDER_CREATED", {
       orderId: order.order_id,
       total,
@@ -137,7 +116,7 @@ class OrderBll {
       linesCount: cart.lines.length,
     });
 
-    return { orderId: order.order_id, total, invoiceId };
+    return { orderId: order.order_id, total, vatAmount, invoiceId: null };
   }
 
   async getMyOrders(customerId) {

@@ -2,7 +2,7 @@
 
 const discountDal = require("../dal/discountDal");
 const { HttpError } = require("../utils/helpers");
-const { calculatePromotionWaterfall, getPromoMeta } = require("../utils/promoEngine");
+// const { calculatePromotionWaterfall, getPromoMeta } = require("../utils/promoEngine");
 
 class DiscountBll {
   async evaluateCode(code, lines = [], subtotal = 0, customerId) {
@@ -12,11 +12,11 @@ class DiscountBll {
     const d = await discountDal.findDiscountByCode(clean);
     if (!d) throw new HttpError(400, "Mã giảm giá không hợp lệ hoặc đã hết hạn.");
 
-    const [metaEntry, globalUsedOrders, userUsedOrders] = await Promise.all([
-      getPromoMeta(d.discount_id),
-      discountDal.countOrdersByDiscount(d.discount_id),
-      discountDal.countVoucherUsedByCustomer(customerId, d.discount_id),
-    ]);
+    // const [metaEntry, globalUsedOrders, userUsedOrders] = await Promise.all([
+    //   getPromoMeta(d.discount_id),
+    //   discountDal.countOrdersByDiscount(d.discount_id),
+    //   discountDal.countVoucherUsedByCustomer(customerId, d.discount_id),
+    // ]);
 
     const r = calculatePromotionWaterfall({
       d,
