@@ -105,10 +105,11 @@
         <label class="field">Ngày sinh<input name="dob" type="date" min="1900-01-01" max="${maxDobDate}" value="${esc(normalizedDob)}"></label>
         <div class="wide"><button class="btn gold" type="submit">Lưu thay đổi</button><p class="feedback" id="fb"></p></div></form>`;
     } else if (tab === "password") {
-      body.innerHTML = `<form class="panel form-grid" id="pwForm">
-        <label class="field wide">Mật khẩu hiện tại<input name="currentPassword" type="password" required autocomplete="current-password"></label>
-        <label class="field">Mật khẩu mới<input name="newPassword" type="password" minlength="8" required autocomplete="new-password"></label>
-        <label class="field">Xác nhận mật khẩu mới<input name="confirm" type="password" minlength="8" required autocomplete="new-password"></label>
+      const eyeBtn = `<button type="button" class="pw-toggle-btn" data-toggle-pw title="Hiện/Ẩn mật khẩu" aria-label="Hiện/Ẩn mật khẩu"><img src="../shared/images/Icons/eye.png" alt="Hiện mật khẩu" class="pw-toggle-icon"></button>`;
+      body.innerHTML = `<form class="panel form-grid" id="pwForm" style="align-items:start">
+        <label class="field wide">Mật khẩu hiện tại<div class="pw-wrap"><input name="currentPassword" type="password" required autocomplete="current-password">${eyeBtn}</div></label>
+        <label class="field"><span style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Mật khẩu mới</span><small class="feedback" id="newPwErr" style="margin:0;min-height:0;font-size:0.8rem;font-weight:500"></small></span><div class="pw-wrap"><input name="newPassword" type="password" minlength="8" required autocomplete="new-password">${eyeBtn}</div></label>
+        <label class="field"><span>Xác nhận mật khẩu mới</span><div class="pw-wrap"><input name="confirm" type="password" minlength="8" required autocomplete="new-password">${eyeBtn}</div></label>
         <div class="wide"><button class="btn gold" type="submit">Đổi mật khẩu</button><p class="feedback" id="fb"></p></div></form>`;
     } else {
       body.innerHTML = '<div class="skeleton" style="min-height:160px"></div>';
@@ -148,6 +149,21 @@
     const t = e.target.closest("button");
     if (!t) return;
     try {
+      if (t.hasAttribute("data-toggle-pw")) {
+        const inp = t.previousElementSibling;
+        if (inp) {
+          const isPw = inp.type === "password";
+          inp.type = isPw ? "text" : "password";
+          const img = t.querySelector("img");
+          if (img) {
+            img.src = isPw
+              ? "../shared/images/Icons/eye-closed.png"
+              : "../shared/images/Icons/eye.png";
+            img.alt = isPw ? "Ẩn mật khẩu" : "Hiện mật khẩu";
+          }
+        }
+        return;
+      }
       if (t.dataset.tab) {
         if (t.dataset.tab === tab) return;
         tab = t.dataset.tab;
@@ -171,14 +187,17 @@
       else if (t.dataset.del) {
         const ok = await confirm("Xóa địa chỉ này?");
         if (!ok) return;
-        await api("/addresses/" + t.dataset.del, { method: "DELETE" }); toast("Đã xóa địa chỉ"); renderTab();
+        await api("/addresses/" + t.dataset.del, { method: "DELETE" });
+        toast("Cập nhật thông tin địa chỉ thành công", "ok");
+        renderTab();
       } else if (t.dataset.default) {
         const list = await api("/addresses");
         const a = list.find((x) => x.address_id === +t.dataset.default);
         await api("/addresses/" + a.address_id, { method: "PUT", body: { ...a, is_default: true } });
+        toast("Cập nhật thông tin địa chỉ thành công", "ok");
         renderTab();
       }
-    } catch (err) { toast(err.message, "error"); }
+    } catch { toast("Cập nhật dữ liệu thất bại", "error"); }
   });
 
   root.addEventListener("submit", async (e) => {
@@ -213,16 +232,23 @@
         toast("Đã lưu thông tin cá nhân thành công!", "ok");
         document.dispatchEvent(new CustomEvent("jewels:user-updated", { detail: updated }));
       } else if (e.target.id === "pwForm") {
+        const newPwErr = $("#newPwErr");
+        if (newPwErr) newPwErr.textContent = "";
+        if (d.newPassword && d.currentPassword && d.newPassword === d.currentPassword) {
+          if (newPwErr) newPwErr.textContent = "Mật khẩu trùng với mật khẩu hiện tại";
+          e.target.querySelector('input[name="newPassword"]')?.focus();
+          return;
+        }
         if (d.newPassword !== d.confirm) throw new Error("Mật khẩu xác nhận chưa khớp.");
         await api("/me/password", { method: "PUT", body: d });
         e.target.reset();
-        fb.className = "feedback ok"; fb.textContent = "Đã đổi mật khẩu thành công.";
-        toast("Đã đổi mật khẩu thành công!", "ok");
+        fb.className = "feedback ok"; fb.textContent = "Cập nhật mật khẩu thành công";
+        toast("Cập nhật mật khẩu thành công", "ok");
       }
     } catch (err) {
       fb.className = "feedback";
       fb.textContent = err.message;
-      toast(err.message, "error");
+      toast("Cập nhật dữ liệu thất bại", "error");
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = oldText; }
     }
@@ -245,11 +271,14 @@
         await api(editingId ? "/addresses/" + editingId : "/addresses", { method: editingId ? "PUT" : "POST", body: { ...d, phone: cleanPhone } });
         const dEl = getDlg();
         if (dEl && typeof dEl.close === "function") dEl.close();
-        toast("Đã lưu địa chỉ", "ok");
+        toast("Cập nhật thông tin địa chỉ thành công", "ok");
         renderTab();
       } catch (err) {
         const fbEl = $("#addrFb");
         if (fbEl) fbEl.textContent = err.message;
+        const dEl = getDlg();
+        if (dEl && typeof dEl.close === "function") dEl.close();
+        toast("Cập nhật dữ liệu thất bại", "error");
       }
     });
   }
@@ -270,6 +299,10 @@
     root.addEventListener("input", (e) => {
       if (e.target && e.target.name === "phone") {
         e.target.value = e.target.value.replace(/\D/g, "").slice(0, 10);
+      }
+      if (e.target && (e.target.name === "newPassword" || e.target.name === "currentPassword")) {
+        const newPwErr = $("#newPwErr");
+        if (newPwErr) newPwErr.textContent = "";
       }
     });
     root.addEventListener("change", (e) => {

@@ -162,6 +162,26 @@
       grid.innerHTML = data.items.length
         ? data.items.map(productCard).join("")
         : '<div class="empty" style="grid-column:1/-1"><h3>Không tìm thấy sản phẩm phù hợp</h3><p>Thử đổi từ khóa hoặc chọn Tất cả.</p></div>';
+
+      // Khi mới tìm kiếm từ ô tìm kiếm: tự động tick danh mục tương ứng với các sản phẩm hiển thị
+      if (isFirstLoad && st.q && !st.cats.length && data.items.length > 0 && categories.length > 0) {
+        const matchedIds = [...new Set(
+          data.items
+            .map((it) => {
+              if (it.categoryId != null) return String(it.categoryId);
+              const catName = String(it.category || "").trim().toLowerCase();
+              const found = categories.find(
+                (c) => String(c.name || "").trim().toLowerCase() === catName
+              );
+              return found ? String(found.cat_id) : "";
+            })
+            .filter(Boolean)
+        )];
+        if (matchedIds.length > 0) {
+          st.cats = matchedIds;
+          updateFilterStates();
+        }
+      }
       
       $("#pager").innerHTML = data.pages > 1
         ? Array.from({ length: data.pages }, (_, i) => `<button class="${i + 1 === data.page ? "active" : ""}" data-page="${i + 1}">${i + 1}</button>`).join("")
@@ -193,6 +213,13 @@
     const allCatBtns = $$("#catFilter button").filter((btn) => Boolean(btn.dataset.cat));
     const allCatIds = allCatBtns.map((btn) => btn.dataset.cat);
 
+    // Xóa từ khóa tìm kiếm cũ để bộ lọc danh mục hoạt động độc lập theo lựa chọn mới
+    if (st.q) {
+      st.q = "";
+      const navInp = document.querySelector('#navSearch input[name="q"]');
+      if (navInp) navInp.value = "";
+    }
+
     if (!catId) {
       // Bấm "Tất cả" -> Xóa hết danh mục đã chọn
       st.cats = [];
@@ -222,6 +249,13 @@
     const r = b.dataset.range;
     const allPriceBtns = $$("#priceFilter button").filter((btn) => Boolean(btn.dataset.range));
     const allPriceRanges = allPriceBtns.map((btn) => btn.dataset.range);
+
+    // Xóa từ khóa tìm kiếm cũ để bộ lọc khoảng giá hoạt động theo danh mục / bộ lọc hiện tại
+    if (st.q) {
+      st.q = "";
+      const navInp = document.querySelector('#navSearch input[name="q"]');
+      if (navInp) navInp.value = "";
+    }
 
     if (!r) {
       // Bấm "Tất cả" -> Xóa hết khoảng giá đã chọn

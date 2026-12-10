@@ -14,7 +14,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="css/admin.css?v=20261210_1" />
+  <link rel="stylesheet" href="css/admin.css?v=20261211_4" />
   <script>
     (function () {
       try {
@@ -405,10 +405,11 @@
               </button>
             </div>
           </div>
-          <div class="admin-management-layout">
+          <div class="admin-management-layout split-layout no-detail" id="accountSplitLayout">
             <div class="admin-table-wrap">
               <div class="admin-list" id="accountsTable"></div>
             </div>
+            <aside class="admin-side-detail" id="accountDetailPanel" hidden></aside>
           </div>
 
           <!-- MODAL THÊM / CẬP NHẬT TÀI KHOẢN -->
@@ -485,10 +486,11 @@
               <input id="staffImportInput" type="file" accept=".xlsx" hidden />
             </div>
           </div>
-          <div class="admin-management-layout">
+          <div class="admin-management-layout split-layout no-detail" id="staffSplitLayout">
             <div class="admin-table-wrap">
               <div class="admin-list" id="staffTable"></div>
             </div>
+            <aside class="admin-side-detail" id="staffDetailPanel" hidden></aside>
           </div>
 
           <!-- MODAL THÊM / CẬP NHẬT NHÂN VIÊN -->
@@ -561,10 +563,11 @@
               <input id="customersImportInput" type="file" accept=".xlsx" hidden />
             </div>
           </div>
-          <div class="admin-management-layout">
+          <div class="admin-management-layout split-layout no-detail" id="customerSplitLayout">
             <div class="admin-table-wrap">
               <div class="admin-list" id="customersTable"></div>
             </div>
+            <aside class="admin-side-detail" id="customerDetailPanel" hidden></aside>
           </div>
 
           <!-- MODAL THÊM / CẬP NHẬT KHÁCH HÀNG -->
@@ -670,79 +673,87 @@
             </div>
           </form>
 
-          <div class="admin-management-layout">
+          <div class="admin-management-layout split-layout no-detail" id="productSplitLayout">
             <div class="admin-table-wrap">
               <div class="admin-list" id="productsTable"></div>
             </div>
-          </div>
-
-          <!-- MODAL THÊM / CẬP NHẬT SẢN PHẨM -->
-          <div class="admin-modal-backdrop" id="productsModal" hidden>
-            <div class="admin-modal">
-              <div class="admin-modal-header">
-                <h3 id="productFormTitle">Thông tin sản phẩm</h3>
-                <button type="button" class="admin-modal-close" data-close-modal="productsModal">&times;</button>
-              </div>
-              <form id="productForm" class="admin-form">
-                <input type="hidden" name="id" />
-                <label>Tên sản phẩm
-                  <select name="name" id="productNameSelect" required>
-                    <option value="">-- Chọn tên sản phẩm --</option>
-                  </select>
-                </label>
-                <label>Danh mục
-                  <select name="categoryId" id="productCategorySelect">
-                    <option value="1">Nhẫn cưới & Cặp</option>
-                    <option value="2">Dây chuyền</option>
-                    <option value="3">Hoa tai</option>
-                    <option value="4">Lắc & Vòng tay</option>
-                    <option value="5">Kim cương viên</option>
-                  </select>
-                </label>
-                <label>Giá bán niêm yết (VNĐ)<input name="price" type="number" min="0" placeholder="15000000"
-                    required /></label>
-                <label>Số lượng tồn kho<input name="stock" id="productStockInput" type="number" min="0" value="0"
-                    readonly style="background:#f3f4f6; color:#6b7280; cursor:not-allowed;" required /></label>
-                <div style="display:flex; flex-direction:column; gap:6px;">
-                  <span style="font-size:12px; font-weight:600; color:var(--admin-muted);">Hình ảnh sản phẩm</span>
-                  <input type="hidden" name="image" id="productImageHidden" />
-                  <input type="file" id="productImageFileInput" accept="image/*" hidden />
-                  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                    <button type="button" class="admin-secondary-btn" id="productImageUploadBtn">
-                      Upload Image
+            <aside class="admin-side-detail" id="productDetailPanel" hidden>
+              <div class="profile-sf-wrap">
+                <div class="inv-sf-topbar">
+                  <div class="inv-sf-topbar-left">
+                    <h3 class="inv-sf-title" id="productFormTitle">Thông tin sản phẩm</h3>
+                  </div>
+                  <button type="button" class="inv-sf-close" onclick="closeProductDetail()" title="Đóng">&times;</button>
+                </div>
+                <form id="productForm">
+                  <input type="hidden" name="id" />
+                  <div class="profile-sf-body">
+                    <label class="profile-sf-field">
+                      Tên sản phẩm
+                      <select name="name" id="productNameSelect" required>
+                        <option value="">-- Chọn tên sản phẩm --</option>
+                      </select>
+                    </label>
+                    <div class="profile-sf-grid-2">
+                      <label class="profile-sf-field">
+                        Danh mục
+                        <select name="categoryId" id="productCategorySelect">
+                          <option value="1">Nhẫn cưới &amp; Cặp</option>
+                          <option value="2">Dây chuyền</option>
+                          <option value="3">Hoa tai</option>
+                          <option value="4">Lắc &amp; Vòng tay</option>
+                          <option value="5">Kim cương viên</option>
+                        </select>
+                      </label>
+                      <label class="profile-sf-field">
+                        Số lượng tồn kho
+                        <input name="stock" id="productStockInput" type="number" min="0" value="0" readonly required />
+                      </label>
+                    </div>
+                    <div class="profile-sf-grid-2">
+                      <label class="profile-sf-field">
+                        Giá bán niêm yết (VNĐ)
+                        <input name="price" type="number" min="0" placeholder="15000000" required />
+                      </label>
+                      <label class="profile-sf-field" id="productStatusWrap" style="display:none;">
+                        Trạng thái kinh doanh
+                        <select name="status" id="productStatusSelect">
+                          <option value="Đang mở bán">Đang mở bán</option>
+                          <option value="Hết hàng tạm thời">Hết hàng tạm thời</option>
+                          <option value="Tạm ngừng kinh doanh">Tạm ngừng kinh doanh</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div class="profile-sf-field">
+                      <span>Hình ảnh sản phẩm</span>
+                      <input type="hidden" name="image" id="productImageHidden" />
+                      <input type="file" id="productImageFileInput" accept="image/*" hidden />
+                      <div class="product-sf-upload-row">
+                        <button type="button" class="admin-secondary-btn" id="productImageUploadBtn">
+                          Upload Image
+                        </button>
+                        <div id="productImagePreviewWrap" style="display:none;">
+                          <img id="productImagePreview" alt="Xem trước hình ảnh"
+                            style="width:52px; height:52px; border-radius:8px; object-fit:cover; border:1px solid #d5ded4; display:block;" />
+                        </div>
+                      </div>
+                    </div>
+                    <label class="profile-sf-field">
+                      Mô tả chi tiết
+                      <textarea name="description" rows="2" placeholder="Nhập mô tả chi tiết sản phẩm..."></textarea>
+                    </label>
+                  </div>
+                  <div class="profile-sf-footer">
+                    <button type="button" class="admin-secondary-btn" data-reset="products">
+                      Hủy
+                    </button>
+                    <button type="submit" class="admin-primary-btn">
+                      Lưu sản phẩm
                     </button>
                   </div>
-                  <div id="productImagePreviewWrap" style="margin-top:6px; display:none;">
-                    <img id="productImagePreview" alt="Xem trước hình ảnh"
-                      style="max-width:140px; max-height:140px; border-radius:8px; object-fit:cover; border:1px solid #d5ded4;" />
-                  </div>
-                </div>
-                <label>Mô tả chi tiết<textarea name="description" rows="2" style="
-                        width: 100%;
-                        padding: 8px;
-                        border: 1px solid #dce1da;
-                        font-size: 12px;
-                      "></textarea>
-                </label>
-                <label id="productStatusWrap" style="display:none;">Trạng thái kinh doanh
-                  <select name="status" id="productStatusSelect">
-                    <option value="Đang mở bán">Đang mở bán</option>
-                    <option value="Hết hàng tạm thời">Hết hàng tạm thời</option>
-                    <option value="Tạm ngừng kinh doanh">
-                      Tạm ngừng kinh doanh
-                    </option>
-                  </select>
-                </label>
-                <div class="admin-form-actions">
-                  <button type="button" class="admin-secondary-btn" data-reset="products">
-                    Hủy
-                  </button>
-                  <button type="submit" class="admin-primary-btn">
-                    Lưu sản phẩm
-                  </button>
-                </div>
-              </form>
-            </div>
+                </form>
+              </div>
+            </aside>
           </div>
         </section>
       </div>
@@ -1747,7 +1758,7 @@
   <script src="../shared/js/pdf-export.js?v=20261209_1"></script>
   <script src="js/import-utils.js?v=20261207_1"></script>
   <script defer src="js/advanced-search.js?v=20261206_2"></script>
-  <script defer src="js/admin.js?v=20261210_3"></script>
+  <script defer src="js/admin.js?v=20261211_10"></script>
 </body>
 
 </html>

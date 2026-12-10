@@ -31,7 +31,6 @@ const ROLE_MODULES = {
 const SCOPES = {
   SALES_STAFF: {
     staffSelfOnly: true,
-    canToggleCustomerActive: true,
   },
   WAREHOUSE_STAFF: {
     productStockOnly: true,

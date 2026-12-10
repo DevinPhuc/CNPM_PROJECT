@@ -101,7 +101,6 @@ test("getScopes returns only the scopes attached to the role", () => {
   assert.deepEqual(getScopes(["ADMIN"]), {});
   assert.deepEqual(getScopes(["SALES_STAFF"]), {
     staffSelfOnly: true,
-    canToggleCustomerActive: true,
   });
   assert.deepEqual(getScopes(["WAREHOUSE_STAFF"]), {
     productStockOnly: true,

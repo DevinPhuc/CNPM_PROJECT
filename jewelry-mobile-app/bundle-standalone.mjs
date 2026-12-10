@@ -35,4 +35,19 @@ fs.writeFileSync(path.join(androidAssetsDir, "index.html"), html, "utf8");
 fs.writeFileSync(path.join(__dirname, "preview.html"), html, "utf8");
 fs.writeFileSync(path.join(__dirname, "..", "client", "mobile-app.html"), html, "utf8");
 
+// Đồng bộ thư mục ảnh thật ../shared/images vào Android APK assets và thư mục public/preview
+const srcSharedImages = path.join(__dirname, "..", "shared", "images");
+if (fs.existsSync(srcSharedImages)) {
+  const targets = [
+    path.join(androidAssetsDir, "shared", "images"),
+    path.join(__dirname, "public", "shared", "images"),
+    path.join(__dirname, "shared", "images"),
+  ];
+  for (const dest of targets) {
+    fs.mkdirSync(dest, { recursive: true });
+    fs.cpSync(srcSharedImages, dest, { recursive: true, force: true });
+  }
+  console.log("Synced shared/images to Android assets, public/shared/images, and shared/images");
+}
+
 console.log("Synced standalone bundle to Android assets, preview.html, and client/mobile-app.html (" + html.length + " bytes)");

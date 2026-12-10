@@ -146,7 +146,18 @@
     showAccountInvalidModal();
   }
 
+  const recentClientToasts = new Map();
   function toast(message, type = "") {
+    const key = `${type}|${String(message || "")}`;
+    const now = Date.now();
+    const lastShown = recentClientToasts.get(key) || 0;
+    if (now - lastShown < 3500) return;
+    recentClientToasts.set(key, now);
+    if (recentClientToasts.size > 40) {
+      for (const [k, ts] of recentClientToasts.entries()) {
+        if (now - ts >= 3500) recentClientToasts.delete(k);
+      }
+    }
     let box = $("#toasts");
     if (!box) {
       box = document.createElement("div");
@@ -161,40 +172,34 @@
   }
 
   function confirm(message) {
-    const dlg = $("#confirmDialog");
-    if (!dlg) {
-      const newDlg = document.createElement("div");
-      newDlg.id = "confirmDialog";
-      newDlg.style = `
-        position: fixed;
-        top: 0; left: 0; right: 0; bottom: 0;
-        background: rgba(0,0,0,0.4);
-        display: flex; align-items: center; justify-content: center;
-        padding: 20px;
-      `;
-      newDlg.innerHTML = `
-        <div style="
-          background: white; padding: 24px 32px; border-radius: 12px;
-          max-width: 400px; text-align: center; width: 90%;
-          border: 1px solid #e5e7eb;
-        ">
-          <p style="margin: 0 0 24px; font-size: 14px; color: #374151;">${message}</p>
-          <div style="display: flex; gap: 12px; justify-content: center;">
-            <button id="confirmYes" style="flex: 1; padding: 8px 16px; background: #18181b; color: white; border: none; border-radius: 6px; cursor: pointer;">Có</button>
-            <button id="confirmNo" style="flex: 1; padding: 8px 16px; background: transparent; color: #6b7280; border: 1px solid #d1d5db; border-radius: 6px; cursor: pointer;">Không</button>
-          </div>
+    const existing = $("#confirmDialog");
+    if (existing) existing.remove();
+    const dlg = document.createElement("dialog");
+    dlg.id = "confirmDialog";
+    dlg.className = "dlg";
+    dlg.style.cssText = "max-width:400px;width:90%;padding:0;border-radius:16px;border:1px solid #e7dfd0;box-shadow:0 24px 48px rgba(15,23,42,0.25);";
+    dlg.innerHTML = `
+      <div style="background:#ffffff;padding:26px 28px 24px;text-align:center;">
+        <p style="margin:0 0 22px;font-size:15px;font-weight:600;color:#1e293b;line-height:1.5;">${esc(message)}</p>
+        <div style="display:flex;gap:12px;justify-content:center;">
+          <button type="button" id="confirmYes" class="btn gold" style="flex:1;padding:10px 16px;">Có</button>
+          <button type="button" id="confirmNo" class="btn outline" style="flex:1;padding:10px 16px;">Không</button>
         </div>
-      `;
-      document.body.appendChild(newDlg);
-      dlg = newDlg;
-    }
+      </div>
+    `;
+    document.body.appendChild(dlg);
+    dlg.addEventListener("cancel", (e) => e.preventDefault());
+    if (typeof dlg.showModal === "function") dlg.showModal();
     const yesBtn = dlg.querySelector("#confirmYes");
     const noBtn = dlg.querySelector("#confirmNo");
     return new Promise((resolve) => {
-      const handleYes = () => { dlg.remove(); resolve(true); };
-      const handleNo = () => { dlg.remove(); resolve(false); };
-      if (yesBtn) yesBtn.onclick = handleYes;
-      if (noBtn) noBtn.onclick = handleNo;
+      const cleanup = (val) => {
+        if (dlg.open) dlg.close();
+        dlg.remove();
+        resolve(val);
+      };
+      if (yesBtn) yesBtn.onclick = () => cleanup(true);
+      if (noBtn) noBtn.onclick = () => cleanup(false);
     });
   }
 
@@ -642,8 +647,9 @@
           </nav>
           <span class="spacer"></span>
           <form class="nav-search" id="navSearch" role="search">
-            <input type="search" name="q" placeholder="Tìm trang sức…" aria-label="Tìm kiếm">
+            <input type="search" name="q" placeholder="Tìm trang sức…" aria-label="Tìm kiếm" autocomplete="off">
             <button type="submit" aria-label="Tìm">⌕</button>
+            <div class="nav-search-dropdown" id="navSearchDropdown" hidden></div>
           </form>
           <div class="nav-actions">
             <div id="accountSlot"></div>
@@ -654,9 +660,98 @@
       $("#navToggle").addEventListener("click", () =>
         $("#navLinks").classList.toggle("open"),
       );
-      $("#navSearch").addEventListener("submit", (e) => {
+      const navSearchForm = $("#navSearch");
+      const navSearchInput = navSearchForm?.querySelector('input[name="q"]');
+      const navSearchDropdown = $("#navSearchDropdown");
+      let searchTimer = null;
+      let searchSeq = 0;
+
+      const hideSearchDropdown = () => {
+        if (navSearchDropdown) navSearchDropdown.hidden = true;
+      };
+
+      const fetchSearchSuggestions = async (rawQuery) => {
+        const q = String(rawQuery || "").trim();
+        if (!q || !navSearchDropdown) {
+          hideSearchDropdown();
+          return;
+        }
+        const seq = ++searchSeq;
+        try {
+          const data = await api(
+            "/products?q=" + encodeURIComponent(q) + "&size=6",
+          );
+          if (seq !== searchSeq) return;
+          const list = Array.isArray(data?.items) ? data.items : [];
+          if (!list.length) {
+            navSearchDropdown.innerHTML =
+              '<div class="nav-search-empty">Không tìm thấy sản phẩm phù hợp</div>';
+            navSearchDropdown.hidden = false;
+            return;
+          }
+          navSearchDropdown.innerHTML = list
+            .map((p) => {
+              const stockQty = Number(p.stock ?? p.stockQuantity ?? 0);
+              const stockText =
+                stockQty > 0
+                  ? `Hiện có: ${stockQty} sản phẩm`
+                  : "Hết hàng";
+              return `
+                <a class="nav-search-item" href="product.html?id=${encodeURIComponent(p.id)}">
+                  <img class="nav-search-thumb" src="${esc(p.image)}" alt="${esc(p.name)}">
+                  <div class="nav-search-meta">
+                    <span class="nav-search-name">${esc(p.name)}</span>
+                    <span class="nav-search-stock ${stockQty > 0 ? "" : "is-out"}">${stockText}</span>
+                  </div>
+                </a>`;
+            })
+            .join("");
+          navSearchDropdown.hidden = false;
+        } catch {
+          if (seq === searchSeq) hideSearchDropdown();
+        }
+      };
+
+      if (navSearchInput) {
+        navSearchInput.addEventListener("input", () => {
+          clearTimeout(searchTimer);
+          const val = navSearchInput.value.trim();
+          if (!val) {
+            searchSeq++;
+            hideSearchDropdown();
+            return;
+          }
+          searchTimer = setTimeout(() => fetchSearchSuggestions(val), 180);
+        });
+        navSearchInput.addEventListener("focus", () => {
+          if (navSearchInput.value.trim() && navSearchDropdown?.innerHTML) {
+            navSearchDropdown.hidden = false;
+          }
+        });
+        navSearchInput.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") hideSearchDropdown();
+        });
+      }
+
+      navSearchDropdown?.addEventListener("click", (e) => {
+        const item = e.target.closest("a.nav-search-item");
+        if (item) {
+          if (navSearchInput) navSearchInput.value = "";
+          hideSearchDropdown();
+        }
+      });
+
+      document.addEventListener("click", (e) => {
+        if (navSearchForm && !navSearchForm.contains(e.target)) {
+          hideSearchDropdown();
+        }
+      });
+
+      navSearchForm.addEventListener("submit", (e) => {
         e.preventDefault();
-        const q = new FormData(e.target).get("q").trim();
+        const q = (navSearchInput?.value || "").trim();
+        if (navSearchInput) navSearchInput.value = "";
+        hideSearchDropdown();
         navigate("shop.html" + (q ? "?q=" + encodeURIComponent(q) : ""));
       });
 
@@ -1465,7 +1560,25 @@
     }
   }
 
+  const recentClientEvents = new Map();
   function handleIncomingRealtime(type, data, notifyChannel = false) {
+    let eventKey = type;
+    try {
+      const idPart =
+        data?.orderId ?? data?.id ?? data?.receiptId ?? data?.userId ?? "";
+      const statusPart = data?.status ?? data?.action ?? data?.isActive ?? "";
+      eventKey = `${type}|${idPart}|${statusPart}`;
+    } catch {}
+    const now = Date.now();
+    const lastAt = recentClientEvents.get(eventKey) || 0;
+    if (now - lastAt < 2500) return;
+    recentClientEvents.set(eventKey, now);
+    if (recentClientEvents.size > 50) {
+      for (const [k, ts] of recentClientEvents.entries()) {
+        if (now - ts >= 2500) recentClientEvents.delete(k);
+      }
+    }
+
     if (notifyChannel && realtimeChannel) {
       try {
         realtimeChannel.postMessage({ type, data, timestamp: Date.now() });
@@ -1586,6 +1699,7 @@
     $$,
     dateVN,
     toast,
+    confirm,
     ready,
     state,
     productCard,

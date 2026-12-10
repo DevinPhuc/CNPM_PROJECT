@@ -10,7 +10,28 @@
     ["credit_card", "Thẻ quốc tế Visa / MasterCard / JCB", "Thanh toán trực tuyến bảo mật chuẩn PCI-DSS."],
   ];
 
-  let cart, addresses = [], method = "cod", voucher = null, availablePromotions = [], showManualCodeInput = false;
+  let cart, addresses = [], selectedAddressId = null, method = "cod", voucher = null, availablePromotions = [], showManualCodeInput = false;
+
+  function applyAddressSelection(addr) {
+    if (!addr) {
+      selectedAddressId = null;
+      orderInfo.address = "";
+      return;
+    }
+    selectedAddressId = addr.address_id;
+    orderInfo.recipientName = addr.recipient_name || Jewels.state.user?.name || "";
+    orderInfo.phone = addr.phone || Jewels.state.user?.phone || "";
+    orderInfo.address = addr.address_line || "";
+  }
+
+  function getSelectedAddress() {
+    if (!addresses.length) return null;
+    return (
+      addresses.find((a) => String(a.address_id) === String(selectedAddressId)) ||
+      addresses.find((a) => a.is_default) ||
+      addresses[0]
+    );
+  }
 
   // Chế độ "Mua ngay" từ trang chi tiết sản phẩm: chỉ thanh toán đúng 1 sản phẩm đó, không lấy giỏ hàng
   const urlParams = new URLSearchParams(location.search);
@@ -92,8 +113,15 @@
         api("/promotions/available" + buyNowQuery).catch(() => ({ items: [] })),
       ]);
       cart = cartData;
-      addresses = addrData;
+      addresses = Array.isArray(addrData) ? addrData : [];
       availablePromotions = promoData?.items || [];
+      if (addresses.length > 0) {
+        const preferred = addresses.find((a) => a.is_default) || addresses[0];
+        applyAddressSelection(preferred);
+      } else {
+        selectedAddressId = null;
+        orderInfo.address = "";
+      }
     } catch (e) {
       root.innerHTML = `<div class="empty"><h3>${esc(e.message)}</h3></div>`;
       return;
@@ -281,11 +309,37 @@
                 <small class="muted" style="font-size:0.78rem">Số điện thoại để shipper liên hệ giao hàng</small>
               </label>
 
-              <label class="field wide">
-                Địa chỉ nhận hàng chi tiết
-                <input id="orderAddress" name="address" required placeholder="Số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành..." value="${esc(orderInfo.address)}">
-                <small class="muted" style="font-size:0.78rem">Vui lòng cung cấp địa chỉ nhận hàng chính xác</small>
-              </label>
+              <div class="field wide">
+                <span style="display:block;font-weight:600;margin-bottom:6px">Địa chỉ nhận hàng</span>
+                <input type="hidden" id="orderAddress" name="address" value="${esc(orderInfo.address)}">
+                ${(() => {
+                  const selAddr = getSelectedAddress();
+                  if (selAddr) {
+                    return `
+                      <div class="checkout-addr-box">
+                        <div class="checkout-addr-info">
+                          <div class="checkout-addr-top">
+                            <strong>${esc(selAddr.recipient_name)}</strong>
+                            <span>·</span>
+                            <span>${esc(selAddr.phone)}</span>
+                            ${selAddr.is_default ? '<span class="pill">Mặc định</span>' : ""}
+                          </div>
+                          <div class="checkout-addr-line">${esc(selAddr.address_line)}</div>
+                        </div>
+                        <button type="button" class="checkout-addr-change-btn" id="changeAddressBtn">Thay đổi địa chỉ</button>
+                      </div>
+                      <div class="checkout-pick-toast-wrap">
+                        <div id="checkoutMainAddrToast" class="checkout-pick-toast" role="status" aria-live="polite" hidden></div>
+                      </div>
+                    `;
+                  }
+                  return `
+                    <button type="button" class="checkout-addr-empty" id="addFirstAddressBtn" title="Thêm địa chỉ nhận hàng" aria-label="Thêm địa chỉ nhận hàng">
+                      <span class="checkout-addr-plus">+</span>
+                    </button>
+                  `;
+                })()}
+              </div>
             </div>
             <p class="feedback" id="orderInfoFb" style="margin-top:10px"></p>
           </section>
@@ -510,6 +564,14 @@
       if (btn.id === "toggleManualCode") {
         showManualCodeInput = !showManualCodeInput;
         render();
+        return;
+      }
+      if (btn.id === "addFirstAddressBtn") {
+        openCheckoutAddAddressModal();
+        return;
+      }
+      if (btn.id === "changeAddressBtn") {
+        openCheckoutPickAddressModal();
         return;
       }
       if (btn.id === "placeOrder") {
@@ -1056,13 +1118,6 @@
       },
     });
 
-    Jewels.broadcast("ORDER_CREATED", {
-      orderId: r.orderId,
-      total: r.total,
-      customer: recipientName,
-      phone,
-    });
-
     await refreshCartCount();
 
     // Tải chi tiết đơn vừa lập
@@ -1386,13 +1441,6 @@
         },
       });
 
-      Jewels.broadcast("ORDER_CREATED", {
-        orderId: r.orderId,
-        total: r.total,
-        customer: recipientName,
-        phone,
-      });
-
       await refreshCartCount();
 
       // Tải chi tiết đơn vừa lập để render hóa đơn đầy đủ
@@ -1409,6 +1457,303 @@
       btn.textContent = "Xác nhận đặt hàng & Lập hóa đơn →";
     }
   }
+
+  let editingAddressId = null;
+  let returnToPickerAfterAddrModal = false;
+  let pendingPickAddressId = null;
+  let pickAddrToastTimer = null;
+  let mainAddrToastTimer = null;
+
+  function showPickAddressToast(message) {
+    const el = $("#checkoutPickAddrToast");
+    if (!el) return;
+    clearTimeout(pickAddrToastTimer);
+    el.textContent = message;
+    el.hidden = false;
+    pickAddrToastTimer = setTimeout(() => {
+      el.hidden = true;
+    }, 3200);
+  }
+
+  function showMainAddressToast(message) {
+    const el = $("#checkoutMainAddrToast");
+    if (!el) return;
+    clearTimeout(mainAddrToastTimer);
+    el.textContent = message;
+    el.hidden = false;
+    mainAddrToastTimer = setTimeout(() => {
+      el.hidden = true;
+    }, 3200);
+  }
+
+  function openCheckoutAddAddressModal(addrToEdit = null, returnToPicker = false) {
+    const dlg = $("#checkoutAddrModal");
+    const form = $("#checkoutAddrForm");
+    if (!dlg || !form) return;
+    editingAddressId = addrToEdit?.address_id || null;
+    returnToPickerAfterAddrModal = Boolean(returnToPicker);
+    form.reset();
+    const titleEl = $("#checkoutAddrTitle");
+    if (titleEl) titleEl.textContent = addrToEdit ? "Chỉnh sửa địa chỉ" : "Thêm địa chỉ";
+    const fb = $("#checkoutAddrFb");
+    if (fb) fb.textContent = "";
+    const lineErr = $("#checkoutAddrLineErr");
+    if (lineErr) lineErr.textContent = "";
+    const backBtn = $("#checkoutAddrBackBtn");
+    if (backBtn) backBtn.hidden = !(returnToPicker || addresses.length > 0);
+    if (form.recipient_name) {
+      form.recipient_name.value =
+        addrToEdit?.recipient_name || orderInfo.recipientName || Jewels.state.user?.name || "";
+    }
+    if (form.phone) {
+      form.phone.value =
+        addrToEdit?.phone || orderInfo.phone || Jewels.state.user?.phone || "";
+    }
+    if (form.address_line) form.address_line.value = addrToEdit?.address_line || "";
+    if (form.is_default) form.is_default.checked = Boolean(addrToEdit?.is_default);
+    if (typeof dlg.showModal === "function") dlg.showModal();
+  }
+
+  function renderPickAddressList() {
+    const listEl = $("#checkoutPickAddrList");
+    if (!listEl) return;
+    const activeId =
+      pendingPickAddressId != null
+        ? pendingPickAddressId
+        : getSelectedAddress()?.address_id;
+    const sorted = [...addresses].sort((a, b) => (b.is_default ? 1 : 0) - (a.is_default ? 1 : 0));
+    listEl.style.overflowY = sorted.length > 5 ? "auto" : "visible";
+    listEl.style.maxHeight = sorted.length > 5 ? "416px" : "none";
+    listEl.innerHTML = sorted
+      .map((a) => {
+        const isSel = activeId != null && String(activeId) === String(a.address_id);
+        return `
+          <div class="checkout-addr-pick-item ${isSel ? "is-selected" : ""}" data-pick-addr-id="${a.address_id}" role="button" tabindex="0">
+            <div class="checkout-addr-info">
+              <div class="checkout-addr-top">
+                <strong>${esc(a.recipient_name)}</strong>
+                <span>·</span>
+                <span>${esc(a.phone)}</span>
+                ${a.is_default ? '<span class="pill">Mặc định</span>' : ""}
+              </div>
+              <div class="checkout-addr-line">${esc(a.address_line)}</div>
+            </div>
+            <div class="checkout-addr-actions">
+              <button type="button" class="checkout-addr-edit-btn" data-edit-addr-id="${a.address_id}">Chỉnh sửa</button>
+              <button type="button" class="checkout-addr-del-btn" data-del-addr-id="${a.address_id}" title="Xóa địa chỉ" aria-label="Xóa địa chỉ">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                  <path d="M10 11v6"></path>
+                  <path d="M14 11v6"></path>
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                </svg>
+              </button>
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  function openCheckoutPickAddressModal(presetId = null) {
+    const dlg = $("#checkoutPickAddrModal");
+    if (!dlg) return;
+    pendingPickAddressId =
+      presetId != null ? presetId : (getSelectedAddress()?.address_id || null);
+    renderPickAddressList();
+    if (!dlg.open && typeof dlg.showModal === "function") dlg.showModal();
+  }
+
+  // Gắn sự kiện cho 2 hộp thoại địa chỉ trên trang thanh toán
+  const checkoutAddrModal = $("#checkoutAddrModal");
+  const checkoutPickAddrModal = $("#checkoutPickAddrModal");
+  const checkoutAddrForm = $("#checkoutAddrForm");
+
+  // Form chọn địa chỉ: chỉ cập nhật địa chỉ ở trang thanh toán khi bấm nút Xác nhận; bấm × giữ nguyên địa chỉ ban đầu
+  checkoutPickAddrModal?.addEventListener("click", (e) => {
+    const confirmBtn = e.target.closest("#confirmPickAddrBtn");
+    if (confirmBtn) {
+      const confirmed =
+        addresses.find((a) => String(a.address_id) === String(pendingPickAddressId)) ||
+        getSelectedAddress();
+      if (confirmed) applyAddressSelection(confirmed);
+      pendingPickAddressId = null;
+      checkoutPickAddrModal.close();
+      render();
+      showMainAddressToast("Cập nhật địa chỉ thành công !");
+      return;
+    }
+    if (e.target.closest("[data-close]")) {
+      pendingPickAddressId = null;
+      checkoutPickAddrModal.close();
+    }
+  });
+
+  checkoutPickAddrModal?.addEventListener("cancel", () => {
+    pendingPickAddressId = null;
+  });
+
+  // Form thêm / chỉnh sửa địa chỉ: bấm × hoặc nút Quay lại sẽ quay lại form chọn địa chỉ
+  checkoutAddrModal?.addEventListener("click", (e) => {
+    if (e.target.closest("[data-close]") || e.target.closest("#checkoutAddrBackBtn")) {
+      checkoutAddrModal.close();
+      if (returnToPickerAfterAddrModal || addresses.length > 0) {
+        openCheckoutPickAddressModal(pendingPickAddressId);
+      }
+    }
+  });
+
+  $("#checkoutPickAddrList")?.addEventListener("click", async (e) => {
+    const delBtn = e.target.closest("[data-del-addr-id]");
+    if (delBtn) {
+      e.stopPropagation();
+      const delId = delBtn.dataset.delAddrId;
+      delBtn.disabled = true;
+      try {
+        await api("/addresses/" + delId, { method: "DELETE" });
+        const updatedList = await api("/addresses");
+        addresses = Array.isArray(updatedList) ? updatedList : [];
+        if (addresses.length === 0) {
+          pendingPickAddressId = null;
+          applyAddressSelection(null);
+          checkoutPickAddrModal?.close();
+          render();
+          return;
+        }
+        if (String(selectedAddressId) === String(delId)) {
+          const fallback = addresses.find((a) => a.is_default) || addresses[0];
+          applyAddressSelection(fallback);
+          render();
+        }
+        if (String(pendingPickAddressId) === String(delId)) {
+          pendingPickAddressId = getSelectedAddress()?.address_id || addresses[0].address_id;
+        }
+        renderPickAddressList();
+        showPickAddressToast("Đã xóa địa chỉ!");
+      } catch (err) {
+        showPickAddressToast(err.message || "Không thể xóa địa chỉ.");
+      } finally {
+        delBtn.disabled = false;
+      }
+      return;
+    }
+    const editBtn = e.target.closest("[data-edit-addr-id]");
+    if (editBtn) {
+      e.stopPropagation();
+      const targetAddr = addresses.find(
+        (a) => String(a.address_id) === String(editBtn.dataset.editAddrId),
+      );
+      if (targetAddr) {
+        checkoutPickAddrModal?.close();
+        openCheckoutAddAddressModal(targetAddr, true);
+      }
+      return;
+    }
+    const item = e.target.closest("[data-pick-addr-id]");
+    if (!item) return;
+    const picked = addresses.find((a) => String(a.address_id) === String(item.dataset.pickAddrId));
+    if (picked) {
+      // Chỉ đánh dấu chọn tạm trong form, chưa cập nhật trang thanh toán cho đến khi bấm Xác nhận
+      pendingPickAddressId = picked.address_id;
+      renderPickAddressList();
+    }
+  });
+
+  $("#openAddAddrFromPickerBtn")?.addEventListener("click", () => {
+    checkoutPickAddrModal?.close();
+    openCheckoutAddAddressModal(null, true);
+  });
+
+  checkoutAddrForm?.querySelector('input[name="phone"]')?.addEventListener("input", (e) => {
+    e.target.value = e.target.value.replace(/\D/g, "").slice(0, 10);
+  });
+
+  checkoutAddrForm?.querySelector('input[name="address_line"]')?.addEventListener("input", () => {
+    const lineErr = $("#checkoutAddrLineErr");
+    if (lineErr) lineErr.textContent = "";
+  });
+
+  checkoutAddrForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fb = $("#checkoutAddrFb");
+    const lineErr = $("#checkoutAddrLineErr");
+    if (fb) fb.textContent = "";
+    if (lineErr) lineErr.textContent = "";
+    const fd = new FormData(checkoutAddrForm);
+    const recipient_name = String(fd.get("recipient_name") || "").trim();
+    const phone = String(fd.get("phone") || "").trim().replace(/\D/g, "");
+    const address_line = String(fd.get("address_line") || "").trim();
+    const is_default = checkoutAddrForm.is_default?.checked || false;
+
+    if (!recipient_name) {
+      if (fb) fb.textContent = "Vui lòng nhập tên người nhận.";
+      return;
+    }
+    if (!/^\d{10}$/.test(phone)) {
+      if (fb) fb.textContent = "Số điện thoại phải bao gồm đúng 10 chữ số.";
+      return;
+    }
+    if (!address_line) {
+      if (lineErr) lineErr.textContent = "Vui lòng nhập địa chỉ nhận hàng.";
+      return;
+    }
+
+    const normAddr = address_line.replace(/\s+/g, " ").toLowerCase();
+    const isDuplicateAddr = addresses.some(
+      (a) =>
+        String(a.address_id) !== String(editingAddressId || "") &&
+        String(a.address_line || "").trim().replace(/\s+/g, " ").toLowerCase() === normAddr,
+    );
+    if (isDuplicateAddr) {
+      if (lineErr) {
+        lineErr.textContent =
+          "Địa chỉ đã tồn tại trong danh địa chỉ của bạn. Vui lòng nhập lại";
+      }
+      checkoutAddrForm.address_line?.focus();
+      return;
+    }
+
+    const submitBtn = checkoutAddrForm.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      let saved;
+      if (editingAddressId) {
+        saved = await api("/addresses/" + editingAddressId, {
+          method: "PUT",
+          body: { recipient_name, phone, address_line, is_default },
+        });
+      } else {
+        saved = await api("/addresses", {
+          method: "POST",
+          body: { recipient_name, phone, address_line, is_default },
+        });
+      }
+      const updatedList = await api("/addresses");
+      addresses = Array.isArray(updatedList) ? updatedList : [];
+      const savedId = editingAddressId || saved?.address_id || saved?.id;
+      const targetAddr =
+        (savedId ? addresses.find((a) => String(a.address_id) === String(savedId)) : null) ||
+        addresses.find((a) => a.address_line === address_line && a.phone === phone) ||
+        addresses[addresses.length - 1];
+      const wasEditing = Boolean(editingAddressId);
+      const hadNoAddressBefore = !selectedAddressId;
+      if (targetAddr && (hadNoAddressBefore || (wasEditing && String(targetAddr.address_id) === String(selectedAddressId)))) {
+        applyAddressSelection(targetAddr);
+        render();
+      }
+      editingAddressId = null;
+      checkoutAddrModal?.close();
+      // Sau khi thêm / sửa địa chỉ thành công -> quay về form chọn địa chỉ nhận hàng (tô chọn tạm địa chỉ mới, chỉ cập nhật trang thanh toán khi bấm Xác nhận)
+      openCheckoutPickAddressModal(targetAddr?.address_id || pendingPickAddressId);
+      showPickAddressToast(
+        wasEditing ? "Cập nhật địa chỉ thành công!" : "Thêm địa chỉ thành công!",
+      );
+    } catch (err) {
+      if (fb) fb.textContent = err.message || "Không thể lưu địa chỉ.";
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
 
   onLogin(load);
   await ready;

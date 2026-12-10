@@ -214,12 +214,15 @@ function calculatePromotionWaterfall({
     }
   }
 
-  // Nếu voucher được phát riêng cho danh sách khách hàng cụ thể -> chỉ khách trong danh sách mới dùng được
+  // Nếu voucher được phát riêng cho danh sách khách hàng cụ thể -> chỉ khách trong danh sách mới dùng được (và mỗi tài khoản chỉ dùng 1 lần trừ khi Admin/NV hủy đơn reset lại)
   if (hasVoucherRule && grants.length > 0) {
     const uidStr = String(uid || "");
-    const allowed = grants.some((g) => String(g.customerId) === uidStr);
-    if (!allowed) {
+    const grant = grants.find((g) => String(g.customerId) === uidStr);
+    if (!grant) {
       return { eligible: false, error: "Voucher này chỉ áp dụng riêng cho khách hàng được phát mã." };
+    }
+    if (grant.usedAt) {
+      return { eligible: false, error: "Bạn đã sử dụng voucher này rồi." };
     }
   }
 
@@ -407,6 +410,49 @@ function calculatePromotionWaterfall({
   };
 }
 
+function isIssuedVoucher(discountId) {
+  if (!discountId) return false;
+  const meta = readPromoMeta();
+  const entry = meta[String(discountId)];
+  return Boolean(entry && Array.isArray(entry.voucherGrants) && entry.voucherGrants.length > 0);
+}
+
+function markIssuedVoucherUsed(discountId, customerId, orderId = null) {
+  if (!discountId || !customerId) return false;
+  const meta = readPromoMeta();
+  const key = String(discountId);
+  const entry = meta[key];
+  if (!entry || !Array.isArray(entry.voucherGrants) || !entry.voucherGrants.length) return false;
+  const cid = String(customerId);
+  const grant = entry.voucherGrants.find((g) => String(g.customerId) === cid);
+  if (!grant) return true;
+  if (!grant.usedAt) {
+    grant.usedAt = new Date().toISOString();
+  }
+  if (orderId != null && !grant.usedOrderId) {
+    grant.usedOrderId = Number(orderId);
+  }
+  meta[key] = entry;
+  writePromoMeta(meta);
+  return true;
+}
+
+function resetIssuedVoucherUsage(discountId, customerId) {
+  if (!discountId || !customerId) return false;
+  const meta = readPromoMeta();
+  const key = String(discountId);
+  const entry = meta[key];
+  if (!entry || !Array.isArray(entry.voucherGrants) || !entry.voucherGrants.length) return false;
+  const cid = String(customerId);
+  const grant = entry.voucherGrants.find((g) => String(g.customerId) === cid);
+  if (!grant) return false;
+  grant.usedAt = null;
+  grant.usedOrderId = null;
+  meta[key] = entry;
+  writePromoMeta(meta);
+  return true;
+}
+
 module.exports = {
   PROMO_META_FILE,
   MAX_SINGLE_RULE_PERCENT,
@@ -421,4 +467,7 @@ module.exports = {
   resolveInvoiceTiers,
   selectMatchingInvoiceTier,
   calculatePromotionWaterfall,
+  isIssuedVoucher,
+  markIssuedVoucherUsed,
+  resetIssuedVoucherUsage,
 };

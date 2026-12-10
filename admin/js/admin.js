@@ -121,6 +121,7 @@
       session.roles = data.roles || [];
       session.permissions = data.permissions || [];
       session.scopes = data.scopes || {};
+      if (data.user?.id) session.userId = data.user.id;
       if (data.user?.name) session.name = data.user.name;
       if (data.user?.email) session.email = data.user.email;
       permissions = session.permissions;
@@ -578,13 +579,17 @@
 
   // ---------- TIỆN ÍCH API & TOAST ----------
   async function api(path, { method = "GET", body } = {}) {
-    const headers = { "Content-Type": "application/json" };
+    const headers = {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-cache",
+    };
     if (session?.token) {
       headers["Authorization"] = "Bearer " + session.token;
     }
     const res = await fetch("/api/admin" + path, {
       method,
       headers,
+      cache: "no-store",
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json().catch(() => ({}));
@@ -609,9 +614,20 @@
     return data;
   }
 
+  const recentToasts = new Map();
   function toast(message, type = "success") {
     const box = document.getElementById("adminToasts");
     if (!box) return;
+    const key = `${type}|${String(message || "")}`;
+    const now = Date.now();
+    const lastShown = recentToasts.get(key) || 0;
+    if (now - lastShown < 3500) return;
+    recentToasts.set(key, now);
+    if (recentToasts.size > 40) {
+      for (const [k, ts] of recentToasts.entries()) {
+        if (now - ts >= 3500) recentToasts.delete(k);
+      }
+    }
     const el = document.createElement("div");
     el.className = `admin-toast ${type}`;
     el.textContent = message;
@@ -1048,11 +1064,33 @@
   }
 
   // ---------- 1. QUẢN LÝ TÀI KHOẢN VÀ VAI TRÒ ----------
+  let selectedAccountId = null;
+
+  window.closeAccountDetail = () => {
+    selectedAccountId = null;
+    const panel = document.getElementById("accountDetailPanel");
+    const layout = document.getElementById("accountSplitLayout");
+    if (panel) {
+      panel.hidden = true;
+      panel.innerHTML = "";
+    }
+    if (layout) layout.classList.add("no-detail");
+    document
+      .querySelectorAll("#accountsTable .admin-row.selected-row")
+      .forEach((r) => r.classList.remove("selected-row"));
+  };
+
   async function loadAccounts(keyword = "") {
     try {
       const data = await api("/accounts");
       state.accounts = data;
       renderAccountsTable(keyword);
+      if (selectedAccountId) {
+        const stillExists = state.accounts.some(
+          (a) => String(a.id) === String(selectedAccountId),
+        );
+        if (!stillExists) window.closeAccountDetail();
+      }
     } catch (err) {
       toast("Lỗi tải tài khoản: " + err.message, "error");
     }
@@ -1111,7 +1149,7 @@
     );
 
     const grid =
-      "minmax(150px, 1.5fr) minmax(100px, 1fr) minmax(110px, 1.1fr) minmax(100px, 1fr) minmax(120px, 1.2fr)";
+      "minmax(0, 1.65fr) minmax(0, 0.95fr) minmax(0, 1fr) minmax(0, 0.95fr) minmax(0, 0.95fr)";
     table.innerHTML =
       buildRowHeader(
         [
@@ -1126,7 +1164,7 @@
       pageRows
         .map(
           (item) => `
-        <div class="admin-row" style="grid-template-columns: ${grid};">
+        <div class="admin-row ${String(selectedAccountId) === String(item.id) ? "selected-row" : ""}" id="account-row-${item.id}" style="grid-template-columns: ${grid};">
           <div>
             <strong>${item.name}</strong>
             <small style="display:block; color:#777;">${item.email}</small>
@@ -1175,28 +1213,142 @@
   }
 
   window.editAccount = (id) => {
-    const item = state.accounts.find((a) => a.id === id);
+    const item = state.accounts.find((a) => String(a.id) === String(id));
     if (!item) return;
-    const form = document.getElementById("accountForm");
-    if (!form) return;
-    form.querySelector('[name="id"]').value = item.id;
-    form.querySelector('[name="name"]').value = item.name;
-    form.querySelector('[name="email"]').value = item.email;
-    form.querySelector('[name="phone"]').value = item.phone || "";
-    form.querySelector('[name="password"]').value = "";
-    const roleSelect = form.querySelector('[name="role"]');
-    if (roleSelect) {
-      roleSelect.value = item.role || "SALES_STAFF";
-      roleSelect.disabled = item.role === "CUSTOMER";
+    const panel = document.getElementById("accountDetailPanel");
+    const layout = document.getElementById("accountSplitLayout");
+    if (!panel || !layout) return;
+
+    selectedAccountId = item.id;
+    document
+      .querySelectorAll("#accountsTable .admin-row.selected-row")
+      .forEach((r) => r.classList.remove("selected-row"));
+    const activeRow = document.getElementById(`account-row-${item.id}`);
+    if (activeRow) activeRow.classList.add("selected-row");
+
+    const esc = (v) =>
+      String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    const roleVal = item.role || "SALES_STAFF";
+    const isCustomer = roleVal === "CUSTOMER";
+    const statusVal =
+      item.status === "Khóa" || item.isActive === false ? "Khóa" : "Hoạt động";
+
+    panel.hidden = false;
+    layout.classList.remove("no-detail");
+    panel.innerHTML = `
+      <div class="profile-sf-wrap">
+        <div class="inv-sf-topbar">
+          <div class="inv-sf-topbar-left">
+            <h3 class="inv-sf-title">Cập nhật tài khoản</h3>
+            ${renderStatusBadge(item.status)}
+          </div>
+          <button type="button" class="inv-sf-close" onclick="closeAccountDetail()" title="Đóng">&times;</button>
+        </div>
+        <form id="accountEditSubform">
+          <input type="hidden" name="id" value="${esc(item.id)}" />
+          <div class="profile-sf-body">
+            <label class="profile-sf-field">
+              Họ và tên
+              <input name="name" type="text" value="${esc(item.name)}" placeholder="Nguyễn Văn A" required />
+            </label>
+            <label class="profile-sf-field">
+              Email
+              <input name="email" type="email" value="${esc(item.email)}" placeholder="example@jewels.vn" required />
+              <span class="email-exists-error" style="display:none; color:#dc2626; font-size:11.5px; font-weight:500;">Email này đã được sử dụng</span>
+            </label>
+            <div class="profile-sf-grid-2">
+              <label class="profile-sf-field">
+                Số điện thoại
+                <input name="phone" type="tel" value="${esc(item.phone || "")}" placeholder="0901234567" />
+              </label>
+              <label class="profile-sf-field">
+                Mật khẩu mới
+                <input name="password" type="password" placeholder="Để trống nếu không đổi" />
+              </label>
+            </div>
+            <div class="profile-sf-grid-2">
+              <label class="profile-sf-field">
+                Vai trò hệ thống
+                <select name="role" ${isCustomer ? "disabled" : ""}>
+                  <option value="CUSTOMER" ${roleVal === "CUSTOMER" ? "selected" : ""} disabled hidden>CUSTOMER (Khách hàng)</option>
+                  <option value="SALES_STAFF" ${roleVal === "SALES_STAFF" ? "selected" : ""}>SALES_STAFF (NV bán hàng)</option>
+                  <option value="WAREHOUSE_STAFF" ${roleVal === "WAREHOUSE_STAFF" ? "selected" : ""}>WAREHOUSE_STAFF (NV kho)</option>
+                  <option value="ADMIN" ${roleVal === "ADMIN" ? "selected" : ""}>ADMIN (Quản trị viên)</option>
+                </select>
+              </label>
+              <label class="profile-sf-field">
+                Trạng thái
+                <select name="status" ${isCustomer ? "disabled" : ""}>
+                  <option value="Hoạt động" ${statusVal === "Hoạt động" ? "selected" : ""}>Hoạt động</option>
+                  <option value="Khóa" ${statusVal === "Khóa" ? "selected" : ""}>Khóa tài khoản</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div class="profile-sf-footer">
+            <button type="button" class="admin-secondary-btn" onclick="closeAccountDetail()">Hủy</button>
+            <button type="submit" class="admin-primary-btn">Lưu vào Supabase</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    const subform = document.getElementById("accountEditSubform");
+    if (!subform) return;
+    const emailInp = subform.querySelector('[name="email"]');
+    if (emailInp) {
+      emailInp.addEventListener("blur", (e) => {
+        const em = e.target.value.trim().toLowerCase();
+        const exists =
+          Boolean(em) &&
+          (state.accounts || []).some(
+            (a) =>
+              a &&
+              String(a.id) !== String(item.id) &&
+              String(a.email || "").toLowerCase() === em,
+          );
+        const errSpan = subform.querySelector(".email-exists-error");
+        if (errSpan) errSpan.style.display = exists ? "block" : "none";
+      });
     }
-    const statusSelect = form.querySelector('[name="status"]');
-    if (statusSelect) {
-      statusSelect.value = item.status;
-      statusSelect.disabled = item.role === "CUSTOMER";
-    }
-    document.getElementById("accountFormTitle").textContent =
-      "Cập nhật tài khoản";
-    openFormModal("accountsModal");
+    subform.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(subform);
+      const body = {
+        name: fd.get("name"),
+        email: fd.get("email"),
+        phone: fd.get("phone"),
+        password: fd.get("password"),
+      };
+      if (!isCustomer) {
+        const rVal = fd.get("role");
+        const sVal = fd.get("status");
+        if (rVal) body.role = rVal;
+        if (sVal) body.status = sVal;
+      }
+      try {
+        await api(`/accounts/${item.id}`, { method: "PUT", body });
+        if (!isCustomer && body.status !== undefined) {
+          broadcast("ACCOUNT_CHANGED", {
+            userId: item.id,
+            email: body.email || item.email,
+            isActive: body.status === "Hoạt động",
+            status: body.status,
+          });
+        }
+        toast("Đã cập nhật tài khoản thành công!");
+        window.closeAccountDetail();
+        loadAccounts(document.getElementById("accountSearch")?.value || "");
+        if (permissions.includes("staff")) loadStaff();
+        if (permissions.includes("customers")) loadCustomers();
+      } catch (err) {
+        toast("Lỗi: " + err.message, "error");
+      }
+    });
   };
 
   window.toggleAccount = async (id) => {
@@ -1217,11 +1369,33 @@
   };
 
   // ---------- 2. QUẢN LÝ NHÂN VIÊN ----------
+  let selectedStaffId = null;
+
+  window.closeStaffDetail = () => {
+    selectedStaffId = null;
+    const panel = document.getElementById("staffDetailPanel");
+    const layout = document.getElementById("staffSplitLayout");
+    if (panel) {
+      panel.hidden = true;
+      panel.innerHTML = "";
+    }
+    if (layout) layout.classList.add("no-detail");
+    document
+      .querySelectorAll("#staffTable .admin-row.selected-row")
+      .forEach((r) => r.classList.remove("selected-row"));
+  };
+
   async function loadStaff(keyword = "") {
     try {
       const data = await api("/staff");
       state.staff = data;
       renderStaffTable(keyword);
+      if (selectedStaffId) {
+        const stillExists = state.staff.some(
+          (s) => String(s.id) === String(selectedStaffId),
+        );
+        if (!stillExists) window.closeStaffDetail();
+      }
     } catch (err) {
       toast("Lỗi tải nhân viên: " + err.message, "error");
     }
@@ -1276,7 +1450,7 @@
     );
 
     const grid =
-      "minmax(140px, 1.4fr) minmax(100px, 1fr) minmax(110px, 1.2fr) minmax(130px, 1.4fr) minmax(95px, 0.9fr) minmax(100px, 1fr)";
+      "minmax(0, 1.45fr) minmax(0, 0.95fr) minmax(0, 1.05fr) minmax(0, 1.15fr) minmax(0, 0.95fr) minmax(0, 0.7fr)";
     table.innerHTML =
       buildRowHeader(
         [
@@ -1292,7 +1466,7 @@
       pageRows
         .map(
           (item) => `
-        <div class="admin-row" style="grid-template-columns: ${grid};">
+        <div class="admin-row ${String(selectedStaffId) === String(item.id) ? "selected-row" : ""}" id="staff-row-${item.id}" style="grid-template-columns: ${grid};">
           <div>
             <strong>${item.name}</strong>
             <small style="display:block; color:#777;">${item.email}</small>
@@ -1312,22 +1486,143 @@
   }
 
   window.editStaff = (id) => {
-    const item = state.staff.find((s) => s.id === id);
+    const item = state.staff.find((s) => String(s.id) === String(id));
     if (!item) return;
-    const form = document.getElementById("staffForm");
-    form.querySelector('[name="id"]').value = item.id;
-    form.querySelector('[name="name"]').value = item.name;
-    form.querySelector('[name="email"]').value = item.email;
-    form.querySelector('[name="phone"]').value = item.phone || "";
-    form.querySelector('[name="address"]').value = item.address || "";
-    form.querySelector('[name="position"]').value =
-      item.position || "Nhân viên bán hàng";
-    const statusSel = form.querySelector('[name="status"]');
-    statusSel.disabled = Boolean(scopes.staffSelfOnly);
-    statusSel.value = item.status;
-    document.getElementById("staffFormTitle").textContent =
-      "Cập nhật hồ sơ nhân viên";
-    openFormModal("staffModal");
+    const panel = document.getElementById("staffDetailPanel");
+    const layout = document.getElementById("staffSplitLayout");
+    if (!panel || !layout) return;
+
+    selectedStaffId = item.id;
+    document
+      .querySelectorAll("#staffTable .admin-row.selected-row")
+      .forEach((r) => r.classList.remove("selected-row"));
+    const activeRow = document.getElementById(`staff-row-${item.id}`);
+    if (activeRow) activeRow.classList.add("selected-row");
+
+    const esc = (v) =>
+      String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    const selfOnly = Boolean(scopes.staffSelfOnly);
+    const pos = item.position || "Nhân viên bán hàng";
+    const statusVal =
+      item.status === "Nghỉ việc" || item.isActive === false
+        ? "Nghỉ việc"
+        : "Làm việc";
+
+    panel.hidden = false;
+    layout.classList.remove("no-detail");
+    panel.innerHTML = `
+      <div class="profile-sf-wrap">
+        <div class="inv-sf-topbar">
+          <div class="inv-sf-topbar-left">
+            <h3 class="inv-sf-title">Cập nhật hồ sơ nhân viên</h3>
+            ${renderStatusBadge(item.status)}
+          </div>
+          <button type="button" class="inv-sf-close" onclick="closeStaffDetail()" title="Đóng" aria-label="Đóng hồ sơ nhân viên">&times;</button>
+        </div>
+        <form id="staffEditSubform">
+          <input type="hidden" name="id" value="${esc(item.id)}" />
+          <div class="profile-sf-body">
+            <label class="profile-sf-field">
+              Họ và tên
+              <input name="name" type="text" value="${esc(item.name)}" placeholder="Trần Thị B" required />
+            </label>
+            <label class="profile-sf-field">
+              Email
+              <input name="email" type="email" value="${esc(item.email)}" placeholder="nhanvien@jewels.vn" ${selfOnly ? "disabled" : "required"} />
+              <span class="email-exists-error" style="display:none; color:#dc2626; font-size:11.5px; font-weight:500;">Email này đã được sử dụng</span>
+            </label>
+            <div class="profile-sf-grid-2">
+              <label class="profile-sf-field">
+                Số điện thoại
+                <input name="phone" type="tel" value="${esc(item.phone || "")}" placeholder="0912345678" />
+              </label>
+              <label class="profile-sf-field">
+                Trạng thái
+                <select name="status" ${selfOnly ? "disabled" : ""}>
+                  <option value="Làm việc" ${statusVal === "Làm việc" ? "selected" : ""}>Đang làm việc</option>
+                  <option value="Nghỉ việc" ${statusVal === "Nghỉ việc" ? "selected" : ""}>Nghỉ việc</option>
+                </select>
+              </label>
+            </div>
+            <label class="profile-sf-field">
+              Chức vụ
+              <select name="position" ${selfOnly ? "disabled" : ""}>
+                <option value="Nhân viên bán hàng" ${pos === "Nhân viên bán hàng" ? "selected" : ""}>Nhân viên bán hàng</option>
+                <option value="Quản lý chi nhánh" ${pos === "Quản lý chi nhánh" ? "selected" : ""}>Quản lý chi nhánh</option>
+                <option value="Nhân viên kho" ${pos === "Nhân viên kho" ? "selected" : ""}>Nhân viên kho</option>
+                <option value="Quản trị viên" ${pos === "Quản trị viên" ? "selected" : ""}>Quản trị viên</option>
+              </select>
+            </label>
+            <label class="profile-sf-field">
+              Địa chỉ làm việc
+              <input name="address" type="text" value="${esc(item.address || "")}" placeholder="Trụ sở Jewels - Q.1, TP.HCM" />
+            </label>
+          </div>
+          <div class="profile-sf-footer">
+            <button type="button" class="admin-secondary-btn" onclick="closeStaffDetail()">Hủy</button>
+            <button type="submit" class="admin-primary-btn">Lưu nhân viên</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    const subform = document.getElementById("staffEditSubform");
+    if (!subform) return;
+    const emailInp = subform.querySelector('[name="email"]');
+    if (emailInp && !selfOnly) {
+      emailInp.addEventListener("blur", (e) => {
+        const em = e.target.value.trim().toLowerCase();
+        const exists =
+          Boolean(em) &&
+          (state.staff || []).some(
+            (s) =>
+              s &&
+              String(s.id) !== String(item.id) &&
+              String(s.email || "").toLowerCase() === em,
+          );
+        const errSpan = subform.querySelector(".email-exists-error");
+        if (errSpan) errSpan.style.display = exists ? "block" : "none";
+      });
+    }
+    subform.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(subform);
+      const body = {
+        name: fd.get("name"),
+        phone: fd.get("phone"),
+        address: fd.get("address"),
+      };
+      if (!selfOnly) {
+        body.email = fd.get("email");
+        const pVal = fd.get("position");
+        const sVal = fd.get("status");
+        if (pVal) body.position = pVal;
+        if (sVal) body.status = sVal;
+      }
+      try {
+        await api(`/staff/${item.id}`, { method: "PUT", body });
+        const effectiveActive = !selfOnly && body.status !== undefined
+          ? body.status === "Làm việc"
+          : Boolean(item.isActive !== false);
+        broadcast(!selfOnly && body.status !== undefined ? "ACCOUNT_CHANGED" : "STAFF_CHANGED", {
+          userId: item.id,
+          email: body.email || item.email,
+          isActive: effectiveActive,
+          status: (!selfOnly && body.status) || item.status || "Làm việc",
+          action: "profile_update",
+        });
+        toast("Đã cập nhật nhân viên!");
+        window.closeStaffDetail();
+        loadStaff(document.getElementById("staffSearch")?.value || "");
+        if (selfOnly) refreshSession();
+      } catch (err) {
+        toast("Lỗi: " + err.message, "error");
+      }
+    });
   };
 
   window.deleteStaff = async (id) => {
@@ -1343,11 +1638,33 @@
   };
 
   // ---------- 3. QUẢN LÝ KHÁCH HÀNG ----------
+  let selectedCustomerId = null;
+
+  window.closeCustomerDetail = () => {
+    selectedCustomerId = null;
+    const panel = document.getElementById("customerDetailPanel");
+    const layout = document.getElementById("customerSplitLayout");
+    if (panel) {
+      panel.hidden = true;
+      panel.innerHTML = "";
+    }
+    if (layout) layout.classList.add("no-detail");
+    document
+      .querySelectorAll("#customersTable .admin-row.selected-row")
+      .forEach((r) => r.classList.remove("selected-row"));
+  };
+
   async function loadCustomers(keyword = "") {
     try {
       const data = await api("/customers");
       state.customers = data;
       renderCustomersTable(keyword);
+      if (selectedCustomerId) {
+        const stillExists = state.customers.some(
+          (c) => String(c.id) === String(selectedCustomerId),
+        );
+        if (!stillExists) window.closeCustomerDetail();
+      }
     } catch (err) {
       toast("Lỗi tải khách hàng: " + err.message, "error");
     }
@@ -1356,6 +1673,7 @@
   function renderCustomersTable(keyword = "") {
     const table = document.getElementById("customersTable");
     if (!table) return;
+    const canManageCustomerStatus = (session.roles || []).includes("ADMIN");
     const filter = String(keyword || "").toLowerCase();
     const statusFilter =
       document.getElementById("customerStatusFilter")?.value || "all";
@@ -1403,7 +1721,7 @@
     );
 
     const grid =
-      "minmax(140px, 1.5fr) minmax(100px, 1fr) minmax(105px, 1.1fr) minmax(80px, 0.8fr) minmax(95px, 0.9fr) minmax(80px, 0.8fr)";
+      "minmax(0, 1.55fr) minmax(0, 0.95fr) minmax(0, 1fr) minmax(0, 0.65fr) minmax(0, 0.9fr) minmax(0, 1.05fr)";
     table.innerHTML =
       buildRowHeader(
         [
@@ -1419,7 +1737,7 @@
       pageRows
         .map(
           (item) => `
-        <div class="admin-row" style="grid-template-columns: ${grid};">
+        <div class="admin-row ${String(selectedCustomerId) === String(item.id) ? "selected-row" : ""}" id="customer-row-${item.id}" style="grid-template-columns: ${grid};">
           <div>
             <strong>${item.name}</strong>
             <small style="display:block; color:#777;">${item.email}</small>
@@ -1432,9 +1750,9 @@
           </span>
           <div class="table-actions">
             <button type="button" class="mini-btn" onclick="editCustomer('${item.id}')">Sửa</button>
-            <button type="button" class="mini-btn ${item.isActive ? "danger" : "success"}" style="${!item.isActive ? "background:#059669; color:#fff; border:none;" : ""}" onclick="toggleCustomer('${item.id}')">
+            ${canManageCustomerStatus ? `<button type="button" class="mini-btn ${item.isActive ? "danger" : "success"}" style="${!item.isActive ? "background:#059669; color:#fff; border:none;" : ""}" onclick="toggleCustomer('${item.id}')">
               ${item.isActive ? "Khóa" : "Mở"}
-            </button>
+            </button>` : ""}
           </div>
         </div>
       `,
@@ -1460,40 +1778,173 @@
   };
 
   window.editCustomer = (id) => {
-    const item = state.customers.find((c) => c.id === id);
+    const item = state.customers.find((c) => String(c.id) === String(id));
     if (!item) return;
-    const form = document.getElementById("customerForm");
-    const dobInput = form.querySelector('[name="dob"]');
+    const panel = document.getElementById("customerDetailPanel");
+    const layout = document.getElementById("customerSplitLayout");
+    if (!panel || !layout) return;
+
+    selectedCustomerId = item.id;
+    document
+      .querySelectorAll("#customersTable .admin-row.selected-row")
+      .forEach((r) => r.classList.remove("selected-row"));
+    const activeRow = document.getElementById(`customer-row-${item.id}`);
+    if (activeRow) activeRow.classList.add("selected-row");
+
+    const esc = (v) =>
+      String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
     const maxYear = new Date().getFullYear() - 18;
-    if (dobInput) {
-      dobInput.min = "1900-01-01";
-      dobInput.max = `${maxYear}-12-31`;
+    let dobVal = item.dob || "";
+    const m = String(dobVal).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m && parseInt(m[1], 10) > maxYear) {
+      dobVal = `${maxYear}-${m[2]}-${m[3]}`;
+    } else if (m) {
+      dobVal = `${m[1]}-${m[2]}-${m[3]}`;
+    } else {
+      dobVal = "";
     }
-    form.querySelector('[name="id"]').value = item.id;
-    form.querySelector('[name="name"]').value = item.name;
-    form.querySelector('[name="email"]').value = item.email;
-    form.querySelector('[name="phone"]').value = item.phone || "";
-    if (dobInput) {
-      let dobVal = item.dob || "";
-      const m = String(dobVal).match(/^(\d{4})-(\d{2})-(\d{2})/);
-      if (m && parseInt(m[1], 10) > maxYear)
-        dobVal = `${maxYear}-${m[2]}-${m[3]}`;
-      dobInput.value = dobVal;
+    const statusVal =
+      item.status === "Khóa" || item.isActive === false ? "Khóa" : "Hoạt động";
+    const canManageCustomerStatus = (session.roles || []).includes("ADMIN");
+
+    panel.hidden = false;
+    layout.classList.remove("no-detail");
+    panel.innerHTML = `
+      <div class="profile-sf-wrap">
+        <div class="inv-sf-topbar">
+          <div class="inv-sf-topbar-left">
+            <h3 class="inv-sf-title">Cập nhật hồ sơ khách hàng</h3>
+            ${renderStatusBadge(item.status)}
+          </div>
+          <button type="button" class="inv-sf-close" onclick="closeCustomerDetail()" title="Đóng" aria-label="Đóng hồ sơ khách hàng">&times;</button>
+        </div>
+        <form id="customerEditSubform">
+          <input type="hidden" name="id" value="${esc(item.id)}" />
+          <div class="profile-sf-body">
+            <label class="profile-sf-field">
+              Họ và tên
+              <input name="name" type="text" value="${esc(item.name)}" required />
+            </label>
+            <label class="profile-sf-field">
+              Email
+              <input name="email" type="email" value="${esc(item.email)}" required />
+              <span class="email-exists-error" style="display:none; color:#dc2626; font-size:11.5px; font-weight:500;">Email này đã được sử dụng</span>
+            </label>
+            <div class="profile-sf-grid-2">
+              <label class="profile-sf-field">
+                Số điện thoại
+                <input name="phone" type="tel" value="${esc(item.phone || "")}" required />
+              </label>
+              <label class="profile-sf-field">
+                Ngày sinh
+                <input name="dob" type="date" value="${esc(dobVal)}" min="1900-01-01" max="${maxYear}-12-31" />
+              </label>
+            </div>
+            <div class="profile-sf-grid-2">
+              <label class="profile-sf-field">
+                Địa chỉ giao hàng
+                <input name="address" type="text" value="${esc(item.address || "")}" placeholder="Địa chỉ mặc định" />
+              </label>
+              <label class="profile-sf-field">
+                Trạng thái
+                <select name="status" ${canManageCustomerStatus ? "" : "disabled"}>
+                  <option value="Hoạt động" ${statusVal === "Hoạt động" ? "selected" : ""}>Hoạt động</option>
+                  <option value="Khóa" ${statusVal === "Khóa" ? "selected" : ""}>Khóa tài khoản</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div class="profile-sf-footer">
+            <button type="button" class="admin-secondary-btn" onclick="closeCustomerDetail()">Hủy</button>
+            <button type="submit" class="admin-primary-btn">Lưu khách hàng</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    const subform = document.getElementById("customerEditSubform");
+    if (!subform) return;
+    const emailInp = subform.querySelector('[name="email"]');
+    if (emailInp) {
+      emailInp.addEventListener("blur", (e) => {
+        const em = e.target.value.trim().toLowerCase();
+        const exists =
+          Boolean(em) &&
+          (state.customers || []).some(
+            (c) =>
+              c &&
+              String(c.id) !== String(item.id) &&
+              String(c.email || "").toLowerCase() === em,
+          );
+        const errSpan = subform.querySelector(".email-exists-error");
+        if (errSpan) errSpan.style.display = exists ? "block" : "none";
+      });
     }
-    form.querySelector('[name="address"]').value = item.address || "";
-    const statusSel = form.querySelector('[name="status"]');
-    statusSel.disabled = false;
-    statusSel.value = item.status;
-    document.getElementById("customerFormTitle").textContent =
-      "Cập nhật hồ sơ khách hàng";
-    openFormModal("customersModal");
+    subform.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(subform);
+      const rawDob = String(fd.get("dob") || "").trim();
+      if (rawDob) {
+        const dm = rawDob.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (
+          !dm ||
+          parseInt(dm[1], 10) > maxYear ||
+          parseInt(dm[1], 10) < 1900
+        ) {
+          toast(
+            `Ngày sinh không hợp lệ: Năm sinh phải từ năm ${maxYear} trở về trước (trên 18 tuổi).`,
+            "error",
+          );
+          return;
+        }
+      }
+      const body = {
+        name: fd.get("name"),
+        email: fd.get("email"),
+        phone: fd.get("phone"),
+        dob: rawDob || null,
+        address: fd.get("address"),
+      };
+      if (canManageCustomerStatus) body.status = fd.get("status");
+      try {
+        await api(`/customers/${item.id}`, { method: "PUT", body });
+        if (canManageCustomerStatus) {
+          broadcast("ACCOUNT_CHANGED", {
+            userId: item.id,
+            email: body.email,
+            isActive: body.status === "Hoạt động",
+          });
+        }
+        toast("Đã cập nhật khách hàng!");
+        window.closeCustomerDetail();
+        loadCustomers(document.getElementById("customerSearch")?.value || "");
+      } catch (err) {
+        toast("Lỗi: " + err.message, "error");
+      }
+    });
   };
 
   // ---------- 4. QUẢN LÝ SẢN PHẨM ----------
+  function isReceiptDraftProduct(p) {
+    if (!p) return false;
+    if (p.isReceiptDraft) return true;
+    if (p.isActive) return false;
+    const vars = p.variants || [];
+    return (
+      vars.length === 1 &&
+      String(vars[0].material || "").trim() === "Chưa phân loại" &&
+      !String(p.description || "").trim()
+    );
+  }
+
   function renderOverviewProducts() {
     const overviewBox = document.getElementById("overviewProducts");
     if (!overviewBox) return;
-    const products = state.products || [];
+    const products = (state.products || []).filter((p) => !isReceiptDraftProduct(p));
     if (products.length === 0) {
       removePaginationBar("overviewProducts");
       overviewBox.innerHTML =
@@ -1568,20 +2019,27 @@
   // ---------- TÌM KIẾM NÂNG CAO: MAP + LỌC AND/OR TRÊN FRONTEND ----------
   function setProducts(products) {
     state.products = products || [];
-    state.productMap = window.JewelsAdvancedSearch.toRecordMap(state.products);
+    const listedProducts = state.products.filter((p) => !isReceiptDraftProduct(p));
+    state.productMap = window.JewelsAdvancedSearch.toRecordMap(listedProducts);
     fillProductFilterOptions();
   }
 
   function fillProductFilterOptions() {
-    const products = state.products || [];
-    const cats = [];
-    const seenCats = new Set();
-    for (const p of products) {
-      if (p.categoryId == null || seenCats.has(String(p.categoryId))) continue;
-      seenCats.add(String(p.categoryId));
-      cats.push({ id: p.categoryId, name: p.category || String(p.categoryId) });
-    }
-    cats.sort((a, b) => Number(a.id) - Number(b.id));
+    const allProducts = state.products || [];
+    const products = allProducts.filter((p) => !isReceiptDraftProduct(p));
+    const collectCats = (list) => {
+      const result = [];
+      const seen = new Set();
+      for (const p of list) {
+        if (p.categoryId == null || seen.has(String(p.categoryId))) continue;
+        seen.add(String(p.categoryId));
+        result.push({ id: p.categoryId, name: p.category || String(p.categoryId) });
+      }
+      result.sort((a, b) => Number(a.id) - Number(b.id));
+      return result;
+    };
+    const cats = collectCats(products);
+    const formCats = collectCats(allProducts);
 
     const catSel = document.getElementById("productFilterCategory");
     if (catSel) {
@@ -1593,11 +2051,11 @@
         catSel.value = prev;
     }
 
-    // Select danh mục trong form thêm/sửa dùng chung dữ liệu đã tải, không gọi thêm API.
+    // Select danh mục trong form thêm/sửa dùng chung dữ liệu đã tải (gồm cả sản phẩm mới đã nhập kho).
     const formCatSel = document.getElementById("productCategorySelect");
-    if (formCatSel && cats.length > 0) {
+    if (formCatSel && formCats.length > 0) {
       const prev = formCatSel.value;
-      formCatSel.innerHTML = cats
+      formCatSel.innerHTML = formCats
         .map((c) => `<option value="${c.id}">${c.name}</option>`)
         .join("");
       if (Array.from(formCatSel.options).some((o) => o.value === prev))
@@ -1742,6 +2200,31 @@
     renderProductsTable();
   }
 
+  let selectedProductId = null;
+
+  function openProductDetail() {
+    const panel = document.getElementById("productDetailPanel");
+    const layout = document.getElementById("productSplitLayout");
+    if (panel) panel.hidden = false;
+    if (layout) layout.classList.remove("no-detail");
+    if (panel) {
+      requestAnimationFrame(() => {
+        panel.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+  }
+
+  window.closeProductDetail = () => {
+    selectedProductId = null;
+    const panel = document.getElementById("productDetailPanel");
+    const layout = document.getElementById("productSplitLayout");
+    if (panel) panel.hidden = true;
+    if (layout) layout.classList.add("no-detail");
+    document
+      .querySelectorAll("#productsTable .admin-row.selected-row")
+      .forEach((r) => r.classList.remove("selected-row"));
+  };
+
   function renderProductsTable() {
     const table = document.getElementById("productsTable");
     if (!table) return;
@@ -1795,7 +2278,7 @@
     );
 
     const grid =
-      "60px minmax(160px, 1.6fr) minmax(110px, 1.1fr) minmax(110px, 1fr) minmax(85px, 0.8fr) minmax(130px, 1.1fr) minmax(100px, 1fr)";
+      "52px minmax(0, 1.75fr) minmax(0, 0.95fr) minmax(0, 1.05fr) minmax(0, 0.72fr) minmax(0, 1.05fr) minmax(0, 0.95fr)";
     table.innerHTML =
       buildRowHeader(
         [
@@ -1819,7 +2302,7 @@
             ),
           ].join(" · ");
           return `
-        <div class="admin-row" style="grid-template-columns: ${grid};">
+        <div class="admin-row ${String(selectedProductId) === String(item.id) ? "selected-row" : ""}" id="product-row-${item.id}" style="grid-template-columns: ${grid};">
           <img src="${item.image}" alt="" class="table-thumb">
           <div>
             <strong>${item.name}</strong>
@@ -1840,12 +2323,49 @@
         .join("");
   }
 
-  function populateProductNameSelect(selectedName = "") {
+  function populateProductNameSelect(selectedName = "", isCreateMode = false) {
     const sel = document.getElementById("productNameSelect");
+    const submitBtn = document.querySelector('#productForm button[type="submit"]');
     if (!sel) return;
+
+    if (isCreateMode) {
+      // Form thêm sản phẩm: chỉ hiện những sản phẩm mới đã xác nhận nhập kho và CHƯA có trong danh sách sản phẩm web
+      const newProducts = (state.products || []).filter(
+        (p) => isReceiptDraftProduct(p) && Number(p.stock || 0) > 0,
+      );
+      const names = Array.from(
+        new Set(
+          newProducts
+            .map((p) => String(p.name || "").trim())
+            .filter(Boolean),
+        ),
+      ).sort((a, b) => a.localeCompare(b, "vi"));
+
+      if (names.length === 0) {
+        sel.innerHTML =
+          '<option value="">-- Không có sản phẩm mới nào --</option>';
+        sel.value = "";
+        sel.disabled = true;
+        if (submitBtn) submitBtn.disabled = true;
+        return;
+      }
+
+      sel.disabled = false;
+      if (submitBtn) submitBtn.disabled = false;
+      sel.innerHTML =
+        '<option value="">-- Chọn sản phẩm mới đã nhập kho --</option>' +
+        names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+      sel.value = selectedName && names.includes(selectedName) ? selectedName : "";
+      return;
+    }
+
+    // Form cập nhật sản phẩm
+    const listedProducts = (state.products || []).filter(
+      (p) => !isReceiptDraftProduct(p),
+    );
     const names = Array.from(
       new Set(
-        (state.products || [])
+        listedProducts
           .map((p) => String(p.name || "").trim())
           .filter(Boolean),
       ),
@@ -1853,6 +2373,8 @@
     if (selectedName && !names.includes(selectedName)) {
       names.unshift(selectedName);
     }
+    sel.disabled = Boolean(scopes.productStockOnly);
+    if (submitBtn) submitBtn.disabled = false;
     sel.innerHTML =
       '<option value="">-- Chọn tên sản phẩm --</option>' +
       names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
@@ -1864,16 +2386,28 @@
     productNameSelectEl.addEventListener("change", () => {
       const chosen = String(productNameSelectEl.value || "").trim();
       const stockInp = document.getElementById("productStockInput");
-      if (!stockInp) return;
+      const catSel = document.getElementById("productCategorySelect");
       if (!chosen) {
-        stockInp.value = "0";
+        if (stockInp) stockInp.value = "0";
         return;
       }
       const matched = (state.products || []).find(
         (p) => String(p.name || "").trim() === chosen,
       );
-      stockInp.value =
-        matched && matched.stock != null ? String(matched.stock) : "0";
+      if (stockInp) {
+        stockInp.value =
+          matched && matched.stock != null ? String(matched.stock) : "0";
+      }
+      if (catSel && matched && matched.categoryId != null) {
+        const catVal = String(matched.categoryId);
+        if (!Array.from(catSel.options).some((o) => o.value === catVal)) {
+          const opt = document.createElement("option");
+          opt.value = catVal;
+          opt.textContent = matched.category || catVal;
+          catSel.appendChild(opt);
+        }
+        catSel.value = catVal;
+      }
     });
   }
 
@@ -1938,11 +2472,17 @@
   }
 
   window.editProduct = (id) => {
-    const item = state.products.find((p) => p.id === id);
+    const item = state.products.find((p) => String(p.id) === String(id));
     if (!item) return;
+    selectedProductId = item.id;
+    document
+      .querySelectorAll("#productsTable .admin-row.selected-row")
+      .forEach((r) => r.classList.remove("selected-row"));
+    const activeRow = document.getElementById(`product-row-${item.id}`);
+    if (activeRow) activeRow.classList.add("selected-row");
     const form = document.getElementById("productForm");
     form.querySelector('[name="id"]').value = item.id;
-    populateProductNameSelect(item.name);
+    populateProductNameSelect(item.name, false);
     form.querySelector('[name="categoryId"]').value = item.categoryId || 1;
     form.querySelector('[name="price"]').value = item.price;
     form.querySelector('[name="stock"]').value = item.stock;
@@ -1953,7 +2493,7 @@
     form.querySelector('[name="status"]').value = item.status || "Đang mở bán";
     document.getElementById("productFormTitle").textContent =
       "Cập nhật sản phẩm #" + item.id;
-    openFormModal("productsModal");
+    openProductDetail();
   };
 
   window.deleteProduct = async (id) => {
@@ -4468,7 +5008,11 @@
           <strong style="color:var(--admin-green);">${formatMoney(item.total)}</strong>
           <span>${renderStatusBadge(item.status)}</span>
           <div class="table-actions">
-            <button type="button" class="mini-btn" onclick="editOrderStatus(${item.id})">Cập nhật</button>
+            ${
+              item.canUpdate === false
+                ? `<button type="button" class="mini-btn" disabled title="${item.isAdminOwned ? "Đơn hàng do Admin xuất hóa đơn" : "Đơn hàng đã do nhân viên khác xác nhận"}" style="opacity:0.45; cursor:not-allowed; pointer-events:none;">Cập nhật</button>`
+                : `<button type="button" class="mini-btn" onclick="editOrderStatus(${item.id})">Cập nhật</button>`
+            }
             <button type="button" class="mini-btn" onclick="viewOrderDetail(${item.id})">Chi tiết</button>
           </div>
         </div>
@@ -4561,7 +5105,7 @@
 
   window.editOrderStatus = (id) => {
     const item = state.orders.find((o) => o.id === id);
-    if (!item) return;
+    if (!item || item.canUpdate === false) return;
 
     const form = document.getElementById("orderForm");
     if (!form) return;
@@ -4685,6 +5229,7 @@
           <p style="margin:2px 0; color:#0f172a;"><strong style="color:#0f172a;">Địa chỉ nhận:</strong> ${order.address || "Tại cửa hàng"}</p>
           <p style="margin:2px 0; color:#0f172a;"><strong style="color:#0f172a;">Ngày đặt:</strong> ${formatDateTime(order.date)}</p>
           <p style="margin:2px 0; display:flex; align-items:center; gap:6px; color:#0f172a;"><strong style="color:#0f172a;">Trạng thái:</strong> ${renderStatusBadge(order.status)}</p>
+          <p style="margin:2px 0; color:#0f172a;"><strong style="color:#0f172a;">Nhân viên xuất hóa đơn:</strong> ${order.invoiceEmployeeName || "Chưa xuất hóa đơn"}</p>
         </div>
 
         <div>
@@ -6338,19 +6883,23 @@
   }
 
   async function loadAnalytics(filterParams = {}) {
+    if (!permissions.includes("analytics")) return;
+    const opts =
+      filterParams === true ? { forceRefresh: true } : filterParams || {};
     const reqSeq = ++analyticsReqSeq;
     try {
       initAnalyticsInputs();
 
-      const period = filterParams.period || currentAnalyticsPeriod || "month";
+      const period = opts.period || currentAnalyticsPeriod || "month";
       currentAnalyticsPeriod = period;
 
       let q = `?period=${encodeURIComponent(period)}`;
+      if (opts.forceRefresh) q += "&refresh=1";
       // "Tất cả" tháng -> /analytics trả 12 tháng của năm; bộ lọc vẫn hiển thị "Theo tháng"
       let renderPeriod = period;
       if (period === "year") {
         const y =
-          filterParams.year ||
+          opts.year ||
           document.getElementById("analyticsYearSelect")?.value ||
           "2026";
         q += `&year=${encodeURIComponent(y)}`;
@@ -7589,7 +8138,8 @@
 
   let reportsReqSeq = 0;
 
-  async function loadReports() {
+  async function loadReports(forceRefresh = false) {
+    if (!permissions.includes("analytics")) return;
     const reqSeq = ++reportsReqSeq;
     try {
       initAnalyticsInputs();
@@ -7600,6 +8150,7 @@
       ];
       const year = sharedFilterYear();
       if (year) params.push(`year=${encodeURIComponent(year)}`);
+      if (forceRefresh === true) params.push("refresh=1");
       const data = await api(`/reports?${params.filter(Boolean).join("&")}`);
       if (reqSeq !== reportsReqSeq) return;
       state.reports = data;
@@ -8085,13 +8636,90 @@
     });
   });
 
-  // Nút làm mới dữ liệu
+  // Nút làm mới dữ liệu (hoạt động đồng bộ cho mọi vai trò: Admin, Nhân viên bán hàng, Thủ kho)
   const refreshBtn = document.getElementById("refreshDataBtn");
   if (refreshBtn) {
-    refreshBtn.addEventListener("click", () => {
-      const hash = window.location.hash.replace("#", "") || "overview";
-      switchTab(hash);
-      toast("Đã đồng bộ dữ liệu mới nhất từ Supabase!");
+    refreshBtn.addEventListener("click", async () => {
+      if (refreshBtn.disabled) return;
+      const origText = refreshBtn.textContent;
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = "Đang làm mới...";
+      try {
+        const activeModEl = document.querySelector(".admin-module.active[data-module]");
+        const rawHash = window.location.hash.replace("#", "");
+        const activeMod =
+          activeModEl?.getAttribute("data-module") ||
+          (rawHash.startsWith("promotions-") ? "promotions" : rawHash) ||
+          permissions[0] ||
+          "overview";
+
+        const tasks = [refreshSession()];
+        const getVal = (id) => document.getElementById(id)?.value || "";
+
+        switch (activeMod) {
+          case "overview":
+            tasks.push(loadOverview());
+            break;
+          case "accounts":
+            tasks.push(
+              Promise.resolve(loadAccounts(getVal("accountSearch"))).then(() => {
+                if (selectedAccountId) window.editAccount(selectedAccountId);
+              }),
+            );
+            if (typeof loadUnlockRequests === "function") tasks.push(loadUnlockRequests());
+            break;
+          case "staff":
+            tasks.push(
+              Promise.resolve(loadStaff(getVal("staffSearch"))).then(() => {
+                if (selectedStaffId) window.editStaff(selectedStaffId);
+              }),
+            );
+            break;
+          case "customers":
+            tasks.push(
+              Promise.resolve(loadCustomers(getVal("customerSearch"))).then(() => {
+                if (selectedCustomerId) window.editCustomer(selectedCustomerId);
+              }),
+            );
+            break;
+          case "products":
+            tasks.push(
+              Promise.resolve(loadProducts()).then(() => {
+                if (selectedProductId) window.editProduct(selectedProductId);
+              }),
+            );
+            break;
+          case "invoices":
+            tasks.push(loadInvoices(getVal("invoiceSearch")));
+            break;
+          case "promotions":
+            tasks.push(loadPromotions());
+            break;
+          case "orders":
+            tasks.push(loadOrders(getVal("orderSearch")));
+            break;
+          case "stock":
+            tasks.push(loadStock(getVal("stockSearch")));
+            break;
+          case "suppliers":
+            tasks.push(loadSuppliers(getVal("supplierSearch")));
+            break;
+          case "analytics":
+            tasks.push(loadAnalytics(true), loadReports(true));
+            break;
+          default:
+            switchTab(activeMod);
+            break;
+        }
+
+        await Promise.all(tasks);
+        toast("Đã đồng bộ dữ liệu mới nhất từ Supabase!");
+      } catch (err) {
+        toast("Lỗi làm mới dữ liệu: " + (err?.message || "Không thể kết nối máy chủ"), "error");
+      } finally {
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = origText;
+      }
     });
   }
 
@@ -8133,7 +8761,7 @@
       const fd = new FormData(accountForm);
       const id = fd.get("id");
       const role = fd.get("role");
-      const status = fd.get("status");
+      const status = fd.get("status") || (id ? null : "Hoạt động");
       const body = {
         name: fd.get("name"),
         email: fd.get("email"),
@@ -8461,7 +9089,7 @@
         productForm.querySelector('[name="id"]').value = "";
         document.getElementById("productFormTitle").textContent =
           "Thông tin sản phẩm";
-        closeFormModal("productsModal");
+        window.closeProductDetail();
         loadProducts();
       } catch (err) {
         toast("Lỗi: " + err.message, "error");
@@ -8504,13 +9132,13 @@
         closeFormModal("ordersModal");
         await Promise.all([
           loadOrders(),
-          typeof loadInvoices === "function"
+          permissions.includes("invoices") && typeof loadInvoices === "function"
             ? loadInvoices()
             : Promise.resolve(),
-          typeof loadOverview === "function"
+          permissions.includes("overview") && typeof loadOverview === "function"
             ? loadOverview()
             : Promise.resolve(),
-          typeof loadAnalytics === "function"
+          permissions.includes("analytics") && typeof loadAnalytics === "function"
             ? loadAnalytics()
             : Promise.resolve(),
         ]);
@@ -8913,7 +9541,10 @@
             roleSel.disabled = false;
             roleSel.value = "SALES_STAFF"; // CUSTOMER cannot be created from this form.
           }
-          if (statusSel) statusSel.disabled = false;
+          if (statusSel) {
+            statusSel.value = "Hoạt động";
+            statusSel.disabled = true;
+          }
         }
       }
       // Tiêu đề nằm ở modal-header, ngoài form
@@ -8937,7 +9568,11 @@
           window.initPromotionFormForCreate();
       }
       if (type === "products") {
-        populateProductNameSelect("");
+        selectedProductId = null;
+        document
+          .querySelectorAll("#productsTable .admin-row.selected-row")
+          .forEach((r) => r.classList.remove("selected-row"));
+        populateProductNameSelect("", true);
         const stockInp = document.getElementById("productStockInput");
         if (stockInp) stockInp.value = "0";
         const statusWrap = document.getElementById("productStatusWrap");
@@ -8946,6 +9581,10 @@
         if (statusWrap) statusWrap.style.display = "none";
         setProductImagePreview("");
         if (productImageFileInput) productImageFileInput.value = "";
+        const prodTitle = document.getElementById("productFormTitle");
+        if (prodTitle) prodTitle.textContent = "Thêm sản phẩm";
+        openProductDetail();
+        return;
       }
       if (type === "stock") clearReceiptItemsForm();
       openFormModal(`${type}Modal`);
@@ -8963,6 +9602,10 @@
         form.reset();
         const idInp = form.querySelector('[name="id"]');
         if (idInp) idInp.value = "";
+      }
+      if (type === "products") {
+        window.closeProductDetail();
+        return;
       }
       if (type === "stock") clearReceiptItemsForm();
       closeFormModal(`${type}Modal`);
@@ -9031,7 +9674,24 @@
     }
   }
 
+  const recentRealtimeEvents = new Map();
   function handleAdminRealtime(type, data) {
+    let eventKey = type;
+    try {
+      const idPart =
+        data?.orderId ?? data?.id ?? data?.receiptId ?? data?.userId ?? "";
+      const statusPart = data?.status ?? data?.action ?? data?.isActive ?? "";
+      eventKey = `${type}|${idPart}|${statusPart}`;
+    } catch {}
+    const now = Date.now();
+    const lastAt = recentRealtimeEvents.get(eventKey) || 0;
+    if (now - lastAt < 2500) return;
+    recentRealtimeEvents.set(eventKey, now);
+    if (recentRealtimeEvents.size > 50) {
+      for (const [k, ts] of recentRealtimeEvents.entries()) {
+        if (now - ts >= 2500) recentRealtimeEvents.delete(k);
+      }
+    }
     console.log("⚡ Admin Realtime Event:", type, data);
     const refresh = (key, fn) => {
       if (permissions.includes(key)) fn();
@@ -9086,7 +9746,8 @@
         break;
       }
       case "ACCOUNT_CHANGED":
-      case "CUSTOMER_CHANGED": {
+      case "CUSTOMER_CHANGED":
+      case "STAFF_CHANGED": {
         const myId = String(session?.userId || session?.user?.id || "").trim().toLowerCase();
         const myEmail = String(session?.email || session?.user?.email || "").trim().toLowerCase();
         const targetId = String(data?.userId || "").trim().toLowerCase();
@@ -9098,7 +9759,8 @@
           data?.isActive === false ||
           data?.isActive === "false" ||
           data?.status === "Khóa" ||
-          data?.status === "Bị khóa";
+          data?.status === "Bị khóa" ||
+          data?.status === "Nghỉ việc";
 
         if (isSelf && isLockedEvent) {
           showAdminAccountInvalidModal();
@@ -9115,6 +9777,7 @@
           });
         }
         if (permissions.includes("accounts")) loadAccounts();
+        if (permissions.includes("staff")) loadStaff();
         if (permissions.includes("customers")) loadCustomers();
         break;
       }
@@ -9152,6 +9815,43 @@
     } catch {}
   }
   initAdminSse();
+
+  // 3. Dự phòng kiểm tra phiên trực tiếp (khi SSE bị gián đoạn hoặc chuyển tab quay lại)
+  let adminSessionCheckInFlight = false;
+  async function checkAdminSessionActive() {
+    if (
+      adminSessionCheckInFlight ||
+      !session?.token ||
+      document.getElementById("adminAccountInvalidOverlay")
+    ) {
+      return;
+    }
+    adminSessionCheckInFlight = true;
+    try {
+      const res = await fetch("/api/admin/auth/me", {
+        headers: { Authorization: "Bearer " + session.token },
+      });
+      if (res.status === 401 || res.status === 403) {
+        const errData = await res.json().catch(() => ({}));
+        if (errData.isLocked || errData.code === "ACCOUNT_LOCKED") {
+          showAdminAccountInvalidModal();
+        } else {
+          logoutNow();
+        }
+      }
+    } catch {
+      // Bỏ qua lỗi mạng tạm thời
+    } finally {
+      adminSessionCheckInFlight = false;
+    }
+  }
+  setInterval(() => {
+    if (document.visibilityState === "visible") checkAdminSessionActive();
+  }, 4000);
+  window.addEventListener("focus", checkAdminSessionActive);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkAdminSessionActive();
+  });
 
   // Khởi động: lấy quyền trực tiếp từ DB, lọc UI, rồi mở tab hợp lệ đầu tiên.
   async function boot() {
