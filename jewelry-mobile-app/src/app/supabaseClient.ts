@@ -79,6 +79,15 @@ export interface DbCartItem {
   qty: number;
   variant: string;
   stock: number;
+  variants?: DbVariant[];
+}
+
+export interface DbAddress {
+  address_id: number;
+  recipient_name: string;
+  phone: string;
+  address_line: string;
+  is_default: boolean;
 }
 
 export interface DbNotification {
@@ -174,21 +183,38 @@ const FALLBACK_IMAGES: Record<string, string> = {
 };
 
 export function resolveImageUrl(rawUrl?: string | null, proId?: number): string {
-  if (!rawUrl) {
-    return "https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=600&h=600&fit=crop&auto=format";
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) {
+    const fallbackList = Object.values(FALLBACK_IMAGES);
+    return fallbackList[(proId || 1) % fallbackList.length];
   }
-  if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://") || rawUrl.startsWith("data:")) {
-    return rawUrl;
-  }
-  const fileName = rawUrl.split("/").pop() || "";
-  // Nếu chạy trên Express server port 3000 thì dùng ảnh gốc từ /shared/images, nếu mở standalone/Android thì dùng ảnh chất lượng cao tương ứng
   if (
-    typeof window !== "undefined" &&
-    window.location.protocol.startsWith("http") &&
-    window.location.port === "3000"
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("data:")
   ) {
-    return rawUrl.startsWith("/") ? rawUrl : "/" + rawUrl.replace(/^\.\.\//, "");
+    return trimmed;
   }
+
+  // Chuẩn hóa đường dẫn nội bộ (../shared/images/..., /shared/images/..., shared/images/...)
+  // để hiển thị ĐÚNG ảnh thật từ shared/images trên cả Web, Vite dev và Android APK (assets/shared/images)
+  const cleanRel = trimmed
+    .replace(/^(\.\.\/)+/, "")
+    .replace(/^\.\//, "")
+    .replace(/^\/+/, "");
+
+  if (cleanRel.startsWith("shared/images/")) {
+    if (
+      typeof window !== "undefined" &&
+      window.location.protocol.startsWith("http") &&
+      window.location.port === "3000"
+    ) {
+      return "/" + cleanRel;
+    }
+    return "./" + cleanRel;
+  }
+
+  const fileName = cleanRel.split("/").pop() || "";
   if (FALLBACK_IMAGES[fileName]) {
     return FALLBACK_IMAGES[fileName];
   }
@@ -217,7 +243,7 @@ function formatVariantLabel(v: {
   const parts: string[] = [];
   if (v.material) parts.push(v.material);
   if (v.gemstone) parts.push(v.gemstone);
-  else if (v.size) parts.push(`Size ${v.size}`);
+  if (v.size != null && v.size !== ("" as any)) parts.push(`Size ${v.size}`);
   return parts.length > 0 ? parts.join(" · ") : "Tiêu chuẩn";
 }
 
@@ -658,7 +684,7 @@ export async function updateCustomerProfile(
     .eq("id", userId);
   if (uErr) throw new Error(uErr.message);
 
-  // Cập nhật ngày sinh trong bảng customers
+  // Cập nhật ngày sinh trong bảng customers (ràng buộc đủ 18 tuổi giống Web)
   let formattedDob: string | null = null;
   if (payload.dob) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(payload.dob.trim())) {
@@ -667,6 +693,15 @@ export async function updateCustomerProfile(
       const m = payload.dob.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
       if (m) {
         formattedDob = `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+      }
+    }
+    if (formattedDob) {
+      const maxYear = new Date().getFullYear() - 18;
+      const birthYear = parseInt(formattedDob.slice(0, 4), 10);
+      if (isNaN(birthYear) || birthYear > maxYear || birthYear < 1900) {
+        throw new Error(
+          `Ngày sinh không hợp lệ: Năm sinh phải từ năm ${maxYear} trở về trước (đủ 18 tuổi trở lên).`
+        );
       }
     }
   }
@@ -730,6 +765,9 @@ export async function updateCustomerPassword(
   if (!ok) {
     throw new Error("Mật khẩu hiện tại chưa chính xác.");
   }
+  if (newPass === currentPass || (await bcrypt.compare(newPass, users[0].password_hash || ""))) {
+    throw new Error("Mật khẩu trùng với mật khẩu hiện tại");
+  }
   const hashed = await bcrypt.hash(newPass, 10);
   const { error: rpcErr } = await supabase.rpc("app_set_password_hash", {
     p_user_id: userId,
@@ -743,6 +781,101 @@ export async function updateCustomerPassword(
       .eq("id", userId);
     if (upErr) throw new Error(upErr.message);
   }
+}
+
+// ---------- SỔ ĐỊA CHỈ KHÁCH HÀNG (ĐỒNG BỘ WEB) ----------
+export async function fetchCustomerAddresses(userId: string): Promise<DbAddress[]> {
+  const { data, error } = await supabase
+    .from("customer_addresses")
+    .select("address_id,recipient_name,phone,address_line,is_default")
+    .eq("customer_id", userId)
+    .order("is_default", { ascending: false })
+    .order("address_id", { ascending: true });
+  if (error) throw new Error("Cập nhật dữ liệu thất bại");
+  return (data || []).map((a: any) => ({
+    address_id: Number(a.address_id),
+    recipient_name: String(a.recipient_name || ""),
+    phone: String(a.phone || ""),
+    address_line: String(a.address_line || ""),
+    is_default: Boolean(a.is_default),
+  }));
+}
+
+export async function saveCustomerAddress(
+  userId: string,
+  payload: {
+    recipient_name: string;
+    phone: string;
+    address_line: string;
+    is_default: boolean;
+  },
+  editId?: number | null
+): Promise<DbAddress[]> {
+  const recipient_name = String(payload.recipient_name || "").trim();
+  const phone = String(payload.phone || "").trim().replace(/\D/g, "");
+  const address_line = String(payload.address_line || "").trim();
+  const is_default = Boolean(payload.is_default);
+
+  if (!recipient_name) throw new Error("Vui lòng nhập tên người nhận.");
+  if (!/^\d{10}$/.test(phone)) throw new Error("Số điện thoại phải bao gồm đúng 10 chữ số.");
+  if (!address_line) throw new Error("Vui lòng nhập địa chỉ nhận hàng.");
+
+  const currentList = await fetchCustomerAddresses(userId);
+  const norm = address_line.replace(/\s+/g, " ").toLowerCase();
+  const isDup = currentList.some(
+    (a) =>
+      String(a.address_id) !== String(editId || "") &&
+      a.address_line.trim().replace(/\s+/g, " ").toLowerCase() === norm
+  );
+  if (isDup) {
+    throw new Error("Địa chỉ đã tồn tại trong danh địa chỉ của bạn. Vui lòng nhập lại");
+  }
+
+  await supabase
+    .from("customers")
+    .upsert({ user_id: userId }, { onConflict: "user_id", ignoreDuplicates: true });
+
+  if (is_default) {
+    let q = supabase
+      .from("customer_addresses")
+      .update({ is_default: false })
+      .eq("customer_id", userId);
+    if (editId) q = q.neq("address_id", editId);
+    await q;
+  }
+
+  if (editId) {
+    const { error } = await supabase
+      .from("customer_addresses")
+      .update({ recipient_name, phone, address_line, is_default })
+      .eq("address_id", editId)
+      .eq("customer_id", userId);
+    if (error) throw new Error("Cập nhật dữ liệu thất bại");
+  } else {
+    const { error } = await supabase.from("customer_addresses").insert({
+      customer_id: userId,
+      recipient_name,
+      phone,
+      address_line,
+      is_default,
+    });
+    if (error) throw new Error("Cập nhật dữ liệu thất bại");
+  }
+
+  return fetchCustomerAddresses(userId);
+}
+
+export async function deleteCustomerAddress(
+  userId: string,
+  addressId: number
+): Promise<DbAddress[]> {
+  const { error } = await supabase
+    .from("customer_addresses")
+    .delete()
+    .eq("address_id", addressId)
+    .eq("customer_id", userId);
+  if (error) throw new Error("Cập nhật dữ liệu thất bại");
+  return fetchCustomerAddresses(userId);
 }
 
 // ==========================================
@@ -787,18 +920,50 @@ export async function fetchCustomerCart(userId: string): Promise<DbCartItem[]> {
     )
   );
 
-  const { data: imgs } = await supabase
-    .from("product_images")
-    .select("pro_id,variant_id,image_url,is_primary")
-    .in("pro_id", proIds)
-    .order("img_id");
-
-  const realtimeDiscounts = await fetchRealtimeVariantDiscounts();
+  const [{ data: imgs }, { data: allVariants }, realtimeDiscounts] =
+    await Promise.all([
+      supabase
+        .from("product_images")
+        .select("pro_id,variant_id,image_url,is_primary")
+        .in("pro_id", proIds)
+        .order("img_id"),
+      supabase
+        .from("product_variants")
+        .select("variant_id,pro_id,material,gemstone,size,price,stock_quantity,is_active")
+        .in("pro_id", proIds)
+        .eq("is_active", true)
+        .order("variant_id"),
+      fetchRealtimeVariantDiscounts(),
+    ]);
 
   const imgMap: Record<number, any[]> = {};
   (imgs || []).forEach((i: any) => {
     if (!imgMap[i.pro_id]) imgMap[i.pro_id] = [];
     imgMap[i.pro_id].push(i);
+  });
+
+  const variantsByPro: Record<number, DbVariant[]> = {};
+  (allVariants || []).forEach((sv: any) => {
+    const svOrig = Number(sv.price || 0);
+    const svDisc = realtimeDiscounts[sv.variant_id];
+    const svDiscPct = svDisc ? svDisc.discountPercent : 0;
+    const svFinal =
+      svDiscPct > 0
+        ? Math.round((svOrig * (100 - svDiscPct)) / 100)
+        : svOrig;
+    if (!variantsByPro[sv.pro_id]) variantsByPro[sv.pro_id] = [];
+    variantsByPro[sv.pro_id].push({
+      id: sv.variant_id,
+      material: sv.material || null,
+      gemstone: sv.gemstone || null,
+      size: sv.size === null || sv.size === undefined ? null : Number(sv.size),
+      price: svFinal,
+      originalPrice: svOrig,
+      discountPercent: svDiscPct,
+      hasDiscount: svDiscPct > 0,
+      stock: Number(sv.stock_quantity || 0),
+      label: formatVariantLabel(sv),
+    });
   });
 
   return rows
@@ -829,9 +994,60 @@ export async function fetchCustomerCart(userId: string): Promise<DbCartItem[]> {
         img: resolveImageUrl(chosenImg?.image_url, v.pro_id),
         qty: Number(r.quantity || 1),
         variant: formatVariantLabel(v),
-        stock: Number(v.stock_quantity || 5),
+        stock: Number(v.stock_quantity || 0),
+        variants: variantsByPro[v.pro_id] || [],
       };
     });
+}
+
+export async function changeCartItemVariantInDb(
+  userId: string,
+  cartItemId: number,
+  newVariantId: number,
+  currentQty: number
+): Promise<DbCartItem[]> {
+  const cartId = await getOrCreateCartId(userId);
+  const { data: targetVarRows } = await supabase
+    .from("product_variants")
+    .select("variant_id,stock_quantity,is_active")
+    .eq("variant_id", newVariantId)
+    .limit(1);
+  const targetVar = targetVarRows?.[0];
+  if (!targetVar || !targetVar.is_active) {
+    throw new Error("Loại sản phẩm không còn kinh doanh.");
+  }
+  const maxStock = Number(targetVar.stock_quantity || 0);
+  if (maxStock <= 0) {
+    throw new Error("Loại sản phẩm này hiện đã hết hàng.");
+  }
+
+  const { data: existingRows } = await supabase
+    .from("cart_items")
+    .select("cart_item_id,quantity")
+    .eq("cart_id", cartId)
+    .eq("variant_id", newVariantId)
+    .neq("cart_item_id", cartItemId)
+    .limit(1);
+
+  if (existingRows && existingRows.length > 0) {
+    const existing = existingRows[0];
+    const mergedQty = Math.min(maxStock, Number(existing.quantity || 0) + Math.max(1, currentQty));
+    await supabase
+      .from("cart_items")
+      .update({ quantity: mergedQty })
+      .eq("cart_item_id", existing.cart_item_id);
+    await supabase
+      .from("cart_items")
+      .delete()
+      .eq("cart_item_id", cartItemId);
+  } else {
+    const safeQty = Math.min(maxStock, Math.max(1, currentQty));
+    await supabase
+      .from("cart_items")
+      .update({ variant_id: newVariantId, quantity: safeQty })
+      .eq("cart_item_id", cartItemId);
+  }
+  return fetchCustomerCart(userId);
 }
 
 export async function addCartItemToDb(
@@ -1756,12 +1972,12 @@ export async function cancelCustomerOrderInDb(
 ): Promise<DbOrder[]> {
   const { data: ord } = await supabase
     .from("orders")
-    .select("order_id,status,order_items(variant_id,quantity)")
+    .select("order_id,status,discount_id,order_items(variant_id,quantity),payments(method,status)")
     .eq("order_id", orderId)
     .eq("customer_id", userId)
     .limit(1);
 
-  const row = ord?.[0];
+  const row: any = ord?.[0];
   if (!row) throw new Error("Không tìm thấy đơn hàng.");
   if (row.status !== "pending") {
     throw new Error("Chỉ có thể hủy đơn hàng đang ở trạng thái Chờ xác nhận.");
@@ -1775,7 +1991,7 @@ export async function cancelCustomerOrderInDb(
 
   await supabase
     .from("payments")
-    .update({ status: "failed" })
+    .update({ status: "cancelled" })
     .eq("order_id", orderId)
     .eq("status", "pending");
 
@@ -1796,6 +2012,21 @@ export async function cancelCustomerOrderInDb(
           })
           .eq("variant_id", it.variant_id);
       }
+    }
+  }
+
+  // Hoàn lại lượt sử dụng voucher nếu đơn có áp mã giảm giá (đồng bộ Web)
+  if (row.discount_id) {
+    const { data: vRows } = await supabase
+      .from("discount_by_voucher")
+      .select("times_used")
+      .eq("discount_id", row.discount_id)
+      .limit(1);
+    if (vRows?.[0] && Number(vRows[0].times_used || 0) > 0) {
+      await supabase
+        .from("discount_by_voucher")
+        .update({ times_used: Math.max(0, Number(vRows[0].times_used) - 1) })
+        .eq("discount_id", row.discount_id);
     }
   }
 

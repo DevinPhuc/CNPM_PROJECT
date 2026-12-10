@@ -172,7 +172,18 @@
               <a href="product.html?id=${i.productId}"><img src="${esc(i.image)}" alt="${esc(i.name)}"></a>
               <div>
                 <h4><a href="product.html?id=${i.productId}">${esc(i.name)}</a></h4>
-                <small>${esc(variantLabel(i))}</small>
+                ${Array.isArray(i.variants) && i.variants.length >= 2 ? `
+                  <div class="cart-variant-wrap">
+                    <select class="cart-variant-select" data-cart-item-id="${i.id}" aria-label="Chọn loại sản phẩm">
+                      ${i.variants.map((v) => {
+                        const vText = variantLabel(v) || `Phiên bản #${v.id}`;
+                        const extra = v.stock <= 0 ? " (Hết hàng)" : v.hasDiscount ? ` (-${v.discountPercent}%)` : "";
+                        return `<option value="${v.id}" ${Number(v.id) === Number(i.variantId) ? "selected" : ""} ${v.stock <= 0 ? "disabled" : ""}>${esc(vText + extra)}</option>`;
+                      }).join("")}
+                    </select>
+                  </div>
+                ` : ""}
+                <small class="line-variant-label">${esc(variantLabel(i))}</small>
                 ${i.hasDiscount && i.originalPrice > i.price ? `
                   <div style="display:flex;align-items:center;gap:6px;margin:2px 0;">
                     <span style="color:#dc2626;font-weight:700;font-size:0.92rem;">${money(i.price)}</span>
@@ -403,7 +414,45 @@
     }
   });
 
-  root.addEventListener("change", (e) => {
+  root.addEventListener("change", async (e) => {
+    const varSel = e.target.closest(".cart-variant-select");
+    if (varSel && cartState) {
+      const id = String(varSel.dataset.cartItemId || "");
+      const newVariantId = Number(varSel.value);
+      const item = (cartState.items || []).find((x) => String(x.id) === id);
+      if (!item || !newVariantId || newVariantId === Number(item.variantId)) return;
+
+      const prevVariantId = item.variantId;
+      const pickedVar = (item.variants || []).find((v) => Number(v.id) === newVariantId);
+      const row = varSel.closest(".line-item");
+      if (pickedVar && row) {
+        const labelEl = row.querySelector(".line-variant-label");
+        if (labelEl) labelEl.textContent = variantLabel(pickedVar);
+        const stockEl = row.querySelector(".line-stock-info");
+        if (stockEl) stockEl.textContent = `Hiện có: ${Number(pickedVar.stock) || 0} sản phẩm`;
+      }
+
+      varSel.disabled = true;
+      try {
+        await api("/cart/items/" + encodeURIComponent(id), {
+          method: "PUT",
+          body: { variantId: newVariantId, quantity: item.quantity },
+        });
+        await load();
+      } catch (err) {
+        toast(err.message || "Không thể đổi loại sản phẩm", "error");
+        varSel.value = String(prevVariantId);
+        if (row) {
+          const labelEl = row.querySelector(".line-variant-label");
+          if (labelEl) labelEl.textContent = variantLabel(item);
+          const stockEl = row.querySelector(".line-stock-info");
+          if (stockEl) stockEl.textContent = `Hiện có: ${Number(item.stock) || 0} sản phẩm`;
+        }
+        varSel.disabled = false;
+      }
+      return;
+    }
+
     const inp = e.target.closest(".cart-qty-inp");
     if (!inp || !cartState) return;
     const row = inp.closest(".line-item");

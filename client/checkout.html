@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Upright:wght@300;400;500;600;700&family=Sofia+Sans:wght@300..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/store.css?v=20261202_2">
+  <link rel="stylesheet" href="css/store.css?v=20261210_6">
 </head>
 
 <body data-page="checkout">
@@ -26,10 +26,44 @@
       <div class="skeleton" style="min-height:300px;margin:20px 0 60px"></div>
     </div>
   </main>
+  <dialog class="dlg" id="checkoutAddrModal">
+    <button class="dlg-close" type="button" data-close aria-label="Đóng">×</button>
+    <form class="dlg-body form-grid" id="checkoutAddrForm">
+      <h3 class="wide" id="checkoutAddrTitle">Thêm địa chỉ</h3>
+      <label class="field">Người nhận<input name="recipient_name" required></label>
+      <label class="field">Số điện thoại<input name="phone" type="tel" maxlength="10" inputmode="numeric" placeholder="0901234567" required></label>
+      <label class="field wide">Địa chỉ
+        <input name="address_line" required placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành">
+        <small class="feedback" id="checkoutAddrLineErr" style="margin-top:4px"></small>
+      </label>
+      <label class="wide"><input type="checkbox" name="is_default"> Đặt làm địa chỉ mặc định</label>
+      <div class="wide" style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+        <button class="btn gold" type="submit">Lưu địa chỉ</button>
+        <button type="button" class="link-btn" id="checkoutAddrBackBtn">← Quay lại</button>
+      </div>
+      <p class="feedback wide" id="checkoutAddrFb"></p>
+    </form>
+  </dialog>
+
+  <dialog class="dlg" id="checkoutPickAddrModal">
+    <button class="dlg-close" type="button" data-close aria-label="Đóng">×</button>
+    <div class="dlg-body">
+      <h3 style="margin-bottom:14px">Chọn địa chỉ nhận hàng</h3>
+      <div id="checkoutPickAddrList" class="checkout-addr-pick-list"></div>
+      <div style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <button type="button" class="btn sm outline" id="openAddAddrFromPickerBtn">+ Thêm địa chỉ mới</button>
+        <button type="button" class="btn sm gold" id="confirmPickAddrBtn" data-close>Xác nhận</button>
+      </div>
+      <div class="checkout-pick-toast-wrap">
+        <div id="checkoutPickAddrToast" class="checkout-pick-toast" role="status" aria-live="polite" hidden></div>
+      </div>
+    </div>
+  </dialog>
+
   <footer id="site-footer"></footer>
-  <script src="js/app.js?v=20261204_1"></script>
+  <script src="js/app.js?v=20261210_3"></script>
   <script src="../shared/js/pdf-export.js?v=20261209_1"></script>
-  <script src="js/pages/checkout.js?v=20261210_1"></script>
+  <script src="js/pages/checkout.js?v=20261210_6"></script>
 </body>
 
 </html>

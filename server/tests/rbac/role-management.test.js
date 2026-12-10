@@ -123,6 +123,20 @@ test("status change allows a normal internal lock", () => {
   assert.deepEqual(result, { role: "SALES_STAFF" });
 });
 
+test("status change blocks non-admins from locking or unlocking accounts", () => {
+  assert.throws(
+    () =>
+      assertStatusChange({
+        actorId: actor,
+        actorRoles: ["SALES_STAFF"],
+        target: { id: other, roles: ["CUSTOMER"] },
+        newActive: false,
+        activeAdminCount: 1,
+      }),
+    { status: 403, code: "FORBIDDEN_LOCK" }
+  );
+});
+
 test("status change blocks self lock", () => {
   assert.throws(
     () =>
@@ -163,7 +177,7 @@ test("status change blocks locking the last active admin", () => {
 });
 
 // ---------- FR5 scopes ----------
-const staffScope = { staffSelfOnly: true, canToggleCustomerActive: true };
+const staffScope = { staffSelfOnly: true };
 
 test("staff self scope allows own profile with editable fields only", () => {
   assert.doesNotThrow(() =>

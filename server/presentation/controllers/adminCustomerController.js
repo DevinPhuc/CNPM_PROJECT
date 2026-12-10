@@ -14,11 +14,11 @@ class AdminCustomerController {
   });
 
   update = wrap(async (req, res) => {
-    res.json(await customerBll.update(req.params.id, req.body || {}));
+    res.json(await customerBll.update(req.params.id, req.body || {}, req.adminUser));
   });
 
   toggleActive = wrap(async (req, res) => {
-    res.json(await customerBll.toggleActive(req.params.id));
+    res.json(await customerBll.toggleActive(req.params.id, req.adminUser));
   });
 }
 

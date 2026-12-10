@@ -11,6 +11,7 @@ const addressDal = require("../dal/addressDal");
 const { HttpError, one } = require("../utils/helpers");
 const { PAYMENT_METHODS, VAT_RATE } = require("../utils/constants");
 const { broadcastRealtime } = require("../realtime");
+const { isIssuedVoucher, markIssuedVoucherUsed } = require("../utils/promoEngine");
 
 class OrderBll {
   async createOrder(customerId, body) {
@@ -104,6 +105,9 @@ class OrderBll {
       const timesUsed = await discountDal.getVoucherTimesUsed(discount.discount_id);
       await discountDal.updateVoucherTimesUsed(discount.discount_id, timesUsed + 1);
     }
+    if (discount?.discount_id && customerId) {
+      markIssuedVoucherUsed(discount.discount_id, customerId, order.order_id);
+    }
 
     await cartDal.clearCartItems(cart.cartId);
     await cartBll.syncCartStatus(cart.cartId);
@@ -156,11 +160,15 @@ class OrderBll {
       await productDal.restockVariantStock(it.variant_id, it.quantity);
     }
 
-    // Hoàn lượt dùng voucher nếu có
+    // Hoàn lượt dùng voucher nếu không phải dạng phát voucher riêng (khách tự hủy vẫn tính đã dùng: 1)
     if (o.discount_id) {
-      const timesUsed = await discountDal.getVoucherTimesUsed(o.discount_id);
-      if (timesUsed > 0) {
-        await discountDal.updateVoucherTimesUsed(o.discount_id, timesUsed - 1);
+      if (isIssuedVoucher(o.discount_id)) {
+        markIssuedVoucherUsed(o.discount_id, customerId, o.order_id);
+      } else {
+        const timesUsed = await discountDal.getVoucherTimesUsed(o.discount_id);
+        if (timesUsed > 0) {
+          await discountDal.updateVoucherTimesUsed(o.discount_id, timesUsed - 1);
+        }
       }
     }
 

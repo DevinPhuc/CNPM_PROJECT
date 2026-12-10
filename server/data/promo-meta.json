@@ -8,5 +8,28 @@
         "issuedAt": "2026-12-10T08:09:09.696Z"
       }
     ]
+  },
+  "24": {
+    "description": "",
+    "beginDateTime": "2026-12-10T01:00",
+    "endDateTime": "2026-12-31T23:59",
+    "productConfig": null,
+    "invoiceTiersConfig": [],
+    "voucherConfig": {
+      "discountType": "percent",
+      "discountValue": 10,
+      "maxDiscount": null,
+      "minOrderAmount": 0
+    },
+    "voucherGrants": [
+      {
+        "customerId": "fa8e121c-12c5-4aca-a80e-ecb5781d0477",
+        "name": "Minh",
+        "email": "minh345@gmail.com",
+        "issuedAt": "2026-12-10T20:09:47.202Z",
+        "usedAt": "2026-12-10T20:31:07.609Z",
+        "usedOrderId": 95
+      }
+    ]
   }
 }

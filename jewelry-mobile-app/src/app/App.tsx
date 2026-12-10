@@ -50,14 +50,18 @@ import {
   CustomerProfile,
   DbCartItem,
   DbCategory,
+  DbAddress,
   DbNotification,
   DbOrder,
   DbProduct,
   DbPromotion,
   DbVoucher,
+  changeCartItemVariantInDb,
   checkUserActiveStatus,
+  deleteCustomerAddress,
   fetchActiveVouchers,
   fetchAvailablePromotionsForCheckout,
+  fetchCustomerAddresses,
   fetchCustomerCart,
   fetchCustomerNotifications,
   fetchCustomerOrders,
@@ -70,6 +74,7 @@ import {
   releaseVoucherInDb,
   removeCartItemFromDb,
   reserveVoucherInDb,
+  saveCustomerAddress,
   saveReadNotificationIds,
   supabase,
   updateCartItemQtyInDb,
@@ -434,7 +439,10 @@ function AuthScreen({
           </div>
 
           {mode === "login" ? (
-            <form onSubmit={handleLoginSubmit} className="flex flex-col gap-3.5">
+            <form
+              onSubmit={handleLoginSubmit}
+              className="flex flex-col gap-3.5"
+            >
               <div>
                 <label className="block text-xs font-['Inter'] font-semibold text-[#1c1917] mb-1.5">
                   Email
@@ -498,7 +506,7 @@ function AuthScreen({
                   type="button"
                   onClick={() =>
                     setError(
-                      "Vui lòng liên hệ CSKH qua hotline 1900 8899 để được hỗ trợ đặt lại mật khẩu."
+                      "Vui lòng liên hệ CSKH qua hotline 1900 8899 để được hỗ trợ đặt lại mật khẩu.",
                     )
                   }
                   className="font-semibold cursor-pointer"
@@ -566,7 +574,9 @@ function AuthScreen({
                     maxLength={10}
                     value={regPhone}
                     onChange={(e) => {
-                      setRegPhone(e.target.value.replace(/\D/g, "").slice(0, 10));
+                      setRegPhone(
+                        e.target.value.replace(/\D/g, "").slice(0, 10),
+                      );
                       setError("");
                     }}
                     placeholder="0901234567"
@@ -741,21 +751,28 @@ function CartScreen({
   items,
   onUpdateQty,
   onRemoveItem,
+  onChangeVariant,
   onBack,
+  onExploreShop,
   onOrder,
   onShowToast,
 }: {
   items: CartItem[];
   onUpdateQty: (item: CartItem, delta: number) => void;
   onRemoveItem: (item: CartItem) => void;
+  onChangeVariant?: (item: CartItem, newVariantId: number) => void;
   onBack: () => void;
+  onExploreShop?: () => void;
   onOrder: (selectedItems: CartItem[]) => void;
   onShowToast?: (msg: string) => void;
 }) {
   const getItemKey = (item: CartItem) => `${item.id}-${item.variant}`;
 
   const [selectedKeys, setSelectedKeys] = useState<string[]>(() =>
-    items.map((item) => `${item.id}-${item.variant}`)
+    items.map((item) => `${item.id}-${item.variant}`),
+  );
+  const [openVariantMenuId, setOpenVariantMenuId] = useState<number | null>(
+    null,
   );
 
   // Đồng bộ danh sách chọn khi giỏ hàng thay đổi
@@ -774,7 +791,7 @@ function CartScreen({
   const toggleSelectItem = (item: CartItem) => {
     const key = getItemKey(item);
     setSelectedKeys((prev) =>
-      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
     );
   };
 
@@ -791,11 +808,11 @@ function CartScreen({
   };
 
   const selectedItems = items.filter((item) =>
-    selectedKeys.includes(getItemKey(item))
+    selectedKeys.includes(getItemKey(item)),
   );
   const subtotal = selectedItems.reduce(
     (acc, item) => acc + item.price * item.qty,
-    0
+    0,
   );
   const isFreeShipping = subtotal >= 10000000;
   const shippingFee =
@@ -844,7 +861,7 @@ function CartScreen({
               Hãy thêm sản phẩm yêu thích vào giỏ
             </p>
             <button
-              onClick={onBack}
+              onClick={() => (onExploreShop ? onExploreShop() : onBack())}
               className="px-6 py-2.5 rounded-full text-sm font-['Inter'] font-semibold text-white cursor-pointer"
               style={{ background: PRIMARY_GOLD }}
             >
@@ -940,6 +957,124 @@ function CartScreen({
                     >
                       {item.name}
                     </p>
+                    {item.variants &&
+                      item.variants.length >= 2 &&
+                      onChangeVariant && (
+                        <div className="relative mt-1 mb-0.5">
+                          {(() => {
+                            const isOpen = openVariantMenuId === item.id;
+                            const curVar = item.variants.find(
+                              (sv) => sv.id === item.variantId,
+                            );
+                            const curExtra =
+                              curVar &&
+                              curVar.hasDiscount &&
+                              curVar.discountPercent
+                                ? ` (-${curVar.discountPercent}%)`
+                                : "";
+                            return (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setOpenVariantMenuId(
+                                      isOpen ? null : item.id,
+                                    );
+                                  }}
+                                  aria-expanded={isOpen}
+                                  aria-label="Chọn loại sản phẩm"
+                                  className="w-full flex items-center justify-between gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-['Inter'] font-medium text-[#141210] bg-[#fdfaf3] cursor-pointer text-left"
+                                  style={{ border: "1px solid #d9c5a0" }}
+                                >
+                                  <span className="truncate">
+                                    {item.variant}
+                                    {curExtra && (
+                                      <span className="text-[#dc2626] font-semibold">
+                                        {curExtra}
+                                      </span>
+                                    )}
+                                  </span>
+                                  <ChevronDown
+                                    size={14}
+                                    className="shrink-0 text-[#8c6428] transition-transform"
+                                    style={{
+                                      transform: isOpen
+                                        ? "rotate(180deg)"
+                                        : "rotate(0deg)",
+                                    }}
+                                  />
+                                </button>
+                                {isOpen && (
+                                  <div
+                                    className="mt-1 rounded-xl bg-white overflow-hidden shadow-lg"
+                                    style={{
+                                      border: "1px solid #d9c5a0",
+                                      position: "relative",
+                                      zIndex: 25,
+                                    }}
+                                  >
+                                    {item.variants.map((sv) => {
+                                      const isActive = sv.id === item.variantId;
+                                      const isOut = sv.stock <= 0;
+                                      return (
+                                        <button
+                                          key={sv.id}
+                                          type="button"
+                                          disabled={isOut}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setOpenVariantMenuId(null);
+                                            if (
+                                              !isOut &&
+                                              sv.id !== item.variantId
+                                            ) {
+                                              onChangeVariant(item, sv.id);
+                                            }
+                                          }}
+                                          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left text-[11px] font-['Inter'] transition-colors"
+                                          style={{
+                                            background: isActive
+                                              ? "#faf3e3"
+                                              : "#ffffff",
+                                            color: isOut
+                                              ? "#9ca3af"
+                                              : "#141210",
+                                            fontWeight: isActive ? 700 : 500,
+                                            cursor: isOut
+                                              ? "not-allowed"
+                                              : "pointer",
+                                            borderBottom: "1px solid #f3ede0",
+                                          }}
+                                        >
+                                          <span className="leading-snug">
+                                            {sv.label}
+                                            {isOut ? (
+                                              <span className="ml-1 text-[#b91c1c]">
+                                                (Hết hàng)
+                                              </span>
+                                            ) : sv.hasDiscount &&
+                                              sv.discountPercent ? (
+                                              <span className="ml-1 text-[#dc2626] font-bold">
+                                                (-{sv.discountPercent}%)
+                                              </span>
+                                            ) : null}
+                                          </span>
+                                          {isActive && (
+                                            <span className="text-[#8c6428] font-bold shrink-0">
+                                              ✓
+                                            </span>
+                                          )}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </>
+                            );
+                          })()}
+                        </div>
+                      )}
                     <p className="text-xs font-['Inter'] text-muted-foreground mt-0.5">
                       {item.variant}
                     </p>
@@ -1119,7 +1254,9 @@ function CartScreen({
             <button
               onClick={() => {
                 if (selectedItems.length === 0) {
-                  onShowToast?.("Vui lòng tích chọn ít nhất 1 sản phẩm để mua!");
+                  onShowToast?.(
+                    "Vui lòng tích chọn ít nhất 1 sản phẩm để mua!",
+                  );
                   return;
                 }
                 onOrder(selectedItems);
@@ -1168,7 +1305,7 @@ function ProductDetailScreen({
       ? product.variants
       : [product.variant || "Vàng 18K · Kim cương"];
   const [selectedVariant, setSelectedVariant] = useState<string>(
-    variantsList[0]
+    variantsList[0],
   );
   const [qty, setQty] = useState<number>(1);
 
@@ -1226,7 +1363,7 @@ function ProductDetailScreen({
   };
 
   const matchedVarObj = product.variantObjects?.find(
-    (v) => v.label === selectedVariant
+    (v) => v.label === selectedVariant,
   );
   const displayPrice = matchedVarObj
     ? formatCurrency(matchedVarObj.price)
@@ -1328,7 +1465,8 @@ function ProductDetailScreen({
         style={{ borderBottom: `1px solid ${BORDER_GOLD_LIGHT}` }}
       >
         <p className="text-xs font-['Inter'] text-[#6b6358] mb-2">
-          {galleryImages.length} hình ảnh chi tiết có sẵn (Chạm vào ảnh trên để phóng to/thu nhỏ)
+          {galleryImages.length} hình ảnh chi tiết có sẵn (Chạm vào ảnh trên để
+          phóng to/thu nhỏ)
         </p>
         <div className="flex gap-2.5 overflow-x-auto pb-1">
           {galleryImages.map((imgUrl, idx) => {
@@ -1377,13 +1515,15 @@ function ProductDetailScreen({
 
         {/* Product Price */}
         {(() => {
-          const origPriceNum = matchedVarObj?.originalPrice ?? product.originalNumericPrice;
-          const discPct = matchedVarObj?.discountPercent ?? product.discountPercent ?? 0;
+          const origPriceNum =
+            matchedVarObj?.originalPrice ?? product.originalNumericPrice;
+          const discPct =
+            matchedVarObj?.discountPercent ?? product.discountPercent ?? 0;
           const isDisc = Boolean(
             (matchedVarObj ? matchedVarObj.hasDiscount : product.hasDiscount) &&
-              discPct > 0 &&
-              origPriceNum &&
-              origPriceNum > (matchedVarObj?.price ?? product.numericPrice)
+            discPct > 0 &&
+            origPriceNum &&
+            origPriceNum > (matchedVarObj?.price ?? product.numericPrice),
           );
           return (
             <div className="flex items-center flex-wrap gap-2.5 mt-2.5">
@@ -1431,10 +1571,25 @@ function ProductDetailScreen({
           <div className="flex flex-wrap gap-2">
             {variantsList.map((v) => {
               const isSelected = selectedVariant === v;
+              const varObj = product.variantObjects?.find(
+                (vo) => vo.label === v,
+              );
+              const vDiscPct =
+                varObj?.hasDiscount && varObj.discountPercent
+                  ? varObj.discountPercent
+                  : 0;
               return (
                 <button
                   key={v}
-                  onClick={() => setSelectedVariant(v)}
+                  onClick={() => {
+                    setSelectedVariant(v);
+                    const nextStock = varObj
+                      ? varObj.stock
+                      : (product.stock ?? 1);
+                    setQty((prev) =>
+                      Math.max(1, Math.min(Math.max(1, nextStock), prev)),
+                    );
+                  }}
                   className="px-4 py-2 rounded-full text-xs font-['Inter'] font-medium transition-all cursor-pointer active:scale-95"
                   style={{
                     background: isSelected ? "#111111" : "#ffffff",
@@ -1448,6 +1603,14 @@ function ProductDetailScreen({
                   }}
                 >
                   {v}
+                  {vDiscPct > 0 && (
+                    <span
+                      className="ml-1 font-bold"
+                      style={{ color: isSelected ? "#f87171" : "#dc2626" }}
+                    >
+                      (-{vDiscPct}%)
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -1534,8 +1697,7 @@ function ProductDetailScreen({
             className="text-[11px] font-['Inter'] leading-relaxed"
             style={{ color: "#5c4928" }}
           >
-            ✨{" "}
-            <strong style={{ color: "#433216" }}>Cam kết chính hãng:</strong>{" "}
+            ✨ <strong style={{ color: "#433216" }}>Cam kết chính hãng:</strong>{" "}
             Đầy đủ chứng thư kiểm định kèm theo kiện hàng
           </p>
           <p
@@ -1717,6 +1879,7 @@ function ShopScreen({
   categoriesList,
   productsList,
   initialCategoryId,
+  initialSearchQuery = "",
   cartCount,
   onBack,
   onOpenCart,
@@ -1726,6 +1889,7 @@ function ShopScreen({
   categoriesList: DbCategory[];
   productsList: ProductItem[];
   initialCategoryId: number | null;
+  initialSearchQuery?: string;
   cartCount: number;
   onBack: () => void;
   onOpenCart: () => void;
@@ -1733,22 +1897,62 @@ function ShopScreen({
   onAddToCart: (product: ProductItem, qty: number, variant?: string) => void;
 }) {
   const [selectedCats, setSelectedCats] = useState<number[]>(
-    initialCategoryId ? [initialCategoryId] : []
+    initialCategoryId ? [initialCategoryId] : [],
   );
   const [selectedPrices, setSelectedPrices] = useState<string[]>([]);
+  const [activeSearchQuery, setActiveSearchQuery] = useState<string>(
+    initialSearchQuery.trim(),
+  );
+  const [shopSearchInput, setShopSearchInput] = useState<string>("");
   const [sortBy, setSortBy] = useState<
     "new" | "price-asc" | "price-desc" | "name"
   >("new");
   const [cardQtys, setCardQtys] = useState<Record<number, number>>({});
 
+  const applySearchQuery = React.useCallback(
+    (qRaw: string, fallbackCatId: number | null = null) => {
+      const q = (qRaw || "").trim();
+      setActiveSearchQuery(q);
+      if (q) {
+        const qLower = q.toLowerCase();
+        const matched = productsList.filter(
+          (p) =>
+            p.name.toLowerCase().includes(qLower) ||
+            p.category.toLowerCase().includes(qLower) ||
+            (p.desc || "").toLowerCase().includes(qLower),
+        );
+        const matchedCatIds = Array.from(
+          new Set(
+            matched
+              .map((p) => {
+                if (p.catId) return p.catId;
+                const found = categoriesList.find(
+                  (c) => c.name.toLowerCase() === p.category.toLowerCase(),
+                );
+                return found ? found.id : 0;
+              })
+              .filter((id) => id > 0),
+          ),
+        );
+        setSelectedCats(matchedCatIds);
+        setSelectedPrices([]);
+      } else {
+        setSelectedCats(fallbackCatId ? [fallbackCatId] : []);
+        setSelectedPrices([]);
+      }
+    },
+    [productsList, categoriesList],
+  );
+
   useEffect(() => {
-    setSelectedCats(initialCategoryId ? [initialCategoryId] : []);
-  }, [initialCategoryId]);
+    setShopSearchInput("");
+    applySearchQuery(initialSearchQuery, initialCategoryId);
+  }, [initialCategoryId, initialSearchQuery, applySearchQuery]);
 
   // Xây dựng cây danh mục giống Hình 3 (Tất cả, Nhẫn, - Nhẫn cưới, Dây chuyền, Bông tai, Lắc tay)
   const orderedCategories = React.useMemo(() => {
     const hasWeddingRing = categoriesList.some((c) =>
-      c.name.toLowerCase().includes("nhẫn cưới")
+      c.name.toLowerCase().includes("nhẫn cưới"),
     );
     const fullList: DbCategory[] = hasWeddingRing
       ? categoriesList
@@ -1774,19 +1978,25 @@ function ShopScreen({
   ];
 
   const toggleCategory = (catId: number | null) => {
+    // Xóa từ khóa tìm kiếm cũ để bộ lọc danh mục hoạt động tự do theo lựa chọn mới (giống Web)
+    if (activeSearchQuery) setActiveSearchQuery("");
     if (catId === null) {
       setSelectedCats([]);
       return;
     }
     setSelectedCats((prev) => {
       const exists = prev.includes(catId);
-      const next = exists ? prev.filter((id) => id !== catId) : [...prev, catId];
+      const next = exists
+        ? prev.filter((id) => id !== catId)
+        : [...prev, catId];
       if (next.length >= orderedCategories.length) return [];
       return next;
     });
   };
 
   const togglePriceRange = (rangeKey: string | null) => {
+    // Xóa từ khóa tìm kiếm cũ để bộ lọc khoảng giá hoạt động theo bộ lọc hiện tại (giống Web)
+    if (activeSearchQuery) setActiveSearchQuery("");
     if (rangeKey === null) {
       setSelectedPrices([]);
       return;
@@ -1803,14 +2013,22 @@ function ShopScreen({
 
   // Lọc và sắp xếp sản phẩm
   const filteredProducts = React.useMemo(() => {
+    const qLower = activeSearchQuery.trim().toLowerCase();
     return productsList
       .filter((p) => {
+        if (qLower) {
+          const hit =
+            p.name.toLowerCase().includes(qLower) ||
+            p.category.toLowerCase().includes(qLower) ||
+            (p.desc || "").toLowerCase().includes(qLower);
+          if (!hit) return false;
+        }
         // Lọc theo danh mục
         if (selectedCats.length > 0) {
           const catMatch = selectedCats.some((selId) => {
             if (p.catId === selId) return true;
             const selObj = orderedCategories.find(
-              (x) => x.cat.id === selId
+              (x) => x.cat.id === selId,
             )?.cat;
             if (!selObj) return false;
             // Nếu chọn Nhẫn (id=1) thì bao gồm cả Nhẫn cưới
@@ -1847,7 +2065,14 @@ function ShopScreen({
         if (sortBy === "name") return a.name.localeCompare(b.name, "vi");
         return b.id - a.id;
       });
-  }, [productsList, selectedCats, selectedPrices, sortBy, orderedCategories]);
+  }, [
+    productsList,
+    selectedCats,
+    selectedPrices,
+    sortBy,
+    orderedCategories,
+    activeSearchQuery,
+  ]);
 
   const getCardQty = (proId: number) => cardQtys[proId] || 1;
   const setCardQty = (proId: number, next: number, maxStock: number) => {
@@ -1870,7 +2095,7 @@ function ShopScreen({
     >
       {/* Top Header */}
       <div
-        className="flex items-center justify-between px-4 pt-10 pb-3 sticky top-0 z-20"
+        className="flex items-center justify-between px-4 pt-10 pb-3 sticky top-0 z-30"
         style={{
           background: "rgba(250, 248, 245, 0.95)",
           backdropFilter: "blur(8px)",
@@ -1888,10 +2113,12 @@ function ShopScreen({
 
         <div className="text-center">
           <h1 className="text-base font-['Playfair_Display'] font-bold text-[#141210]">
-            {selectedCats.length === 1
-              ? orderedCategories.find((x) => x.cat.id === selectedCats[0])?.cat
-                  .name || "Cửa hàng"
-              : "Toàn bộ sản phẩm"}
+            {activeSearchQuery
+              ? `Kết quả cho “${activeSearchQuery}”`
+              : selectedCats.length === 1
+                ? orderedCategories.find((x) => x.cat.id === selectedCats[0])?.cat
+                    .name || "Cửa hàng"
+                : "Toàn bộ sản phẩm"}
           </h1>
           <p className="text-[11px] font-['Inter'] text-[#6b6358]">
             Trang sức chọn lọc cho mọi khoảnh khắc
@@ -1915,6 +2142,105 @@ function ShopScreen({
 
       {/* Main Shop Layout giống Hình 3 */}
       <div className="p-3.5 flex flex-col gap-3.5 pb-10">
+        {/* Ô tìm kiếm nâng cao nằm trên bộ lọc (tương tự trang chủ & Web) */}
+        <div className="relative z-20">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = shopSearchInput.trim();
+              setShopSearchInput("");
+              applySearchQuery(q, null);
+            }}
+            className="flex items-center gap-2 bg-white rounded-full px-3.5 py-2.5 shadow-xs"
+            style={{ border: "1px solid #ece4d4" }}
+          >
+            <input
+              type="text"
+              value={shopSearchInput}
+              onChange={(e) => setShopSearchInput(e.target.value)}
+              placeholder="Tìm nhẫn, dây chuyền, bông tai..."
+              className="flex-1 text-xs font-['Inter'] bg-transparent outline-none text-[#141210] placeholder:text-[#9c9284]"
+            />
+            {shopSearchInput && (
+              <button
+                type="button"
+                onClick={() => setShopSearchInput("")}
+                className="text-muted-foreground cursor-pointer"
+                aria-label="Xóa từ khóa"
+              >
+                <X size={14} />
+              </button>
+            )}
+            <button
+              type="submit"
+              aria-label="Tìm kiếm"
+              className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+            >
+              <Search size={15} color={PRIMARY_GOLD} />
+            </button>
+          </form>
+
+          {shopSearchInput.trim() && (
+            <div
+              className="absolute left-0 right-0 top-full mt-1.5 rounded-2xl bg-white shadow-xl overflow-y-auto p-1.5 z-40"
+              style={{
+                border: "1px solid #e4d8c3",
+                maxHeight: 280,
+              }}
+            >
+              {(() => {
+                const qLower = shopSearchInput.trim().toLowerCase();
+                const suggestions = productsList
+                  .filter(
+                    (p) =>
+                      p.name.toLowerCase().includes(qLower) ||
+                      p.category.toLowerCase().includes(qLower) ||
+                      (p.desc || "").toLowerCase().includes(qLower),
+                  )
+                  .slice(0, 6);
+                if (!suggestions.length) {
+                  return (
+                    <div className="py-3 px-2 text-center text-xs font-['Inter'] text-muted-foreground">
+                      Không tìm thấy sản phẩm phù hợp
+                    </div>
+                  );
+                }
+                return suggestions.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setShopSearchInput("");
+                      onSelectProduct(p);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-[#faf4e8] active:bg-[#f4ebd8] cursor-pointer transition-colors"
+                  >
+                    <img
+                      src={p.img}
+                      alt={p.name}
+                      className="w-10 h-10 rounded-lg object-cover shrink-0 bg-[#f9f6f0]"
+                      style={{ border: "1px solid #ece3d2" }}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-['Inter'] font-semibold text-[#141210] truncate">
+                        {p.name}
+                      </p>
+                      <p
+                        className="text-[11px] font-['Inter'] font-medium mt-0.5"
+                        style={{ color: p.stock > 0 ? "#15803d" : "#b91c1c" }}
+                      >
+                        {p.stock > 0
+                          ? `Hiện có: ${p.stock} sản phẩm`
+                          : "Hết hàng"}
+                      </p>
+                    </div>
+                  </button>
+                ));
+              })()}
+            </div>
+          )}
+        </div>
+
         {/* Khung Bộ lọc Danh mục & Khoảng giá giống Hình 3 */}
         <div
           className="bg-white rounded-2xl p-3.5 shadow-xs grid grid-cols-2 gap-3"
@@ -2146,7 +2472,8 @@ function ShopScreen({
                       <span
                         className="absolute top-3 left-3 z-10 px-3 py-1 rounded-full text-[10px] font-['Inter'] font-bold uppercase tracking-wider text-white"
                         style={{
-                          background: "linear-gradient(135deg, #dc2626, #b91c1c)",
+                          background:
+                            "linear-gradient(135deg, #dc2626, #b91c1c)",
                           boxShadow: "0 2px 6px rgba(220,38,38,0.35)",
                         }}
                       >
@@ -2289,6 +2616,7 @@ function HomeScreen({
   onOpenCart,
   onSelectProduct,
   onOpenShopCategory,
+  onSearchSubmit,
 }: {
   categoriesList: DbCategory[];
   productsList: ProductItem[];
@@ -2298,6 +2626,7 @@ function HomeScreen({
   onOpenCart: () => void;
   onSelectProduct: (product: ProductItem) => void;
   onOpenShopCategory: (categoryId: number | null) => void;
+  onSearchSubmit: (query: string) => void;
 }) {
   const [slideIdx, setSlideIdx] = useState(0);
   const [enableTransition, setEnableTransition] = useState(true);
@@ -2332,13 +2661,13 @@ function HomeScreen({
         productIndex: 3,
       },
     ],
-    []
+    [],
   );
 
   // Nhân bản slide đầu tiên ở cuối mảng để khi từ hình cuối trượt sang hình đầu sẽ tiếp tục trượt từ phải sang trái mượt mà, không bị tua ngược lại
   const extendedSlides = React.useMemo(
     () => [...promoSlides, promoSlides[0]],
-    [promoSlides]
+    [promoSlides],
   );
 
   // Tự động trượt tiến liên tục từ phải sang trái
@@ -2370,10 +2699,10 @@ function HomeScreen({
     return [...roots]
       .sort((a, b) => {
         const ia = desiredOrder.findIndex((k) =>
-          a.name.toLowerCase().includes(k)
+          a.name.toLowerCase().includes(k),
         );
         const ib = desiredOrder.findIndex((k) =>
-          b.name.toLowerCase().includes(k)
+          b.name.toLowerCase().includes(k),
         );
         return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
       })
@@ -2429,14 +2758,20 @@ function HomeScreen({
         </div>
       </div>
 
-      {/* Expandable Search Input */}
+      {/* Expandable Search Input + Live Product Suggestions (Đồng bộ Web) */}
       {searchOpen && (
-        <div className="px-4 pb-3">
-          <div
+        <div className="px-4 pb-3 relative z-30">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = searchQuery.trim();
+              setSearchQuery("");
+              setSearchOpen(false);
+              onSearchSubmit(q);
+            }}
             className="flex items-center gap-2 bg-white rounded-full px-3.5 py-2 shadow-sm"
             style={{ border: `1px solid ${BORDER_GOLD_LIGHT}` }}
           >
-            <Search size={14} color={PRIMARY_GOLD} />
             <input
               type="text"
               value={searchQuery}
@@ -2447,13 +2782,83 @@ function HomeScreen({
             />
             {searchQuery && (
               <button
+                type="button"
                 onClick={() => setSearchQuery("")}
-                className="text-muted-foreground"
+                className="text-muted-foreground cursor-pointer"
+                aria-label="Xóa từ khóa"
               >
                 <X size={14} />
               </button>
             )}
-          </div>
+            <button
+              type="submit"
+              aria-label="Tìm kiếm"
+              className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
+            >
+              <Search size={14} color={PRIMARY_GOLD} />
+            </button>
+          </form>
+
+          {searchQuery.trim() && (
+            <div
+              className="mt-1.5 rounded-2xl bg-white shadow-xl overflow-y-auto p-1.5"
+              style={{
+                border: "1px solid #e4d8c3",
+                maxHeight: 280,
+              }}
+            >
+              {(() => {
+                const qLower = searchQuery.trim().toLowerCase();
+                const suggestions = productsList
+                  .filter(
+                    (p) =>
+                      p.name.toLowerCase().includes(qLower) ||
+                      p.category.toLowerCase().includes(qLower) ||
+                      (p.desc || "").toLowerCase().includes(qLower),
+                  )
+                  .slice(0, 6);
+                if (!suggestions.length) {
+                  return (
+                    <div className="py-3 px-2 text-center text-xs font-['Inter'] text-muted-foreground">
+                      Không tìm thấy sản phẩm phù hợp
+                    </div>
+                  );
+                }
+                return suggestions.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setSearchOpen(false);
+                      onSelectProduct(p);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-[#faf4e8] active:bg-[#f4ebd8] cursor-pointer transition-colors"
+                  >
+                    <img
+                      src={p.img}
+                      alt={p.name}
+                      className="w-10 h-10 rounded-lg object-cover shrink-0 bg-[#f9f6f0]"
+                      style={{ border: "1px solid #ece3d2" }}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-['Inter'] font-semibold text-[#141210] truncate">
+                        {p.name}
+                      </p>
+                      <p
+                        className="text-[11px] font-['Inter'] font-medium mt-0.5"
+                        style={{ color: p.stock > 0 ? "#15803d" : "#b91c1c" }}
+                      >
+                        {p.stock > 0
+                          ? `Hiện có: ${p.stock} sản phẩm`
+                          : "Hết hàng"}
+                      </p>
+                    </div>
+                  </button>
+                ));
+              })()}
+            </div>
+          )}
         </div>
       )}
 
@@ -2487,16 +2892,7 @@ function HomeScreen({
                   {slide.title}
                 </h2>
                 <button
-                  onClick={() => {
-                    const targetProd =
-                      productsList[slide.productIndex % productsList.length] ||
-                      productsList[0];
-                    if (targetProd) {
-                      onSelectProduct(targetProd);
-                    } else {
-                      onOpenShopCategory(null);
-                    }
-                  }}
+                  onClick={() => onOpenShopCategory(null)}
                   className="mt-3 px-4 py-1.5 rounded-full text-xs font-medium text-white border border-white/60 w-fit font-['Inter'] hover:bg-white/20 transition-colors cursor-pointer"
                 >
                   Khám phá ngay
@@ -2635,12 +3031,7 @@ function HomeScreen({
                 </p>
                 <div className="flex items-center gap-0.5 mt-1">
                   {[1, 2, 3, 4, 5].map((star) => (
-                    <Star
-                      key={star}
-                      size={10}
-                      fill="#f5a623"
-                      color="#f5a623"
-                    />
+                    <Star key={star} size={10} fill="#f5a623" color="#f5a623" />
                   ))}
                   <span className="text-[10px] text-muted-foreground ml-1 font-['Inter']">
                     (Còn {p.stock})
@@ -2733,7 +3124,9 @@ function HomeScreen({
                 <div className="flex flex-col mt-1">
                   <p
                     className="text-xs font-['Inter'] font-bold"
-                    style={{ color: item.hasDiscount ? "#dc2626" : PRIMARY_GOLD }}
+                    style={{
+                      color: item.hasDiscount ? "#dc2626" : PRIMARY_GOLD,
+                    }}
                   >
                     {item.price}
                   </p>
@@ -2771,7 +3164,7 @@ function NotificationsScreen({
   const [filter, setFilter] = useState<"all" | "unread">("unread");
 
   const unreadCount = notifications.filter(
-    (item) => !readIds.includes(item.id)
+    (item) => !readIds.includes(item.id),
   ).length;
 
   const displayList =
@@ -2897,13 +3290,7 @@ function NotificationsScreen({
 // ==========================================
 // 6. TOGGLE SWITCH (z1)
 // ==========================================
-function ToggleSwitch({
-  on,
-  onChange,
-}: {
-  on: boolean;
-  onChange: () => void;
-}) {
+function ToggleSwitch({ on, onChange }: { on: boolean; onChange: () => void }) {
   return (
     <button
       onClick={(e) => {
@@ -3205,9 +3592,9 @@ function PersonalInfoScreen({
           }}
         >
           {saving
-            ? "Đang đồng bộ lên Supabase..."
+            ? "Đang cập nhật thông tin..."
             : saved
-              ? "Đã lưu vào Supabase ✓"
+              ? "Đã cập nhật thông tin ✓"
               : "Lưu thay đổi"}
         </button>
       </div>
@@ -3260,6 +3647,10 @@ function ChangePasswordScreen({
       setError("Mật khẩu mới phải có ít nhất 8 ký tự.");
       return;
     }
+    if (newPass === currentPass) {
+      setError("Mật khẩu trùng với mật khẩu hiện tại");
+      return;
+    }
     if (newPass !== confirmPass) {
       setError("Mật khẩu xác nhận không khớp.");
       return;
@@ -3273,7 +3664,7 @@ function ChangePasswordScreen({
       setNewPass("");
       setConfirmPass("");
     } catch (e: any) {
-      setError(e?.message || "Đổi mật khẩu thất bại.");
+      setError(e?.message || "Cập nhật dữ liệu thất bại");
     } finally {
       setSaving(false);
     }
@@ -3311,8 +3702,7 @@ function ChangePasswordScreen({
           <div
             className="w-16 h-16 rounded-full flex items-center justify-center shadow-md"
             style={{
-              background:
-                "linear-gradient(135deg, #c9972d 0%, #8b6914 100%)",
+              background: "linear-gradient(135deg, #c9972d 0%, #8b6914 100%)",
             }}
           >
             <Lock size={28} color="white" />
@@ -3537,7 +3927,7 @@ function ChangePasswordScreen({
           >
             <CheckCircle size={14} color="#27ae60" />
             <p className="text-xs font-['Inter'] text-green-700 font-medium">
-              Mật khẩu đã được cập nhật lên Supabase thành công!
+              Mật khẩu đã được cập nhật thành công!
             </p>
           </div>
         )}
@@ -3582,7 +3972,7 @@ function ProfileScreen({
 }) {
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [subScreen, setSubScreen] = useState<"main" | "info" | "password">(
-    "main"
+    "main",
   );
   const [modalInfo, setModalInfo] = useState<{
     title: string;
@@ -3919,6 +4309,199 @@ function OrderScreen({
   const reservedVoucherIdRef = React.useRef<number | null>(null);
   const orderConfirmedRef = React.useRef<boolean>(false);
 
+  // Sổ địa chỉ nhận hàng đồng bộ 100% với Web (chọn tạm -> chỉ áp dụng khi bấm Xác nhận)
+  const [addresses, setAddresses] = useState<DbAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<number | null>(
+    null,
+  );
+  const [pendingPickAddrId, setPendingPickAddrId] = useState<number | null>(
+    null,
+  );
+  const [showPickAddrModal, setShowPickAddrModal] = useState(false);
+  const [showAddAddrModal, setShowAddAddrModal] = useState(false);
+  const [editingAddrId, setEditingAddrId] = useState<number | null>(null);
+  const [returnToPickerOnClose, setReturnToPickerOnClose] = useState(false);
+  const [addrFormName, setAddrFormName] = useState(user.name || "");
+  const [addrFormPhone, setAddrFormPhone] = useState(user.phone || "");
+  const [addrFormLine, setAddrFormLine] = useState("");
+  const [addrFormDefault, setAddrFormDefault] = useState(false);
+  const [addrFormLineErr, setAddrFormLineErr] = useState("");
+  const [addrFormErr, setAddrFormErr] = useState("");
+  const [savingAddr, setSavingAddr] = useState(false);
+  const [pickAddrToast, setPickAddrToast] = useState<string | null>(null);
+  const [mainAddrToast, setMainAddrToast] = useState<string | null>(null);
+
+  const showPickToast = (msg: string) => {
+    setPickAddrToast(msg);
+    setTimeout(
+      () => setPickAddrToast((prev) => (prev === msg ? null : prev)),
+      3200,
+    );
+  };
+  const showMainToast = (msg: string) => {
+    setMainAddrToast(msg);
+    setTimeout(
+      () => setMainAddrToast((prev) => (prev === msg ? null : prev)),
+      3200,
+    );
+  };
+
+  useEffect(() => {
+    let mounted = true;
+    fetchCustomerAddresses(user.id)
+      .then((list) => {
+        if (!mounted) return;
+        setAddresses(list);
+        if (list.length > 0) {
+          const preferred = list.find((a) => a.is_default) || list[0];
+          setSelectedAddressId(preferred.address_id);
+        } else {
+          setSelectedAddressId(null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [user.id]);
+
+  const selectedAddress = React.useMemo(() => {
+    if (!addresses.length) return null;
+    return (
+      addresses.find((a) => a.address_id === selectedAddressId) ||
+      addresses.find((a) => a.is_default) ||
+      addresses[0]
+    );
+  }, [addresses, selectedAddressId]);
+
+  const openPickModal = (presetId?: number | null) => {
+    setPendingPickAddrId(
+      presetId !== undefined ? presetId : selectedAddress?.address_id || null,
+    );
+    setShowPickAddrModal(true);
+  };
+
+  const openAddEditModal = (
+    addr: DbAddress | null,
+    returnToPicker: boolean,
+  ) => {
+    setEditingAddrId(addr ? addr.address_id : null);
+    setReturnToPickerOnClose(returnToPicker);
+    setAddrFormName(
+      addr
+        ? addr.recipient_name
+        : selectedAddress?.recipient_name || user.name || "",
+    );
+    setAddrFormPhone(
+      addr ? addr.phone : selectedAddress?.phone || user.phone || "",
+    );
+    setAddrFormLine(addr ? addr.address_line : "");
+    setAddrFormDefault(addr ? addr.is_default : false);
+    setAddrFormLineErr("");
+    setAddrFormErr("");
+    setShowAddAddrModal(true);
+  };
+
+  const handleSaveAddress = async () => {
+    setAddrFormErr("");
+    setAddrFormLineErr("");
+    const cleanPhone = addrFormPhone.trim().replace(/\D/g, "");
+    const cleanLine = addrFormLine.trim();
+    if (!addrFormName.trim()) {
+      setAddrFormErr("Vui lòng nhập tên người nhận.");
+      return;
+    }
+    if (!/^\d{10}$/.test(cleanPhone)) {
+      setAddrFormErr("Số điện thoại phải bao gồm đúng 10 chữ số.");
+      return;
+    }
+    if (!cleanLine) {
+      setAddrFormLineErr("Vui lòng nhập địa chỉ nhận hàng.");
+      return;
+    }
+    const norm = cleanLine.replace(/\s+/g, " ").toLowerCase();
+    const isDup = addresses.some(
+      (a) =>
+        a.address_id !== editingAddrId &&
+        a.address_line.trim().replace(/\s+/g, " ").toLowerCase() === norm,
+    );
+    if (isDup) {
+      setAddrFormLineErr(
+        "Địa chỉ đã tồn tại trong danh địa chỉ của bạn. Vui lòng nhập lại",
+      );
+      return;
+    }
+    setSavingAddr(true);
+    try {
+      const wasEditing = editingAddrId !== null;
+      const hadNoneBefore = !selectedAddressId;
+      const updated = await saveCustomerAddress(
+        user.id,
+        {
+          recipient_name: addrFormName.trim(),
+          phone: cleanPhone,
+          address_line: cleanLine,
+          is_default: addrFormDefault,
+        },
+        editingAddrId,
+      );
+      setAddresses(updated);
+      const target =
+        (editingAddrId
+          ? updated.find((a) => a.address_id === editingAddrId)
+          : null) ||
+        updated.find(
+          (a) => a.address_line === cleanLine && a.phone === cleanPhone,
+        ) ||
+        updated[updated.length - 1];
+      if (
+        target &&
+        (hadNoneBefore ||
+          (wasEditing && target.address_id === selectedAddressId))
+      ) {
+        setSelectedAddressId(target.address_id);
+      }
+      setEditingAddrId(null);
+      setShowAddAddrModal(false);
+      openPickModal(target?.address_id ?? pendingPickAddrId);
+      showPickToast(
+        wasEditing
+          ? "Cập nhật địa chỉ thành công!"
+          : "Thêm địa chỉ thành công!",
+      );
+    } catch (e: any) {
+      const msg = e?.message || "Cập nhật dữ liệu thất bại";
+      if (msg.includes("đã tồn tại")) setAddrFormLineErr(msg);
+      else setAddrFormErr(msg);
+    } finally {
+      setSavingAddr(false);
+    }
+  };
+
+  const handleDeleteAddress = async (addrId: number) => {
+    try {
+      const updated = await deleteCustomerAddress(user.id, addrId);
+      setAddresses(updated);
+      if (updated.length === 0) {
+        setSelectedAddressId(null);
+        setPendingPickAddrId(null);
+        setShowPickAddrModal(false);
+        return;
+      }
+      if (selectedAddressId === addrId) {
+        const fb = updated.find((a) => a.is_default) || updated[0];
+        setSelectedAddressId(fb.address_id);
+      }
+      if (pendingPickAddrId === addrId) {
+        const fb = updated.find((a) => a.is_default) || updated[0];
+        setPendingPickAddrId(fb.address_id);
+      }
+      showPickToast("Đã xóa địa chỉ!");
+    } catch {
+      showPickToast("Cập nhật dữ liệu thất bại");
+    }
+  };
+
   // Tải danh sách mã khuyến mãi và đánh giá điều kiện giống hệt Web
   const loadPromotions = async () => {
     setLoadingPromotions(true);
@@ -4017,7 +4600,9 @@ function OrderScreen({
   };
 
   const subtotal = items.reduce((acc, item) => acc + item.price * item.qty, 0);
-  const voucherDiscountAmount = selectedPromo ? selectedPromo.discountAmount : 0;
+  const voucherDiscountAmount = selectedPromo
+    ? selectedPromo.discountAmount
+    : 0;
   const taxable = Math.max(0, subtotal - voucherDiscountAmount);
   const vatRate = 8;
   const vatAmount = Math.round(taxable * (vatRate / 100));
@@ -4031,16 +4616,28 @@ function OrderScreen({
   const eligiblePromoCount = promotions.filter((p) => p.eligible).length;
 
   const handleConfirmOrder = async () => {
+    if (!selectedAddress) {
+      const msg = "Vui lòng thêm địa chỉ nhận hàng.";
+      setOrderError(msg);
+      onShowToast?.(msg);
+      return;
+    }
     setOrderError(null);
     setSubmitting(true);
     try {
+      const orderProfile: CustomerProfile = {
+        ...user,
+        name: selectedAddress.recipient_name || user.name,
+        phone: selectedAddress.phone || user.phone,
+        address: selectedAddress.address_line,
+      };
       const res = await createOrderInDb(
         user.id,
-        user,
+        orderProfile,
         items,
         paymentMethod,
         selectedPromo?.id || null,
-        voucherDiscountAmount
+        voucherDiscountAmount,
       );
       orderConfirmedRef.current = true;
       reservedVoucherIdRef.current = null;
@@ -4049,8 +4646,7 @@ function OrderScreen({
       setIsSuccess(true);
       onOrderPlaced(res.orderCode);
     } catch (e: any) {
-      const msg =
-        e?.message || "Không thể đặt hàng lúc này, vui lòng thử lại.";
+      const msg = e?.message || "Không thể đặt hàng lúc này, vui lòng thử lại.";
       setOrderError(msg);
       onShowToast?.(msg);
     } finally {
@@ -4119,7 +4715,10 @@ function OrderScreen({
 
   // Checkout Review view (White & Clean Gold Theme - Hình 2)
   return (
-    <div className="flex flex-col h-full relative" style={{ background: "#f8f6f2" }}>
+    <div
+      className="flex flex-col h-full relative"
+      style={{ background: "#f8f6f2" }}
+    >
       {/* Header màu trắng chủ đạo */}
       <div
         className="flex items-center gap-3 px-4 pt-10 pb-4 shrink-0 bg-white"
@@ -4147,31 +4746,353 @@ function OrderScreen({
         className="flex-1 overflow-y-auto"
         style={{ scrollbarWidth: "none" }}
       >
-        {/* Delivery Address Card */}
-        <div
-          className="mx-4 mt-4 rounded-2xl px-4 py-3.5 flex items-start gap-3 bg-white shadow-2xs"
-          style={{ border: `1px solid ${BORDER_GOLD_LIGHT}` }}
-        >
-          <MapPin
-            size={16}
-            color={PRIMARY_GOLD}
-            className="mt-0.5 shrink-0"
-          />
-          <div className="flex-1 min-w-0">
-            <p className="text-[11px] font-['Inter'] font-semibold text-[#8a7a5c] uppercase tracking-wide mb-0.5">
-              Địa chỉ giao hàng
-            </p>
-            <p className="text-sm font-['Inter'] font-bold text-[#141210]">
-              {user.name} · {maskPhone(user.phone)}
-            </p>
-            <p className="text-xs font-['Inter'] text-[#6b6358] mt-0.5 leading-relaxed">
-              {user.address}
-            </p>
-          </div>
-          <button className="cursor-pointer">
-            <Pencil size={14} color={PRIMARY_GOLD} />
-          </button>
+        {/* Delivery Address Card (Đồng bộ Web) */}
+        <div className="mx-4 mt-4">
+          {selectedAddress ? (
+            <div
+              className="rounded-2xl px-4 py-3.5 bg-[#fcf9f2] shadow-2xs"
+              style={{ border: "1.5px solid #d8be90" }}
+            >
+              <div className="flex items-start gap-2.5">
+                <MapPin
+                  size={16}
+                  color={PRIMARY_GOLD}
+                  className="mt-0.5 shrink-0"
+                />
+                <div className="flex-1 min-w-0">
+                  <p className="text-[11px] font-['Inter'] font-semibold text-[#8a7a5c] uppercase tracking-wide mb-1">
+                    Địa chỉ giao hàng
+                  </p>
+                  <div className="flex items-center flex-wrap gap-1.5">
+                    <span className="text-sm font-['Inter'] font-bold text-[#141210]">
+                      {selectedAddress.recipient_name} · {selectedAddress.phone}
+                    </span>
+                    {selectedAddress.is_default && (
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[9px] font-['Inter'] font-bold uppercase text-white"
+                        style={{ background: "#8c6428" }}
+                      >
+                        Mặc định
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs font-['Inter'] text-[#6b6358] mt-1 leading-relaxed">
+                    {selectedAddress.address_line}
+                  </p>
+                </div>
+              </div>
+              <div className="flex justify-end mt-2.5">
+                <button
+                  type="button"
+                  onClick={() => openPickModal()}
+                  className="px-3 py-1 rounded-full text-[11px] font-['Inter'] font-semibold bg-white cursor-pointer active:scale-95"
+                  style={{ border: "1px solid #d4b684", color: "#8c6428" }}
+                >
+                  Thay đổi địa chỉ
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openAddEditModal(null, false)}
+              aria-label="Thêm địa chỉ nhận hàng"
+              className="w-full min-h-[88px] rounded-2xl bg-[#fdfaf3] flex flex-col items-center justify-center gap-1 cursor-pointer active:scale-[0.99]"
+              style={{ border: "1.5px dashed #e2cda4" }}
+            >
+              <span
+                className="text-4xl font-light leading-none"
+                style={{ color: "#d6b67c" }}
+              >
+                +
+              </span>
+              <span className="text-[11px] font-['Inter'] font-medium text-[#9a7b45]">
+                Thêm địa chỉ nhận hàng
+              </span>
+            </button>
+          )}
+          {mainAddrToast && (
+            <div className="flex justify-end mt-2">
+              <span
+                className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-['Inter'] font-semibold"
+                style={{
+                  background: "#ecfdf5",
+                  border: "1px solid #a7f3d0",
+                  color: "#065f46",
+                }}
+              >
+                {mainAddrToast}
+              </span>
+            </div>
+          )}
         </div>
+
+        {/* Modal Chọn địa chỉ nhận hàng (Đồng bộ Web) */}
+        {showPickAddrModal && (
+          <div
+            className="fixed inset-0 z-[90] flex items-center justify-center p-4"
+            style={{
+              background: "rgba(15,23,42,0.55)",
+              backdropFilter: "blur(3px)",
+            }}
+          >
+            <div className="w-full max-w-[380px] rounded-2xl bg-white p-4 shadow-2xl relative">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-base font-['Playfair_Display'] font-bold text-[#141210]">
+                  Chọn địa chỉ nhận hàng
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingPickAddrId(null);
+                    setShowPickAddrModal(false);
+                  }}
+                  aria-label="Đóng"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-sm bg-[#f5f0e8] text-[#554a3a] cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
+              <div
+                className="flex flex-col gap-2"
+                style={{
+                  maxHeight: addresses.length > 5 ? 360 : undefined,
+                  overflowY: addresses.length > 5 ? "auto" : "visible",
+                }}
+              >
+                {addresses.map((a) => {
+                  const isSel =
+                    (pendingPickAddrId ?? selectedAddress?.address_id) ===
+                    a.address_id;
+                  return (
+                    <div
+                      key={a.address_id}
+                      onClick={() => setPendingPickAddrId(a.address_id)}
+                      className="rounded-xl p-3 flex items-center justify-between gap-2 cursor-pointer transition-all"
+                      style={{
+                        border: isSel
+                          ? "1.5px solid #9a6b25"
+                          : "1.5px solid #e5dccb",
+                        background: isSel ? "#faf3e3" : "#ffffff",
+                      }}
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center flex-wrap gap-1">
+                          <strong className="text-xs font-['Inter'] text-[#141210]">
+                            {a.recipient_name} · {a.phone}
+                          </strong>
+                          {a.is_default && (
+                            <span
+                              className="px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase text-white"
+                              style={{ background: "#8c6428" }}
+                            >
+                              Mặc định
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] font-['Inter'] text-[#6b6358] mt-0.5 leading-snug">
+                          {a.address_line}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowPickAddrModal(false);
+                            openAddEditModal(a, true);
+                          }}
+                          className="px-2.5 py-1 rounded-full text-[10px] font-['Inter'] font-semibold bg-white cursor-pointer"
+                          style={{
+                            border: "1px solid #d4b684",
+                            color: "#8c6428",
+                          }}
+                        >
+                          Chỉnh sửa
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteAddress(a.address_id);
+                          }}
+                          aria-label="Xóa địa chỉ"
+                          className="w-7 h-7 rounded-full flex items-center justify-center bg-[#fff5f5] text-[#dc2626] cursor-pointer"
+                          style={{ border: "1px solid #fecaca" }}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex items-center justify-between gap-2 mt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPickAddrModal(false);
+                    openAddEditModal(null, true);
+                  }}
+                  className="px-3 py-2 rounded-full text-[11px] font-['Inter'] font-semibold bg-white text-[#141210] cursor-pointer"
+                  style={{ border: "1px solid #141210" }}
+                >
+                  + Thêm địa chỉ mới
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (pendingPickAddrId != null) {
+                      setSelectedAddressId(pendingPickAddrId);
+                    }
+                    setPendingPickAddrId(null);
+                    setShowPickAddrModal(false);
+                    showMainToast("Cập nhật địa chỉ thành công !");
+                  }}
+                  className="px-4 py-2 rounded-full text-[11px] font-['Inter'] font-bold text-white cursor-pointer"
+                  style={{ background: "#8c6428" }}
+                >
+                  Xác nhận
+                </button>
+              </div>
+              {pickAddrToast && (
+                <div className="flex justify-end mt-2">
+                  <span
+                    className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-['Inter'] font-semibold"
+                    style={{
+                      background: "#ecfdf5",
+                      border: "1px solid #a7f3d0",
+                      color: "#065f46",
+                    }}
+                  >
+                    {pickAddrToast}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Modal Thêm / Chỉnh sửa địa chỉ (Đồng bộ Web) */}
+        {showAddAddrModal && (
+          <div
+            className="fixed inset-0 z-[95] flex items-center justify-center p-4"
+            style={{
+              background: "rgba(15,23,42,0.55)",
+              backdropFilter: "blur(3px)",
+            }}
+          >
+            <div className="w-full max-w-[380px] rounded-2xl bg-white p-5 shadow-2xl relative">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-base font-['Playfair_Display'] font-bold text-[#141210]">
+                  {editingAddrId ? "Chỉnh sửa địa chỉ" : "Thêm địa chỉ"}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddAddrModal(false);
+                    if (returnToPickerOnClose || addresses.length > 0) {
+                      openPickModal(pendingPickAddrId);
+                    }
+                  }}
+                  aria-label="Đóng"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-sm bg-[#f5f0e8] text-[#554a3a] cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
+              <div className="flex flex-col gap-3">
+                <div>
+                  <label className="block text-[11px] font-['Inter'] font-semibold text-[#554a3a] mb-1">
+                    Người nhận
+                  </label>
+                  <input
+                    value={addrFormName}
+                    onChange={(e) => setAddrFormName(e.target.value)}
+                    placeholder="Họ và tên người nhận"
+                    className="w-full rounded-xl px-3 py-2 text-xs font-['Inter'] bg-white text-[#141210]"
+                    style={{ border: "1px solid #e5dccb" }}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-['Inter'] font-semibold text-[#554a3a] mb-1">
+                    Số điện thoại
+                  </label>
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    inputMode="numeric"
+                    value={addrFormPhone}
+                    onChange={(e) =>
+                      setAddrFormPhone(
+                        e.target.value.replace(/\D/g, "").slice(0, 10),
+                      )
+                    }
+                    placeholder="0901234567"
+                    className="w-full rounded-xl px-3 py-2 text-xs font-['Inter'] bg-white text-[#141210]"
+                    style={{ border: "1px solid #e5dccb" }}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-['Inter'] font-semibold text-[#554a3a] mb-1">
+                    Địa chỉ
+                  </label>
+                  <input
+                    value={addrFormLine}
+                    onChange={(e) => {
+                      setAddrFormLine(e.target.value);
+                      setAddrFormLineErr("");
+                    }}
+                    placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành"
+                    className="w-full rounded-xl px-3 py-2 text-xs font-['Inter'] bg-white text-[#141210]"
+                    style={{ border: "1px solid #e5dccb" }}
+                  />
+                  {addrFormLineErr && (
+                    <p className="text-[11px] font-['Inter'] text-[#dc2626] mt-1">
+                      {addrFormLineErr}
+                    </p>
+                  )}
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs font-['Inter'] text-[#141210] cursor-pointer -mt-1">
+                  <input
+                    type="checkbox"
+                    checked={addrFormDefault}
+                    onChange={(e) => setAddrFormDefault(e.target.checked)}
+                  />
+                  Đặt làm địa chỉ mặc định
+                </label>
+                {addrFormErr && (
+                  <p className="text-[11px] font-['Inter'] text-[#dc2626]">
+                    {addrFormErr}
+                  </p>
+                )}
+                <div className="flex items-center gap-4 mt-1">
+                  <button
+                    type="button"
+                    disabled={savingAddr}
+                    onClick={handleSaveAddress}
+                    className="px-5 py-2.5 rounded-full text-xs font-['Inter'] font-bold uppercase text-white cursor-pointer"
+                    style={{ background: "#8c6428" }}
+                  >
+                    {savingAddr ? "Đang lưu..." : "Lưu địa chỉ"}
+                  </button>
+                  {(returnToPickerOnClose || addresses.length > 0) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAddAddrModal(false);
+                        openPickModal(pendingPickAddrId);
+                      }}
+                      className="text-xs font-['Inter'] text-[#6b6358] underline cursor-pointer bg-transparent border-0"
+                    >
+                      ← Quay lại
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Mall / Store Order Items */}
         <div
@@ -4263,9 +5184,7 @@ function OrderScreen({
                 className="text-xs font-['Inter'] font-bold"
                 style={{ color: isFreeShipping ? "#16a34a" : "#9a6b24" }}
               >
-                {isFreeShipping
-                  ? "Miễn phí"
-                  : formatCurrency(shippingOriginal)}
+                {isFreeShipping ? "Miễn phí" : formatCurrency(shippingOriginal)}
               </span>
               <ChevronRight size={12} color="#b5a68e" />
             </div>
@@ -4539,10 +5458,7 @@ function OrderScreen({
           </div>
 
           {/* Nhập mã giảm giá thủ công giống Hình 4 */}
-          <div
-            className="mt-3 pt-3"
-            style={{ borderTop: "1px solid #f1eadc" }}
-          >
+          <div className="mt-3 pt-3" style={{ borderTop: "1px solid #f1eadc" }}>
             <button
               type="button"
               onClick={() => setShowManualCodeInput(!showManualCodeInput)}
@@ -4761,7 +5677,8 @@ function OrderScreen({
               <span className="font-semibold" style={{ color: "#9a6b24" }}>
                 Điều khoản sử dụng và bán hàng
               </span>{" "}
-              của SaiGon Jewelry và đồng ý rằng dữ liệu của bạn sẽ được xử lý theo{" "}
+              của SaiGon Jewelry và đồng ý rằng dữ liệu của bạn sẽ được xử lý
+              theo{" "}
               <span className="font-semibold" style={{ color: "#9a6b24" }}>
                 Chính sách quyền riêng tư
               </span>
@@ -4842,6 +5759,9 @@ function OrdersHistoryScreen({
 }) {
   const [selectedOrder, setSelectedOrder] = useState<DbOrder | null>(null);
   const [cancellingId, setCancellingId] = useState<number | null>(null);
+  const [confirmCancelOrderId, setConfirmCancelOrderId] = useState<
+    number | null
+  >(null);
 
   const STATUS_LABELS: Record<string, string> = {
     pending: "CHỜ XÁC NHẬN",
@@ -5017,7 +5937,7 @@ function OrdersHistoryScreen({
                           className="w-11 h-11 rounded-xl object-cover bg-[#faf8f5]"
                           style={{ border: "1px solid #e2d6c1" }}
                         />
-                      )
+                      ),
                     )}
                   </div>
                   <span className="text-xs font-['Inter'] text-[#575047] leading-snug line-clamp-2">
@@ -5042,7 +5962,7 @@ function OrdersHistoryScreen({
                       <button
                         type="button"
                         disabled={cancellingId === o.id}
-                        onClick={() => handleCancelOrder(o.id)}
+                        onClick={() => setConfirmCancelOrderId(o.id)}
                         className="px-3 py-1.5 rounded-full text-[10px] font-['Inter'] font-bold uppercase tracking-wider cursor-pointer active:scale-95"
                         style={{
                           border: "1px solid #d4c4a8",
@@ -5092,7 +6012,8 @@ function OrdersHistoryScreen({
                   className="text-[10px] font-['Inter'] font-bold uppercase tracking-wider"
                   style={{ color: "#9a6b24" }}
                 >
-                  HÓA ĐƠN ĐIỆN TỬ #HD-{String(selectedOrder.id).padStart(6, "0")}
+                  HÓA ĐƠN ĐIỆN TỬ #HD-
+                  {String(selectedOrder.id).padStart(6, "0")}
                 </p>
                 <h3 className="text-base font-['Playfair_Display'] font-bold text-[#141210]">
                   Đơn hàng #{selectedOrder.id}
@@ -5208,17 +6129,17 @@ function OrdersHistoryScreen({
                 {(() => {
                   const itemsSub = (selectedOrder.items || []).reduce(
                     (s, it) => s + Number(it.subtotal || 0),
-                    0
+                    0,
                   );
                   const orderTaxable = Math.max(
                     0,
-                    itemsSub - Number(selectedOrder.discountAmount || 0)
+                    itemsSub - Number(selectedOrder.discountAmount || 0),
                   );
                   const orderVat = Math.max(
                     0,
                     Number(selectedOrder.totalAmount || 0) -
                       orderTaxable -
-                      Number(selectedOrder.shippingFee || 0)
+                      Number(selectedOrder.shippingFee || 0),
                   );
                   if (orderVat <= 0) return null;
                   return (
@@ -5255,7 +6176,7 @@ function OrdersHistoryScreen({
                 <button
                   type="button"
                   disabled={cancellingId === selectedOrder.id}
-                  onClick={() => handleCancelOrder(selectedOrder.id)}
+                  onClick={() => setConfirmCancelOrderId(selectedOrder.id)}
                   className="px-4 py-2 rounded-full text-xs font-['Inter'] font-bold text-red-600 bg-red-50 cursor-pointer"
                   style={{ border: "1px solid #fecaca" }}
                 >
@@ -5271,6 +6192,46 @@ function OrdersHistoryScreen({
                 style={{ background: "#141210" }}
               >
                 Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmCancelOrderId !== null && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-5"
+          style={{
+            background: "rgba(15,23,42,0.58)",
+            backdropFilter: "blur(3px)",
+          }}
+        >
+          <div className="w-full max-w-[330px] rounded-2xl bg-white p-6 text-center shadow-2xl">
+            <p className="text-[15px] font-['Inter'] font-semibold text-[#1e293b] mb-5 leading-relaxed">
+              Bạn chắc chắn muốn hủy đơn chứ ?
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={async () => {
+                  const targetId = confirmCancelOrderId;
+                  setConfirmCancelOrderId(null);
+                  if (targetId != null) await handleCancelOrder(targetId);
+                }}
+                className="flex-1 py-2.5 rounded-full text-xs font-['Inter'] font-bold text-white cursor-pointer"
+                style={{ background: "#8c6428" }}
+              >
+                Có
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmCancelOrderId(null)}
+                className="flex-1 py-2.5 rounded-full text-xs font-['Inter'] font-semibold text-[#141210] bg-white cursor-pointer"
+                style={{ border: "1px solid #d4c4a8" }}
+              >
+                Không
               </button>
             </div>
           </div>
@@ -5321,9 +6282,7 @@ function BottomNav({
             <div
               className="w-10 h-10 flex items-center justify-center rounded-full transition-colors"
               style={{
-                background: isActive
-                  ? "rgba(184,146,42,0.12)"
-                  : "transparent",
+                background: isActive ? "rgba(184,146,42,0.12)" : "transparent",
               }}
             >
               <Icon
@@ -5356,9 +6315,10 @@ export default function App() {
     "main" | "shop" | "cart" | "order" | "product-detail"
   >("main");
   const [selectedProduct, setSelectedProduct] = useState<ProductItem | null>(
-    null
+    null,
   );
   const [shopCategoryId, setShopCategoryId] = useState<number | null>(null);
+  const [shopSearchQuery, setShopSearchQuery] = useState<string>("");
   const [returnToShopAfterDetail, setReturnToShopAfterDetail] =
     useState<boolean>(false);
 
@@ -5459,17 +6419,17 @@ export default function App() {
   const toggleFavorite = (id: number, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     setFavorites((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
   };
 
   const unreadCount = notifications.filter(
-    (item) => !readNotificationIds.includes(item.id)
+    (item) => !readNotificationIds.includes(item.id),
   ).length;
 
   const handleMarkAllNotificationsRead = () => {
     const allIds = Array.from(
-      new Set([...readNotificationIds, ...notifications.map((n) => n.id)])
+      new Set([...readNotificationIds, ...notifications.map((n) => n.id)]),
     );
     setReadNotificationIds(allIds);
     if (currentUser) {
@@ -5490,7 +6450,7 @@ export default function App() {
   const handleAddToCart = async (
     product: ProductItem,
     qty: number = 1,
-    chosenVariant?: string
+    chosenVariant?: string,
   ) => {
     const finalVariant = chosenVariant || product.variant;
     const matchedVar =
@@ -5499,18 +6459,18 @@ export default function App() {
     const unitPrice = matchedVar ? matchedVar.price : product.numericPrice;
     const variantId = matchedVar
       ? matchedVar.id
-      : (product.defaultVariantId || product.id);
+      : product.defaultVariantId || product.id;
 
     // Cập nhật tức thì trên UI
     setCartItems((prev) => {
       const existing = prev.find(
-        (i) => i.variantId === variantId && i.variant === finalVariant
+        (i) => i.variantId === variantId && i.variant === finalVariant,
       );
       if (existing) {
         return prev.map((i) =>
           i.variantId === variantId && i.variant === finalVariant
             ? { ...i, qty: i.qty + qty }
-            : i
+            : i,
         );
       }
       return [
@@ -5540,39 +6500,109 @@ export default function App() {
     }
   };
 
-  const handleUpdateCartQty = async (item: CartItem, delta: number) => {
+  const cartQtyTimersRef = React.useRef<Map<number, number>>(new Map());
+  const cartQtySeqRef = React.useRef<Map<number, number>>(new Map());
+  const deletingCartIdsRef = React.useRef<Set<number>>(new Set());
+
+  const flushPendingCartQtySyncs = async () => {
+    const entries = Array.from(cartQtyTimersRef.current.entries());
+    entries.forEach(([, timerId]) => window.clearTimeout(timerId));
+    cartQtyTimersRef.current.clear();
+    if (!currentUser || !entries.length) return;
+    await Promise.all(
+      entries.map(async ([itemId]) => {
+        if (deletingCartIdsRef.current.has(itemId)) return;
+        const found = cartItems.find((i) => i.id === itemId);
+        if (!found || found.id >= 1000000000) return;
+        try {
+          await supabase
+            .from("cart_items")
+            .update({ quantity: found.qty })
+            .eq("cart_item_id", found.id);
+        } catch {}
+      }),
+    );
+  };
+
+  const handleUpdateCartQty = (item: CartItem, delta: number) => {
+    if (deletingCartIdsRef.current.has(item.id)) return;
     const maxStock = Math.max(0, Number(item.stock ?? 0));
     if (delta > 0 && item.qty >= maxStock) {
-      showToast(`Chỉ còn ${maxStock} sản phẩm có sẵn trong kho!`);
+      return;
+    }
+    if (delta < 0 && item.qty <= 1) {
       return;
     }
     const nextQty = Math.min(
       Math.max(1, maxStock),
-      Math.max(1, item.qty + delta)
+      Math.max(1, item.qty + delta),
     );
     if (nextQty === item.qty) return;
+
+    // 1. Cập nhật UI lạc quan tức thì, không ghi đè ngược bởi response cũ
     setCartItems((prev) =>
-      prev.map((i) => (i.id === item.id ? { ...i, qty: nextQty } : i))
+      prev.map((i) => (i.id === item.id ? { ...i, qty: nextQty } : i)),
     );
+
+    // 2. Debounce + đếm sequence để chỉ đồng bộ giá trị cuối cùng lên Supabase
     if (currentUser && item.id < 1000000000) {
-      try {
-        const synced = await updateCartItemQtyInDb(
-          currentUser.id,
-          item.id,
-          nextQty
-        );
-        setCartItems(synced);
-      } catch {}
+      const prevTimer = cartQtyTimersRef.current.get(item.id);
+      if (prevTimer) window.clearTimeout(prevTimer);
+
+      const seq = (cartQtySeqRef.current.get(item.id) || 0) + 1;
+      cartQtySeqRef.current.set(item.id, seq);
+
+      const timerId = window.setTimeout(async () => {
+        cartQtyTimersRef.current.delete(item.id);
+        if (
+          deletingCartIdsRef.current.has(item.id) ||
+          cartQtySeqRef.current.get(item.id) !== seq
+        ) {
+          return;
+        }
+        try {
+          const { error } = await supabase
+            .from("cart_items")
+            .update({ quantity: nextQty })
+            .eq("cart_item_id", item.id);
+          if (error) throw error;
+        } catch {
+          if (
+            !deletingCartIdsRef.current.has(item.id) &&
+            cartQtySeqRef.current.get(item.id) === seq
+          ) {
+            try {
+              const refreshed = await fetchCustomerCart(currentUser.id);
+              setCartItems(refreshed);
+            } catch {}
+          }
+        }
+      }, 260);
+      cartQtyTimersRef.current.set(item.id, timerId);
     }
   };
 
   const handleRemoveCartItem = async (item: CartItem) => {
+    const prevTimer = cartQtyTimersRef.current.get(item.id);
+    if (prevTimer) {
+      window.clearTimeout(prevTimer);
+      cartQtyTimersRef.current.delete(item.id);
+    }
+    deletingCartIdsRef.current.add(item.id);
     setCartItems((prev) => prev.filter((i) => i.id !== item.id));
     if (currentUser && item.id < 1000000000) {
       try {
-        const synced = await removeCartItemFromDb(currentUser.id, item.id);
-        setCartItems(synced);
-      } catch {}
+        await removeCartItemFromDb(currentUser.id, item.id);
+      } catch {
+        try {
+          const refreshed = await fetchCustomerCart(currentUser.id);
+          setCartItems(refreshed);
+        } catch {}
+      } finally {
+        deletingCartIdsRef.current.delete(item.id);
+      }
+    } else {
+      deletingCartIdsRef.current.delete(item.id);
     }
   };
 
@@ -5590,7 +6620,7 @@ export default function App() {
     setSelectedProduct(null);
     setOverlayScreen("main");
     setLoggedOutMessage(
-      `Đã đăng xuất tài khoản ${prevName} thành công! Vui lòng đăng nhập lại.`
+      `Đã đăng xuất tài khoản ${prevName} thành công! Vui lòng đăng nhập lại.`,
     );
     showToast("Bạn đã đăng xuất thành công!");
   };
@@ -5622,7 +6652,7 @@ export default function App() {
           if (active && payload?.new && payload.new.is_active === false) {
             setAccountInvalidModalOpen(true);
           }
-        }
+        },
       )
       .subscribe();
 
@@ -5687,8 +6717,7 @@ export default function App() {
         className="relative flex flex-col overflow-hidden shadow-2xl w-full h-screen sm:w-[390px] sm:h-[844px] sm:rounded-[40px]"
         style={{
           background: "#faf8f5",
-          boxShadow:
-            "0 32px 80px rgba(0,0,0,0.22), 0 0 0 1px rgba(0,0,0,0.06)",
+          boxShadow: "0 32px 80px rgba(0,0,0,0.22), 0 0 0 1px rgba(0,0,0,0.06)",
         }}
       >
         {/* Top Toast Notification */}
@@ -5726,8 +6755,12 @@ export default function App() {
                   categoriesList={categoriesList}
                   productsList={productsList}
                   initialCategoryId={shopCategoryId}
+                  initialSearchQuery={shopSearchQuery}
                   cartCount={cartItems.reduce((s, i) => s + i.qty, 0)}
-                  onBack={() => setOverlayScreen("main")}
+                  onBack={() => {
+                    setShopSearchQuery("");
+                    setOverlayScreen("main");
+                  }}
                   onOpenCart={() => setOverlayScreen("cart")}
                   onSelectProduct={(prod) => {
                     setSelectedProduct(prod);
@@ -5754,14 +6787,14 @@ export default function App() {
                     const finalVariant = v || prod.variant;
                     const matchedVar =
                       prod.variantObjects?.find(
-                        (vo) => vo.label === finalVariant
+                        (vo) => vo.label === finalVariant,
                       ) || prod.variantObjects?.[0];
                     const unitPrice = matchedVar
                       ? matchedVar.price
                       : prod.numericPrice;
                     const variantId = matchedVar
                       ? matchedVar.id
-                      : (prod.defaultVariantId || prod.id);
+                      : prod.defaultVariantId || prod.id;
                     const buyNowCartItem: CartItem = {
                       id: Date.now(),
                       variantId,
@@ -5788,16 +6821,70 @@ export default function App() {
                   items={cartItems}
                   onUpdateQty={handleUpdateCartQty}
                   onRemoveItem={handleRemoveCartItem}
+                  onChangeVariant={async (item, newVariantId) => {
+                    if (!currentUser?.id || newVariantId === item.variantId)
+                      return;
+                    const pickedVar = item.variants?.find(
+                      (v) => v.id === newVariantId,
+                    );
+                    if (pickedVar) {
+                      setCartItems((prev) =>
+                        prev.map((c) =>
+                          c.id === item.id
+                            ? {
+                                ...c,
+                                variantId: pickedVar.id,
+                                variant: pickedVar.label,
+                                price: pickedVar.price,
+                                originalPrice: pickedVar.originalPrice,
+                                hasDiscount: pickedVar.hasDiscount,
+                                discountPercent: pickedVar.discountPercent,
+                                stock: pickedVar.stock,
+                                qty: Math.min(
+                                  c.qty,
+                                  Math.max(1, pickedVar.stock),
+                                ),
+                              }
+                            : c,
+                        ),
+                      );
+                    }
+                    try {
+                      const synced = await changeCartItemVariantInDb(
+                        currentUser.id,
+                        item.id,
+                        newVariantId,
+                        item.qty,
+                      );
+                      setCartItems(synced);
+                    } catch (err: any) {
+                      showToast(err?.message || "Không thể đổi loại sản phẩm");
+                      try {
+                        const refreshed = await fetchCustomerCart(
+                          currentUser.id,
+                        );
+                        setCartItems(refreshed);
+                      } catch {}
+                    }
+                  }}
                   onBack={() =>
                     setOverlayScreen(
                       selectedProduct
                         ? "product-detail"
                         : returnToShopAfterDetail
                           ? "shop"
-                          : "main"
+                          : "main",
                     )
                   }
-                  onOrder={(selectedList) => {
+                  onExploreShop={() => {
+                    setSelectedProduct(null);
+                    setShopCategoryId(null);
+                    setShopSearchQuery("");
+                    setReturnToShopAfterDetail(true);
+                    setOverlayScreen("shop");
+                  }}
+                  onOrder={async (selectedList) => {
+                    await flushPendingCartQtySyncs();
                     setCheckoutItems(selectedList);
                     setOrderReturnScreen("cart");
                     setOverlayScreen("order");
@@ -5832,14 +6919,15 @@ export default function App() {
                   onOrderPlaced={async () => {
                     // Chỉ loại bỏ các món đã chọn đặt mua khỏi giỏ hàng
                     const purchasedKeys = new Set(
-                      (checkoutItems.length > 0 ? checkoutItems : cartItems).map(
-                        (i) => `${i.id}-${i.variant}`
-                      )
+                      (checkoutItems.length > 0
+                        ? checkoutItems
+                        : cartItems
+                      ).map((i) => `${i.id}-${i.variant}`),
                     );
                     setCartItems((prev) =>
                       prev.filter(
-                        (i) => !purchasedKeys.has(`${i.id}-${i.variant}`)
-                      )
+                        (i) => !purchasedKeys.has(`${i.id}-${i.variant}`),
+                      ),
                     );
                     setCheckoutItems([]);
                     await loadUserSessionData(currentUser.id);
@@ -5873,6 +6961,13 @@ export default function App() {
                   }}
                   onOpenShopCategory={(catId) => {
                     setShopCategoryId(catId);
+                    setShopSearchQuery("");
+                    setReturnToShopAfterDetail(true);
+                    setOverlayScreen("shop");
+                  }}
+                  onSearchSubmit={(q) => {
+                    setShopCategoryId(null);
+                    setShopSearchQuery(q);
                     setReturnToShopAfterDetail(true);
                     setOverlayScreen("shop");
                   }}

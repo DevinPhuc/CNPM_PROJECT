@@ -326,7 +326,7 @@
   }
 
   async function cancel(id) {
-    const ok = await confirm("Bạn chắc chắn muốn hủy đơn hàng #" + id + "?");
+    const ok = await confirm("Bạn chắc chắn muốn hủy đơn chứ ?");
     if (!ok) return;
     try {
       await api(`/orders/${id}/cancel`, { method: "POST" });

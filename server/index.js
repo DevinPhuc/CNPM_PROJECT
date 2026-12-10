@@ -24,6 +24,8 @@ const {
   isPromotionActiveNow,
   calcSafeProductUnitDiscount,
   calculatePromotionWaterfall,
+  isIssuedVoucher,
+  markIssuedVoucherUsed,
 } = require("./utils/promoEngine");
 setServerInstanceId(SERVER_INSTANCE_ID);
 
@@ -200,6 +202,9 @@ app.put("/api/me/password", auth, wrap(async (req, res) => {
   if (String(newPassword || "").length < 8) throw new HttpError(400, "Mật khẩu mới tối thiểu 8 ký tự.");
   const user = one(must(await db.from("users").select("password_hash").eq("id", req.uid).limit(1)));
   if (!(await bcrypt.compare(String(currentPassword || ""), user.password_hash || ""))) throw new HttpError(400, "Mật khẩu hiện tại chưa đúng.");
+  if (String(newPassword || "") === String(currentPassword || "") || (await bcrypt.compare(String(newPassword || ""), user.password_hash || ""))) {
+    throw new HttpError(400, "Mật khẩu trùng với mật khẩu hiện tại");
+  }
   const hashed = await bcrypt.hash(newPassword, 10);
   must(await db.rpc("app_set_password_hash", { p_user_id: req.uid, p_hash: hashed }));
   res.json({ ok: true });
@@ -548,7 +553,21 @@ async function loadCart(uid) {
   const rows = must(await db.from("cart_items")
     .select("cart_item_id,quantity,variant_id,product_variants(variant_id,pro_id,material,gemstone,size,price,stock_quantity,is_active,products(name,is_active))")
     .eq("cart_id", cartId).order("cart_item_id"));
-  const images = await imagesFor([...new Set(rows.map((r) => r.product_variants?.pro_id).filter(Boolean))]);
+  const proIds = [...new Set(rows.map((r) => r.product_variants?.pro_id).filter(Boolean))];
+  const [images, allProductVariants] = await Promise.all([
+    imagesFor(proIds),
+    proIds.length
+      ? (async () => must(await db.from("product_variants")
+          .select("variant_id,pro_id,material,gemstone,size,price,stock_quantity,is_active")
+          .in("pro_id", proIds)
+          .eq("is_active", true)
+          .order("variant_id")))()
+      : Promise.resolve([]),
+  ]);
+  const variantsByPro = {};
+  (allProductVariants || []).forEach((pv) => {
+    (variantsByPro[pv.pro_id] ||= []).push(pv);
+  });
   const lines = rows.filter((r) => r.product_variants).map((r) => {
     const v = r.product_variants;
     const available = v.is_active && v.products?.is_active && v.stock_quantity > 0;
@@ -557,6 +576,23 @@ async function loadCart(uid) {
     const unitDisc = disc ? calcSafeProductUnitDiscount(origPrice, disc) : 0;
     const discPercent = origPrice > 0 && unitDisc > 0 ? Math.round((unitDisc / origPrice) * 100) : 0;
     const finalPrice = Math.max(0, origPrice - unitDisc);
+    const siblingVariants = (variantsByPro[v.pro_id] || []).map((sv) => {
+      const svOrig = Number(sv.price);
+      const svDisc = realtimeDiscounts[sv.variant_id];
+      const svUnitDisc = svDisc ? calcSafeProductUnitDiscount(svOrig, svDisc) : 0;
+      const svDiscPct = svOrig > 0 && svUnitDisc > 0 ? Math.round((svUnitDisc / svOrig) * 100) : 0;
+      return {
+        id: sv.variant_id,
+        material: sv.material,
+        gemstone: sv.gemstone,
+        size: sv.size === null ? null : Number(sv.size),
+        price: Math.max(0, svOrig - svUnitDisc),
+        originalPrice: svOrig,
+        hasDiscount: svUnitDisc > 0,
+        discountPercent: svDiscPct,
+        stock: Number(sv.stock_quantity || 0),
+      };
+    });
 
     return {
       id: r.cart_item_id, variantId: v.variant_id, productId: v.pro_id, name: v.products?.name || "", material: v.material,
@@ -564,6 +600,7 @@ async function loadCart(uid) {
       hasDiscount: unitDisc > 0, discountPercent: discPercent, discountId: disc?.discountId || null, quantity: r.quantity,
       stock: v.stock_quantity || 0, available, image: mainImage(images[v.pro_id], v.variant_id),
       subtotal: finalPrice * r.quantity,
+      variants: siblingVariants,
     };
   });
   return { cartId, lines, subtotal: lines.reduce((s, l) => s + l.subtotal, 0) };
@@ -643,11 +680,48 @@ app.post("/api/cart/items", auth, wrap(async (req, res) => {
 }));
 
 app.put("/api/cart/items/:id", auth, wrap(async (req, res) => {
-  const quantity = parseInt(req.body?.quantity);
-  if (!(quantity > 0)) throw new HttpError(400, "Số lượng không hợp lệ.");
+  const newVariantId = req.body?.variantId ? Number(req.body.variantId) : null;
+  const parsedQty = req.body?.quantity !== undefined ? parseInt(req.body.quantity) : null;
   const cartId = await getCartId(req.uid);
-  const item = one(must(await db.from("cart_items").select("cart_item_id,variant_id").eq("cart_item_id", req.params.id).eq("cart_id", cartId).limit(1)));
+  const item = one(must(await db.from("cart_items").select("cart_item_id,variant_id,quantity").eq("cart_item_id", req.params.id).eq("cart_id", cartId).limit(1)));
   if (!item) throw new HttpError(404, "Không tìm thấy sản phẩm trong giỏ.");
+
+  if (newVariantId && newVariantId !== Number(item.variant_id)) {
+    const [curVar, targetVar] = await Promise.all([
+      (async () => one(must(await db.from("product_variants").select("variant_id,pro_id").eq("variant_id", item.variant_id).limit(1))))(),
+      (async () => one(must(await db.from("product_variants").select("variant_id,pro_id,stock_quantity,is_active,products(is_active)").eq("variant_id", newVariantId).limit(1))))(),
+    ]);
+    if (!targetVar || !targetVar.is_active || !targetVar.products?.is_active) {
+      throw new HttpError(404, "Loại sản phẩm không còn kinh doanh.");
+    }
+    if (curVar && Number(targetVar.pro_id) !== Number(curVar.pro_id)) {
+      throw new HttpError(400, "Loại sản phẩm không thuộc cùng sản phẩm.");
+    }
+    if (Number(targetVar.stock_quantity || 0) <= 0) {
+      throw new HttpError(400, "Loại sản phẩm này hiện đã hết hàng.");
+    }
+    const desiredQty = parsedQty && parsedQty > 0 ? parsedQty : Number(item.quantity || 1);
+    const existingSame = one(must(await db.from("cart_items")
+      .select("cart_item_id,quantity")
+      .eq("cart_id", cartId)
+      .eq("variant_id", newVariantId)
+      .neq("cart_item_id", item.cart_item_id)
+      .limit(1)));
+    if (existingSame) {
+      const mergedQty = Math.min(Number(targetVar.stock_quantity), Number(existingSame.quantity || 0) + desiredQty);
+      must(await db.from("cart_items").update({ quantity: mergedQty }).eq("cart_item_id", existingSame.cart_item_id));
+      must(await db.from("cart_items").delete().eq("cart_item_id", item.cart_item_id));
+    } else {
+      const safeQty = Math.min(Number(targetVar.stock_quantity), desiredQty);
+      must(await db.from("cart_items").update({ variant_id: newVariantId, quantity: safeQty }).eq("cart_item_id", item.cart_item_id));
+    }
+    await syncCartStatus(cartId);
+    res.json({ ok: true });
+    return;
+  }
+
+  const quantity = parsedQty;
+  if (!(quantity > 0)) throw new HttpError(400, "Số lượng không hợp lệ.");
   await checkVariant(item.variant_id, quantity);
   must(await db.from("cart_items").update({ quantity }).eq("cart_item_id", item.cart_item_id));
   res.json({ ok: true });
@@ -899,6 +973,9 @@ app.post("/api/orders", auth, wrap(async (req, res) => {
     const v = one(must(await db.from("discount_by_voucher").select("times_used").eq("discount_id", discount.discount_id).limit(1)));
     await db.from("discount_by_voucher").update({ times_used: (v?.times_used || 0) + 1 }).eq("discount_id", discount.discount_id);
   }
+  if (discount?.discount_id && req.uid) {
+    markIssuedVoucherUsed(discount.discount_id, req.uid, order.order_id);
+  }
   if (!cart.isBuyNow && cart.cartId) {
     must(await db.from("cart_items").delete().eq("cart_id", cart.cartId));
     await syncCartStatus(cart.cartId);
@@ -1009,8 +1086,14 @@ app.post("/api/orders/:id/cancel", auth, wrap(async (req, res) => {
     if (v) must(await db.from("product_variants").update({ stock_quantity: v.stock_quantity + it.quantity }).eq("variant_id", it.variant_id));
   }
   if (o.discount_id) {
-    const v = one(must(await db.from("discount_by_voucher").select("times_used").eq("discount_id", o.discount_id).limit(1)));
-    if (v && v.times_used > 0) must(await db.from("discount_by_voucher").update({ times_used: v.times_used - 1 }).eq("discount_id", o.discount_id));
+    // Đối với khuyến mãi dạng phát voucher cho khách hàng: khách hàng tự hủy đơn vẫn tính là đã dùng (1),
+    // chỉ khi Admin / Nhân viên hủy đơn mới reset lại lượt dùng thành 0.
+    if (isIssuedVoucher(o.discount_id)) {
+      markIssuedVoucherUsed(o.discount_id, req.uid, o.order_id);
+    } else {
+      const v = one(must(await db.from("discount_by_voucher").select("times_used").eq("discount_id", o.discount_id).limit(1)));
+      if (v && v.times_used > 0) must(await db.from("discount_by_voucher").update({ times_used: v.times_used - 1 }).eq("discount_id", o.discount_id));
+    }
   }
   broadcastRealtime("ORDER_CANCELLED", { orderId: o.order_id });
   res.json({ ok: true });

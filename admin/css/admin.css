@@ -847,8 +847,12 @@ h6 {
 #invoiceDetailPanel,
 #receiptDetailPanel {
   padding: 0;
-  top: 76px;
-  max-height: none;
+  position: sticky;
+  align-self: start;
+  top: 84px;
+  max-height: calc(100vh - 106px);
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   border-radius: 16px;
 }
@@ -7494,17 +7498,6 @@ html[data-theme="dark"] .inv-doc-grand-val {
     > .admin-table-col {
     min-height: 620px;
   }
-
-  #invoiceDetailPanel,
-  #receiptDetailPanel {
-    position: static;
-    height: 0;
-    min-height: 100%;
-    max-height: none;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
 }
 
 .inv-sf-wrap {
@@ -8631,4 +8624,313 @@ html[data-theme="dark"] .promo-offer-main.is-invoice {
 }
 html[data-theme="dark"] .promo-offer-main.is-voucher {
   color: #d8b4fe;
+}
+
+/* ================================================================
+   STAFF & CUSTOMER EDIT SUBFORM (SPLIT-LAYOUT LIKE INVOICES, NO SCROLLBARS)
+   ================================================================ */
+#accountSplitLayout.no-detail,
+#staffSplitLayout.no-detail,
+#customerSplitLayout.no-detail,
+#productSplitLayout.no-detail {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#accountSplitLayout:not(.no-detail),
+#staffSplitLayout:not(.no-detail),
+#customerSplitLayout:not(.no-detail),
+#productSplitLayout:not(.no-detail) {
+  grid-template-columns: minmax(0, 1.48fr) minmax(340px, 0.92fr);
+  gap: 18px;
+  align-items: start;
+}
+
+#accountSplitLayout .admin-table-wrap,
+#staffSplitLayout .admin-table-wrap,
+#customerSplitLayout .admin-table-wrap,
+#productSplitLayout .admin-table-wrap {
+  overflow-x: hidden;
+  border-radius: 12px;
+}
+
+#accountsTable > .admin-row,
+#staffTable > .admin-row,
+#customersTable > .admin-row,
+#productsTable > .admin-row {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  gap: 8px;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+#accountsTable > .admin-row > *,
+#staffTable > .admin-row > *,
+#customersTable > .admin-row > *,
+#productsTable > .admin-row > * {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+#accountsTable > .admin-row strong,
+#accountsTable > .admin-row small,
+#staffTable > .admin-row strong,
+#staffTable > .admin-row small,
+#customersTable > .admin-row strong,
+#customersTable > .admin-row small,
+#productsTable > .admin-row strong,
+#productsTable > .admin-row small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#accountsTable > .admin-row.selected-row,
+#staffTable > .admin-row.selected-row,
+#customersTable > .admin-row.selected-row,
+#productsTable > .admin-row.selected-row {
+  background: #fdf6ec !important;
+  border-left: 4px solid var(--admin-gold) !important;
+  padding-left: 8px;
+  box-shadow:
+    0 6px 16px -4px rgba(185, 138, 62, 0.24),
+    0 2px 6px rgba(185, 138, 62, 0.14) !important;
+}
+
+#accountSplitLayout:not(.no-detail) #accountsTable > .admin-row,
+#staffSplitLayout:not(.no-detail) #staffTable > .admin-row,
+#customerSplitLayout:not(.no-detail) #customersTable > .admin-row,
+#productSplitLayout:not(.no-detail) #productsTable > .admin-row {
+  font-size: 12.5px;
+  gap: 6px;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+#accountSplitLayout:not(.no-detail) #accountsTable .table-tag,
+#staffSplitLayout:not(.no-detail) #staffTable .table-tag,
+#customerSplitLayout:not(.no-detail) #customersTable .table-tag,
+#productSplitLayout:not(.no-detail) #productsTable .table-tag,
+#accountSplitLayout:not(.no-detail) #accountsTable .status-badge,
+#staffSplitLayout:not(.no-detail) #staffTable .status-badge,
+#customerSplitLayout:not(.no-detail) #customersTable .status-badge,
+#productSplitLayout:not(.no-detail) #productsTable .status-badge {
+  font-size: 11px;
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+
+#accountSplitLayout:not(.no-detail) #accountsTable .mini-btn,
+#staffSplitLayout:not(.no-detail) #staffTable .mini-btn,
+#customerSplitLayout:not(.no-detail) #customersTable .mini-btn,
+#productSplitLayout:not(.no-detail) #productsTable .mini-btn {
+  padding: 5px 8px;
+  font-size: 11.5px;
+}
+
+#productSplitLayout:not(.no-detail) #productsTable .table-thumb {
+  width: 40px;
+  height: 40px;
+}
+
+#accountDetailPanel,
+#staffDetailPanel,
+#customerDetailPanel,
+#productDetailPanel {
+  padding: 0;
+  top: 76px;
+  max-height: none;
+  overflow: visible;
+  border-radius: 16px;
+}
+
+#accountDetailPanel[hidden],
+#staffDetailPanel[hidden],
+#customerDetailPanel[hidden],
+#productDetailPanel[hidden] {
+  display: none !important;
+}
+
+.profile-sf-wrap {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.inv-sf-close {
+  display: inline-flex;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #64748b;
+  font: 300 22px/1 "Plus Jakarta Sans", sans-serif;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.inv-sf-close:hover {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.inv-sf-close:focus-visible {
+  outline: 2px solid var(--admin-gold);
+  outline-offset: 2px;
+}
+
+.profile-sf-body {
+  padding: 14px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.profile-sf-grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.profile-sf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.profile-sf-field input,
+.profile-sf-field select,
+.profile-sf-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: inherit;
+  color: #111827;
+  background: #ffffff;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.profile-sf-field textarea {
+  resize: none;
+  line-height: 1.4;
+}
+
+.profile-sf-field input:focus,
+.profile-sf-field select:focus,
+.profile-sf-field textarea:focus {
+  outline: none;
+  border-color: var(--admin-gold);
+  box-shadow: 0 0 0 3px rgba(185, 138, 62, 0.16);
+}
+
+.profile-sf-field input:disabled,
+.profile-sf-field select:disabled,
+.profile-sf-field textarea:disabled,
+.profile-sf-field input[readonly] {
+  background: #f3f4f6;
+  color: #6b7280;
+  cursor: not-allowed;
+}
+
+.product-sf-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.product-sf-upload-row .admin-secondary-btn {
+  padding: 7px 14px;
+  font-size: 12.5px;
+}
+
+.profile-sf-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px 14px;
+  border-top: 1px solid #eceef0;
+  background: #fafafa;
+}
+
+.profile-sf-footer .admin-secondary-btn,
+.profile-sf-footer .admin-primary-btn {
+  padding: 8px 16px;
+  font-size: 12.5px;
+}
+
+.profile-sf-footer .admin-primary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+@media (max-width: 1280px) {
+  #accountSplitLayout:not(.no-detail),
+  #staffSplitLayout:not(.no-detail),
+  #customerSplitLayout:not(.no-detail),
+  #productSplitLayout:not(.no-detail) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+html[data-theme="dark"] .profile-sf-wrap {
+  background: var(--ignara-card);
+}
+
+html[data-theme="dark"] .inv-sf-close {
+  color: var(--ignara-muted);
+}
+
+html[data-theme="dark"] .inv-sf-close:hover {
+  background: var(--ignara-card-3);
+  color: var(--ignara-ink);
+}
+
+html[data-theme="dark"] .profile-sf-field {
+  color: var(--ignara-ink-2);
+}
+
+html[data-theme="dark"] .profile-sf-field input,
+html[data-theme="dark"] .profile-sf-field select,
+html[data-theme="dark"] .profile-sf-field textarea {
+  background: var(--ignara-card-2);
+  border-color: var(--ignara-line-2);
+  color: var(--ignara-ink);
+}
+
+html[data-theme="dark"] .profile-sf-field input:disabled,
+html[data-theme="dark"] .profile-sf-field select:disabled,
+html[data-theme="dark"] .profile-sf-field textarea:disabled,
+html[data-theme="dark"] .profile-sf-field input[readonly] {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ignara-muted);
+}
+
+html[data-theme="dark"] .profile-sf-footer {
+  background: var(--ignara-card-2);
+  border-top-color: var(--ignara-line-2);
+}
+
+html[data-theme="dark"] #accountsTable > .admin-row.selected-row,
+html[data-theme="dark"] #staffTable > .admin-row.selected-row,
+html[data-theme="dark"] #customersTable > .admin-row.selected-row,
+html[data-theme="dark"] #productsTable > .admin-row.selected-row {
+  background: rgba(224, 179, 106, 0.14) !important;
+  border-left: 4px solid #e0b36a !important;
 }

@@ -1,6 +1,7 @@
 "use strict";
 
 const bcrypt = require("bcryptjs");
+const accountDal = require("../dal/accountDal");
 const customerDal = require("../dal/customerDal");
 const userDal = require("../dal/userDal");
 const roleMgmt = require("./role-management.bll");
@@ -125,8 +126,23 @@ class CustomerBll {
     return { id: user.id, ok: true };
   }
 
-  async update(id, body = {}) {
+  async update(id, body = {}, actor = {}) {
     const { name, phone, dob, address, status } = body || {};
+    let statusTarget = null;
+    if (status !== undefined && status !== null) {
+      statusTarget = await userDal.findById(id, "id,roles,is_active,email");
+      if (!statusTarget) throw new HttpError(404, "Không tìm thấy khách hàng.");
+      roleMgmt.assertCustomerTarget(statusTarget);
+      roleMgmt.assertStatusChange({
+        actorId: actor.id,
+        actorRoles: actor.roles || [],
+        target: statusTarget,
+        newActive: status === "Hoạt động",
+        activeAdminCount: 0,
+        allowCustomer: true,
+      });
+    }
+
     const baseUpdates = {};
     if (name) Object.assign(baseUpdates, splitName(name));
     if (phone !== undefined) baseUpdates.phone = String(phone).trim();
@@ -135,13 +151,9 @@ class CustomerBll {
     }
 
     if (status !== undefined && status !== null) {
-      const target = await userDal.findById(id, "id,roles");
-      if (!target) throw new HttpError(404, "Không tìm thấy khách hàng.");
-      roleMgmt.assertCustomerTarget(target);
       const isActive = status === "Hoạt động";
       await customerDal.toggleActive(id, isActive);
-      const user = await userDal.findById(id, "email");
-      broadcastRealtime("ACCOUNT_CHANGED", { userId: id, email: user?.email, isActive });
+      broadcastRealtime("ACCOUNT_CHANGED", { userId: id, email: statusTarget.email, isActive });
     }
 
     if (dob !== undefined) {
@@ -175,11 +187,19 @@ class CustomerBll {
     return { ok: true };
   }
 
-  async toggleActive(id) {
+  async toggleActive(id, actor = {}) {
     const user = await userDal.findById(id, "is_active,email,roles");
     if (!user) throw new HttpError(404, "Không tìm thấy khách hàng.");
     roleMgmt.assertCustomerTarget({ id, roles: user.roles });
     const newActive = !user.is_active;
+    roleMgmt.assertStatusChange({
+      actorId: actor.id,
+      actorRoles: actor.roles || [],
+      target: { id, roles: user.roles },
+      newActive,
+      activeAdminCount: 0,
+      allowCustomer: true,
+    });
     await customerDal.toggleActive(id, newActive);
     broadcastRealtime("ACCOUNT_CHANGED", { userId: id, email: user.email, isActive: newActive });
     return { ok: true, isActive: newActive };

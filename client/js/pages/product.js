@@ -37,12 +37,50 @@
     return `<div class="stock ok">Còn hàng (${v.stock})</div>`;
   }
 
+  function getProductQtyState(q, v) {
+    const stock = v && v.stock > 0 ? Number(v.stock) : 0;
+    const maxStock = stock > 0 ? stock : 1;
+    const decDisabled = stock <= 0 || q <= 1;
+    const incDisabled = stock <= 0 || q >= stock;
+    const decTip = stock > 0 && q <= 1 ? "Tối thiểu 1 món" : "";
+    const incTip = incDisabled
+      ? (stock > 0 ? `Chỉ còn ${stock} sản phẩm trong kho` : "Sản phẩm hiện đã hết hàng")
+      : "";
+    return { maxStock, decDisabled, incDisabled, decTip, incTip };
+  }
+
+  function syncProductQtyControls() {
+    const { maxStock, decDisabled, incDisabled, decTip, incTip } = getProductQtyState(qty, variant);
+    const inp = $("#qtyVal");
+    if (inp) {
+      inp.value = qty;
+      inp.max = String(maxStock);
+    }
+    const decBtn = root.querySelector('.qty button[data-q="-1"]');
+    const incBtn = root.querySelector('.qty button[data-q="1"]');
+    if (decBtn) {
+      decBtn.classList.toggle("is-disabled", decDisabled);
+      if (decDisabled) decBtn.setAttribute("aria-disabled", "true");
+      else decBtn.removeAttribute("aria-disabled");
+      if (decTip) decBtn.setAttribute("data-qty-tip", decTip);
+      else decBtn.removeAttribute("data-qty-tip");
+    }
+    if (incBtn) {
+      incBtn.classList.toggle("is-disabled", incDisabled);
+      if (incDisabled) incBtn.setAttribute("aria-disabled", "true");
+      else incBtn.removeAttribute("aria-disabled");
+      if (incTip) incBtn.setAttribute("data-qty-tip", incTip);
+      else incBtn.removeAttribute("data-qty-tip");
+    }
+  }
+
   function render() {
     const price = variant ? variant.price : p.basePrice;
     const origPrice = variant ? (variant.originalPrice || variant.price) : (p.originalBasePrice || p.basePrice);
     const hasDisc = Boolean(variant ? variant.hasDiscount : p.hasDiscount);
     const discPercent = Number(variant ? variant.discountPercent : p.discountPercent) || 0;
     const canBuy = variant && variant.stock > 0;
+    const { maxStock, decDisabled, incDisabled, decTip, incTip } = getProductQtyState(qty, variant);
     root.innerHTML = `
       <div class="product">
         <div class="gallery">
@@ -75,7 +113,7 @@
           </div></div>` : ""}
           ${stockHtml(variant)}
           <div class="buy-row">
-            <div class="qty" aria-label="Số lượng"><button type="button" data-q="-1" aria-label="Giảm">−</button><input type="number" id="qtyVal" class="qty-field" value="${qty}" min="1" max="${variant?.stock || 99}" aria-label="Số lượng"><button type="button" data-q="1" aria-label="Tăng">+</button></div>
+            <div class="qty" aria-label="Số lượng"><button type="button" data-q="-1" aria-label="Giảm"${decDisabled ? ' class="is-disabled" aria-disabled="true"' : ""}${decTip ? ` data-qty-tip="${esc(decTip)}"` : ""}>−</button><input type="number" id="qtyVal" class="qty-field" value="${qty}" min="1" max="${maxStock}" aria-label="Số lượng"><button type="button" data-q="1" aria-label="Tăng"${incDisabled ? ' class="is-disabled" aria-disabled="true"' : ""}${incTip ? ` data-qty-tip="${esc(incTip)}"` : ""}>+</button></div>
             <button class="btn gold" id="addBtn" ${canBuy ? "" : "disabled"}>Thêm vào giỏ hàng</button>
             <button class="btn outline" id="buyBtn" ${canBuy ? "" : "disabled"}>Mua ngay</button>
             <button type="button" class="btn outline" id="continueShopBtn">Tiếp tục mua sắm</button>
@@ -121,9 +159,10 @@
     if (t.dataset.img) { imgIndex = +t.dataset.img; render(); }
     else if (t.dataset.v) { variant = p.variants.find((v) => v.id === +t.dataset.v); qty = Math.min(qty, variant.stock || 1); imgIndex = imageFor(variant); render(); }
     else if (t.dataset.q) {
-      qty = Math.max(1, Math.min(variant?.stock || 99, qty + +t.dataset.q));
-      const inp = $("#qtyVal");
-      if (inp) inp.value = qty;
+      if (t.classList.contains("is-disabled")) return;
+      const maxS = variant?.stock > 0 ? Number(variant.stock) : 1;
+      qty = Math.max(1, Math.min(maxS, qty + +t.dataset.q));
+      syncProductQtyControls();
     }
     else if (t.id === "addBtn") addToCart(false);
     else if (t.id === "buyBtn") addToCart(true);
@@ -137,10 +176,10 @@
     if (e.target.id === "qtyVal") {
       let val = parseInt(e.target.value);
       if (isNaN(val) || val < 1) val = 1;
-      const maxStock = variant?.stock || 99;
+      const maxStock = variant?.stock > 0 ? Number(variant.stock) : 1;
       if (val > maxStock) val = maxStock;
       qty = val;
-      e.target.value = qty;
+      syncProductQtyControls();
     }
   });
 
@@ -148,10 +187,10 @@
     if (e.target.id === "qtyVal") {
       let val = parseInt(e.target.value);
       if (isNaN(val) || val < 1) val = 1;
-      const maxStock = variant?.stock || 99;
+      const maxStock = variant?.stock > 0 ? Number(variant.stock) : 1;
       if (val > maxStock) val = maxStock;
       qty = val;
-      e.target.value = qty;
+      syncProductQtyControls();
     }
   });
 
