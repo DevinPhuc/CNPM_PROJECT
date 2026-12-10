@@ -54,11 +54,14 @@ class AccountBll {
     const target = await userDal.findById(id, "id,email,roles,is_active");
     if (!target) throw new HttpError(404, "Không tìm thấy tài khoản.");
 
-    // Chỉ coi là đổi khi giá trị khác hiện tại (sửa hồ sơ chính mình không bị chặn)
+    // Chỉ coi là đổi khi giá trị khác hiện tại (sửa hồ sơ chính mình hoặc giữ nguyên CUSTOMER không bị chặn)
     let newRole = null;
     if (role) {
-      const r = roleMgmt.normalizeInternalRole(role);
-      if (r !== roleMgmt.primaryRole(target.roles || [])) newRole = r;
+      const normalizedInput = String(role).trim().toUpperCase();
+      const currentRole = roleMgmt.primaryRole(target.roles || []);
+      if (normalizedInput !== currentRole) {
+        newRole = roleMgmt.normalizeInternalRole(normalizedInput);
+      }
     }
     let newActive = null;
     if (status !== undefined && status !== null) {
@@ -122,6 +125,7 @@ class AccountBll {
     const admins = await accountDal.getAdminCount();
     roleMgmt.assertStatusChange({
       actorId: adminUser.id,
+      actorRoles: adminUser.roles || [],
       target: { id, roles: user.roles },
       newActive,
       activeAdminCount: admins,

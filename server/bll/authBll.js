@@ -37,9 +37,15 @@ class AuthBll {
       throw new HttpError(400, "Số điện thoại đăng ký phải có đúng 10 chữ số.");
     }
 
-    const exists = await userDal.findByEmail(mail, "id");
+    const exists = await userDal.findByEmail(mail, "id,is_active");
     if (exists) {
-      throw new HttpError(409, "Email này đã được đăng ký. Hãy đăng nhập.");
+      if (!exists.is_active) {
+        throw new HttpError(
+          409,
+          "Tài khoản đã bị khóa, liên hệ với nhân viên để được hỗ trợ hoặc sử dụng tên/email khác cho tài khoản"
+        );
+      }
+      throw new HttpError(409, "Tài khoản đã tồn tại");
     }
 
     const password_hash = await bcrypt.hash(password, 10);
@@ -68,12 +74,7 @@ class AuthBll {
     }
 
     if (!user.is_active) {
-      const err = new HttpError(
-        403,
-        "Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng liên hệ ban quản trị để được hỗ trợ."
-      );
-      err.isLocked = true;
-      throw err;
+      throw new HttpError(401, "Tài khoản không tồn tại");
     }
 
     const ok = user.password_hash && (await bcrypt.compare(String(password || ""), user.password_hash));
@@ -110,7 +111,7 @@ class AuthBll {
     // Verify password before revealing anything about the account.
     const ok = user.password_hash ? await bcrypt.compare(String(password || ""), user.password_hash) : false;
     if (!ok) throw new HttpError(401, "Email hoặc mật khẩu chưa chính xác.");
-    if (!user.is_active) throw new HttpError(403, "Tài khoản quản trị đã bị khóa.");
+    if (!user.is_active) throw new HttpError(401, "Tài khoản không tồn tại");
 
     const roles = user.roles || [];
     if (!permissions.isInternalRole(roles)) {

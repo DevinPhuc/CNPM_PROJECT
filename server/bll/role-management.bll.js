@@ -51,20 +51,20 @@ function assertRoleChange({ actorId, target, newRole, activeAdminCount }) {
   return { oldRole, newRole };
 }
 
-function assertStatusChange({ actorId, target, newActive, activeAdminCount }) {
+function assertStatusChange({ actorId, actorRoles, target, newActive, activeAdminCount }) {
   if (!target) throw new HttpError(404, "Không tìm thấy tài khoản.");
+  if (Array.isArray(actorRoles) && !actorRoles.includes("ADMIN")) {
+    throw new HttpError(
+      403,
+      "Chỉ quản trị viên mới có quyền khóa/mở khóa tài khoản.",
+      "FORBIDDEN_LOCK"
+    );
+  }
   if (target.id === actorId && !newActive) {
     throw new HttpError(400, "Bạn không thể tự khóa tài khoản của mình.", "SELF_LOCK");
   }
 
   const role = primaryRole(target.roles || []);
-  if (role === "CUSTOMER") {
-    throw new HttpError(
-      400,
-      "Không thể khóa/mở khóa tài khoản khách hàng tại đây.",
-      "CUSTOMER_ACCOUNT_LOCK"
-    );
-  }
   if (role === "ADMIN" && !newActive && activeAdminCount <= 1) {
     throw new HttpError(
       400,

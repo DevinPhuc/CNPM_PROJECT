@@ -81,9 +81,7 @@
         data.message || data.error || "Có lỗi xảy ra, vui lòng thử lại.";
       const err = new Error(msg);
       err.status = res.status;
-      err.isLocked = Boolean(
-        data.isLocked || (msg && msg.toLowerCase().includes("khóa")),
-      );
+      err.isLocked = Boolean(data.isLocked);
       err.data = data;
       throw err;
     }
@@ -92,7 +90,9 @@
 
   function getLoggedInUserId() {
     if (state.user && state.user.id) return String(state.user.id);
-    const saved = sessionStorage.getItem("jewels_user_id");
+    const saved =
+      sessionStorage.getItem("jewels_user_id") ||
+      localStorage.getItem("jewels_user_id");
     if (saved) return String(saved);
     const token = getAuthToken();
     if (token) {
@@ -107,32 +107,43 @@
   function getLoggedInUserEmail() {
     if (state.user && state.user.email)
       return String(state.user.email).toLowerCase();
-    const saved = sessionStorage.getItem("jewels_user_email");
+    const saved =
+      sessionStorage.getItem("jewels_user_email") ||
+      localStorage.getItem("jewels_user_email");
     if (saved) return String(saved).toLowerCase();
     return "";
   }
 
+  function showAccountInvalidModal() {
+    if (document.getElementById("accountInvalidOverlay")) return;
+    const overlay = document.createElement("div");
+    overlay.id = "accountInvalidOverlay";
+    overlay.setAttribute("role", "alertdialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.style.cssText =
+      "position:fixed;inset:0;z-index:999999;background:rgba(15,23,42,0.68);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px;";
+    overlay.innerHTML = `
+      <div style="width:100%;max-width:400px;background:#ffffff;border-radius:16px;padding:28px 24px;text-align:center;box-shadow:0 24px 48px rgba(0,0,0,0.28);font-family:inherit;">
+        <div style="width:54px;height:54px;border-radius:50%;background:#fee2e2;color:#dc2626;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;font-size:26px;">⚠️</div>
+        <h3 style="margin:0 0 10px;font-size:19px;font-weight:700;color:#0f172a;">Tài khoản không còn hiệu lực</h3>
+        <p style="margin:0 0 22px;font-size:14px;color:#475569;line-height:1.5;">Phiên đăng nhập của bạn đã kết thúc. Vui lòng quay về trang đăng nhập.</p>
+        <button type="button" id="accountInvalidBackLoginBtn" style="width:100%;padding:12px 18px;border:none;border-radius:10px;background:#8c6428;color:#ffffff;font-size:14px;font-weight:700;cursor:pointer;">Quay về trang đăng nhập</button>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    overlay
+      .querySelector("#accountInvalidBackLoginBtn")
+      ?.addEventListener("click", () => {
+        location.replace("/client/login.html");
+      });
+  }
+
   function handleAccountLocked() {
-    const curEmail = getLoggedInUserEmail();
     clearAuth();
     state.user = null;
     state.cartCount = 0;
     renderAccount();
-    if (curEmail) {
-      try {
-        broadcast("ACCOUNT_CHANGED", { email: curEmail, isActive: false });
-      } catch {}
-    }
-    // Chuyển hướng ngay lập tức (không alert chặn), tự động văng luôn mà không cần reload trang
-    const targetUrl =
-      "/client/login.html?locked=1&email=" + encodeURIComponent(curEmail || "");
-    if (location.pathname.endsWith("login.html")) {
-      if (typeof window._showLockedAlert === "function") {
-        window._showLockedAlert(curEmail);
-      }
-    } else {
-      location.replace(targetUrl);
-    }
+    showAccountInvalidModal();
   }
 
   function toast(message, type = "") {

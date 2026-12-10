@@ -88,7 +88,7 @@ const auth = wrap(async (req, _res, next) => {
   }
   const user = one(must(await db.from("users").select("id,is_active").eq("id", req.uid).limit(1)));
   if (!user || !user.is_active) {
-    const err = new HttpError(403, "Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng liên hệ ban quản trị để được hỗ trợ.");
+    const err = new HttpError(403, "Tài khoản không còn hiệu lực");
     err.isLocked = true;
     throw err;
   }
@@ -124,8 +124,13 @@ app.post("/api/auth/register", wrap(async (req, res) => {
   if (String(name || "").trim().length < 2) throw new HttpError(400, "Vui lòng nhập họ tên.");
   const cleanPhone = String(phone || "").trim().replace(/\D/g, "");
   if (!cleanPhone || !/^\d{10}$/.test(cleanPhone)) throw new HttpError(400, "Số điện thoại đăng ký phải có đúng 10 chữ số.");
-  const exists = one(must(await db.from("users").select("id").eq("email", mail).limit(1)));
-  if (exists) throw new HttpError(409, "Email này đã được đăng ký. Hãy đăng nhập.");
+  const exists = one(must(await db.from("users").select("id,is_active").ilike("email", mail).limit(1)));
+  if (exists) {
+    if (!exists.is_active) {
+      throw new HttpError(409, "Tài khoản đã bị khóa, liên hệ với nhân viên để được hỗ trợ hoặc sử dụng tên/email khác cho tài khoản");
+    }
+    throw new HttpError(409, "Tài khoản đã tồn tại");
+  }
 
   const user = one(must(await db.from("users").insert({
     email: mail,
@@ -143,11 +148,9 @@ app.post("/api/auth/login", wrap(async (req, res) => {
   const user = one(must(await db.from("users").select("id,password_hash,is_active,roles").eq("email", mail).limit(1)));
   if (!user) throw new HttpError(401, "Email hoặc mật khẩu chưa chính xác.");
 
-  // Nếu tài khoản đã bị khóa, báo lỗi ngay lập tức
+  // Nếu tài khoản đã bị khóa khi không sử dụng, báo "Tài khoản không tồn tại"
   if (!user.is_active) {
-    const err = new HttpError(403, "Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng liên hệ ban quản trị để được hỗ trợ.");
-    err.isLocked = true;
-    throw err;
+    throw new HttpError(401, "Tài khoản không tồn tại");
   }
 
   const ok = user.password_hash && (await bcrypt.compare(String(req.body?.password || ""), user.password_hash));
@@ -1061,7 +1064,7 @@ app.use((err, _req, res, _next) => {
     error: msg,
     message: msg,
     ...(err.code ? { code: err.code } : {}),
-    isLocked: Boolean(err.isLocked || (msg && msg.toLowerCase().includes("khóa"))),
+    isLocked: Boolean(err.isLocked),
   });
 });
 
