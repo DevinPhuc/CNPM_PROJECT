@@ -5624,28 +5624,24 @@
 
     if (mode === "new") {
       return `
-        <div class="receipt-item-row" data-index="${index}" data-product-mode="new" style="display:grid; grid-template-columns: minmax(160px, 1.8fr) minmax(130px, 1fr) minmax(90px, 0.7fr) minmax(130px, 1fr) 36px; gap:10px; align-items:end; padding:10px 12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
+        <div class="receipt-item-row" data-index="${index}" data-product-mode="new" style="display:grid; grid-template-columns:minmax(220px, 1.8fr) minmax(130px, 1fr) 36px; gap:10px; align-items:end; padding:10px 12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
           <strong class="receipt-item-heading" style="grid-column:1 / -1; font-size:12px; color:#1f2937;">Mặt hàng ${index + 1} · Sản phẩm mới</strong>
-          <label style="font-size:12px; color:#374151; font-weight:600;">
+          <label class="receipt-new-product-name" style="font-size:12px; color:#374151; font-weight:600;">
             Tên sản phẩm mới
             <input name="itemProductName" type="text" maxlength="200" required placeholder="Nhập tên sản phẩm" style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;" />
           </label>
-          <label style="font-size:12px; color:#374151; font-weight:600;">
+          <div class="receipt-new-variants" style="display:flex; flex-direction:column; gap:8px;">
+            ${buildReceiptNewVariantRow(0)}
+          </div>
+          <button type="button" class="receipt-add-variant" style="justify-self:start; margin-top:-2px; padding:6px 9px; border:1px solid #d1d5db; border-radius:7px; background:#fff; cursor:pointer; font-size:12px;">+ Thêm loại sản phẩm</button>
+          <label class="receipt-new-category" style="font-size:12px; color:#374151; font-weight:600;">
             Danh mục
             <select name="itemCategoryId" required style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;">
               <option value="">-- Chọn danh mục --</option>
               ${categoryOptions}
             </select>
           </label>
-          <label style="font-size:12px; color:#374151; font-weight:600;">
-            SL
-            <input name="itemQuantity" type="number" min="1" value="1" required style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;" />
-          </label>
-          <label style="font-size:12px; color:#374151; font-weight:600;">
-            Đơn giá nhập đầu tiên
-            <input name="itemUnitCost" type="number" min="0" step="1000" required placeholder="500000" style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;" />
-          </label>
-          <button type="button" class="receipt-remove-item" aria-label="Xóa hàng" title="Xóa hàng" style="height:40px; border:none; border-radius:8px; background:#fef2f2; color:#b91c1c; cursor:pointer; font-weight:700;">×</button>
+          <button type="button" class="receipt-remove-item receipt-new-product-remove" aria-label="Xóa hàng" title="Xóa hàng" style="height:40px; border:none; border-radius:8px; background:#fef2f2; color:#b91c1c; cursor:pointer; font-weight:700;">×</button>
         </div>
       `;
     }
@@ -5682,6 +5678,26 @@
           <input name="itemUnitCost" type="number" min="0" step="1000" placeholder="500000" required style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;" />
         </label>
         <button type="button" class="receipt-remove-item" aria-label="Xóa hàng" title="Xóa hàng" style="height:40px; border:none; border-radius:8px; background:#fef2f2; color:#b91c1c; cursor:pointer; font-weight:700;">×</button>
+      </div>
+    `;
+  }
+
+  function buildReceiptNewVariantRow(index) {
+    return `
+      <div class="receipt-new-variant-row" data-variant-index="${index}" style="display:grid; grid-template-columns:minmax(120px, 1.2fr) minmax(70px, 0.55fr) minmax(120px, 1fr) 32px; gap:8px; align-items:end;">
+        <label style="font-size:12px; color:#374151; font-weight:600;">
+          Loại sản phẩm
+          <input name="itemProductType" type="text" maxlength="200" placeholder="Không có thì để trống" style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;" />
+        </label>
+        <label style="font-size:12px; color:#374151; font-weight:600;">
+          SL
+          <input name="itemQuantity" type="number" min="1" value="1" required style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;" />
+        </label>
+        <label style="font-size:12px; color:#374151; font-weight:600;">
+          Đơn giá nhập
+          <input name="itemUnitCost" type="number" min="0" step="1000" required placeholder="500000" style="width:100%; margin-top:6px; padding:8px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:13px;" />
+        </label>
+        <button type="button" class="receipt-remove-variant" aria-label="Xóa loại sản phẩm" title="Xóa loại sản phẩm" hidden style="height:36px; border:none; border-radius:8px; background:#fef2f2; color:#b91c1c; cursor:pointer; font-weight:700;">×</button>
       </div>
     `;
   }
@@ -5905,7 +5921,7 @@
               const qty = Number(item.quantity || 0);
               const unitCost = Number(item.unitCost || 0);
               const subtotalNum = Number(item.subtotal || qty * unitCost);
-              const specs = [prod?.material, prod?.category]
+              const specs = [item.productType, prod?.category]
                 .filter(Boolean)
                 .join(" · ");
               const sellPrice = Number(prod?.price || 0);
@@ -6115,7 +6131,7 @@
                       (it, idx) => `
               <tr>
                 <td>${idx + 1}</td>
-                <td>${escapeReceiptHtml(it.productName || "Sản phẩm")}</td>
+                <td>${escapeReceiptHtml(it.productName || "Sản phẩm")}${it.productType ? `<br><small>${escapeReceiptHtml(it.productType)}</small>` : ""}</td>
                 <td class="text-right">${Number(it.quantity || 0)}</td>
                 <td class="text-right">${formatMoney(it.unitCost)}</td>
                 <td class="text-right">${formatMoney(it.subtotal || Number(it.quantity || 0) * Number(it.unitCost || 0))}</td>
@@ -9341,6 +9357,14 @@
             row.dataset.productMode === "new" ? " · Sản phẩm mới" : "";
           heading.textContent = `Mặt hàng ${index + 1}${suffix}`;
         }
+        const variantRows = row.querySelectorAll(".receipt-new-variant-row");
+        variantRows.forEach((variantRow, variantIndex) => {
+          variantRow.dataset.variantIndex = String(variantIndex);
+          const removeButton = variantRow.querySelector(
+            ".receipt-remove-variant",
+          );
+          if (removeButton) removeButton.hidden = variantRows.length < 2;
+        });
       });
   }
 
@@ -9382,6 +9406,29 @@
     receiptItemsContainer.addEventListener("click", (event) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
+      const addVariantButton = target.closest(".receipt-add-variant");
+      if (addVariantButton) {
+        const row = addVariantButton.closest(".receipt-item-row");
+        const variantList = row?.querySelector(".receipt-new-variants");
+        if (!variantList) return;
+        variantList.insertAdjacentHTML(
+          "beforeend",
+          buildReceiptNewVariantRow(variantList.children.length),
+        );
+        updateReceiptItemLabels();
+        variantList
+          .lastElementChild?.querySelector('[name="itemProductType"]')
+          ?.focus();
+        return;
+      }
+
+      const removeVariantButton = target.closest(".receipt-remove-variant");
+      if (removeVariantButton) {
+        removeVariantButton.closest(".receipt-new-variant-row")?.remove();
+        updateReceiptItemLabels();
+        return;
+      }
+
       const removeButton = target.closest(".receipt-remove-item");
       if (!removeButton) return;
 
@@ -9453,38 +9500,90 @@
       const rows = [
         ...receiptItemsContainer.querySelectorAll(".receipt-item-row"),
       ];
-      const items = rows.map((row) => {
+      const items = rows.flatMap((row) => {
+        if (row.dataset.productMode === "new") {
+          const productName = row
+            .querySelector('[name="itemProductName"]')
+            ?.value.trim();
+          const categoryId = row.querySelector('[name="itemCategoryId"]')?.value;
+          return [
+            ...row.querySelectorAll(".receipt-new-variant-row"),
+          ].map((variantRow) => {
+            const quantityInput = variantRow.querySelector(
+              '[name="itemQuantity"]',
+            );
+            const costInput = variantRow.querySelector(
+              '[name="itemUnitCost"]',
+            );
+            const quantity = Number(quantityInput?.value || 0);
+            const unitCost = Number(costInput?.value || 0);
+            return {
+              isNew: true,
+              productName,
+              categoryId,
+              productType: variantRow
+                .querySelector('[name="itemProductType"]')
+                ?.value.trim(),
+              quantity,
+              unitCost,
+              unitCostEmpty: !costInput?.value.trim(),
+            };
+          });
+        }
+
         const quantityInput = row.querySelector('[name="itemQuantity"]');
         const costInput = row.querySelector('[name="itemUnitCost"]');
         const quantity = Number(quantityInput?.value || 0);
         const unitCost = Number(costInput?.value || 0);
         const unitCostEmpty = !costInput?.value.trim();
 
-        if (row.dataset.productMode === "new") {
-          return {
-            isNew: true,
-            productName: row
-              .querySelector('[name="itemProductName"]')
-              ?.value.trim(),
-            categoryId: row.querySelector('[name="itemCategoryId"]')?.value,
-            quantity,
-            unitCost,
-            unitCostEmpty,
-          };
-        }
-
-        return {
+        return [{
           productId: row.querySelector('[name="itemProductId"]')?.value,
           variantId: row.querySelector('[name="itemVariantId"]')?.value || null,
           quantity,
           unitCost,
           unitCostEmpty,
-        };
+        }];
       });
 
       if (!items.length) {
         toast(
           "Vui lòng chọn một trong hai nút thêm sản phẩm để tạo dòng nhập hàng.",
+          "error",
+        );
+        return;
+      }
+
+      const newProductGroups = new Map();
+      items
+        .filter((item) => item.isNew)
+        .forEach((item) => {
+          const key = String(item.productName || "").trim().toLowerCase();
+          const group = newProductGroups.get(key) || {
+            categoryId: String(item.categoryId || ""),
+            items: [],
+          };
+          group.items.push(item);
+          newProductGroups.set(key, group);
+        });
+
+      const invalidNewProductGroup = [...newProductGroups.values()].some(
+        (group) => {
+          const types = group.items.map((item) =>
+            String(item.productType || "").trim().toLowerCase(),
+          );
+          return (
+            group.items.some(
+              (item) => String(item.categoryId || "") !== group.categoryId,
+            ) ||
+            (types.length > 1 && types.some((type) => !type)) ||
+            new Set(types).size !== types.length
+          );
+        },
+      );
+      if (invalidNewProductGroup) {
+        toast(
+          "Các loại của cùng một sản phẩm phải khác nhau và có danh mục giống nhau. Nếu có nhiều loại, vui lòng nhập tên cho từng loại.",
           "error",
         );
         return;

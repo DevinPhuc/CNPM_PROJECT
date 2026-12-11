@@ -2257,13 +2257,18 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
             `Bậc hóa đơn ${idx + 1}: Giảm cố định ${dVal.toLocaleString("vi-VN")}đ vượt quá 40% ngưỡng hóa đơn tối thiểu (${minV.toLocaleString("vi-VN")}đ).`
           );
         }
-        return { minV, maxV };
-      }).sort((a, b) => a.minV - b.minV);
+        return { minV, maxV, dVal };
+      }).sort((a, b) => a.minV - b.minV || (a.maxV ?? Infinity) - (b.maxV ?? Infinity));
 
       for (let i = 0; i < normalized.length - 1; i++) {
         const cur = normalized[i];
         const next = normalized[i + 1];
-        if (cur.maxV == null || cur.maxV > next.minV) {
+        // Cho phép nhiều bậc "từ X trở lên" (Đến để trống) để khi hóa đơn đủ nhiều bậc sẽ tự áp bậc có mức giảm cao nhất.
+        // Chỉ chặn khi 2 bậc trùng hệt nhau hoặc bậc có cận trên hữu hạn chồng lấn sang bậc kế tiếp.
+        if (cur.minV === next.minV && cur.maxV === next.maxV) {
+          throw new HttpError(400, `Bậc hóa đơn ${i + 1} và bậc ${i + 2} có cùng ngưỡng tiền "Từ/Đến". Vui lòng chỉnh lại.`);
+        }
+        if (cur.maxV != null && cur.maxV > next.minV) {
           throw new HttpError(400, `Khoảng tiền của các bậc hóa đơn đang bị chồng lấn nhau (bậc ${i + 1} và bậc ${i + 2}). Vui lòng chỉnh lại "Từ" và "Đến".`);
         }
       }
@@ -2905,7 +2910,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   // ---------- 8. QUẢN LÝ NHẬP HÀNG ----------
   router.get("/receipts", guardFor("stock"), wrap(async (_req, res) => {
     const receipts = must(await db.from("goods_receipt")
-      .select("gr_id,sup_id,receipt_date,total_amount,note,status,suppliers(name),gr_details(gr_detail_id,quantity,unit_cost,subtotal,variant_id,product_variants(pro_id,products(name)))")
+      .select("gr_id,sup_id,receipt_date,total_amount,note,status,suppliers(name),gr_details(gr_detail_id,quantity,unit_cost,subtotal,variant_id,product_variants(pro_id,material,gemstone,size,products(name)))")
       .order("receipt_date", { ascending: false }));
 
     const receiptStatusLabels = {
@@ -2940,6 +2945,13 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
           id: detail.gr_detail_id,
           productId: detail.product_variants?.pro_id || null,
           productName: detail.product_variants?.products?.name || "Sản phẩm",
+          productType: [
+            detail.product_variants?.material,
+            detail.product_variants?.gemstone,
+            detail.product_variants?.size != null
+              ? `Size ${detail.product_variants.size}`
+              : null,
+          ].filter(Boolean).join(" · "),
           quantity: Number(detail.quantity || 0),
           unitCost: Number(detail.unit_cost || 0),
           subtotal: Number(detail.subtotal || 0),
@@ -2988,6 +3000,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       productId: it.isNew === true ? null : Number(it.productId),
       variantId: it.isNew === true ? null : (it.variantId ? Number(it.variantId) : null),
       productName: String(it.productName || "").trim(),
+      productType: String(it.productType || "").trim(),
       categoryId: Number(it.categoryId),
       quantity: Number(it.quantity || 0),
       unitCost: Number(it.unitCost ?? it.amount ?? 0),
@@ -3003,15 +3016,35 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       throw new HttpError(400, "Dữ liệu mặt hàng nhập không hợp lệ.");
     }
 
-    const newProductNames = normalizedItems
+    const newProductGroups = new Map();
+    normalizedItems
       .filter((item) => item.isNew)
-      .map((item) => item.productName);
-    if (newProductNames.length) {
-      const uniqueNames = new Set(newProductNames.map((name) => name.toLowerCase()));
-      if (uniqueNames.size !== newProductNames.length) {
-        throw new HttpError(400, "Tên sản phẩm mới không được trùng lặp trong cùng phiếu nhập.");
-      }
+      .forEach((item) => {
+        const key = item.productName.toLocaleLowerCase();
+        const group = newProductGroups.get(key) || {
+          name: item.productName,
+          categoryId: item.categoryId,
+          items: [],
+        };
+        if (group.categoryId !== item.categoryId) {
+          throw new HttpError(400, "Các loại của cùng một sản phẩm phải thuộc cùng danh mục.");
+        }
+        group.items.push(item);
+        newProductGroups.set(key, group);
+      });
 
+    for (const group of newProductGroups.values()) {
+      const types = group.items.map((item) => item.productType.toLocaleLowerCase());
+      if (
+        (types.length > 1 && types.some((type) => !type)) ||
+        new Set(types).size !== types.length
+      ) {
+        throw new HttpError(400, "Các loại của cùng một sản phẩm phải có tên khác nhau. Nếu có nhiều loại, vui lòng nhập tên cho từng loại.");
+      }
+    }
+
+    const newProductNames = [...newProductGroups.values()].map((group) => group.name);
+    if (newProductNames.length) {
       const existingProducts = must(await db.from("products")
         .select("name")
         .in("name", newProductNames));
@@ -3024,39 +3057,49 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     }
 
     const itemsWithVariants = [];
+    const newProductIds = new Map();
     for (const item of normalizedItems) {
       let productId = item.productId;
       let variant;
 
       if (item.isNew) {
-        const category = one(must(await db.from("categories")
-          .select("cat_id")
-          .eq("cat_id", item.categoryId)
-          .limit(1)));
-        if (!category) {
-          throw new HttpError(400, "Danh mục sản phẩm không tồn tại.");
-        }
-
         const initialPrice = item.unitCost > 0 ? Math.round(item.unitCost) : 1;
-        const product = one(must(await db.from("products").insert({
-          name: item.productName,
-          cat_id: category.cat_id,
-          base_price: initialPrice,
-          description: DRAFT_RECEIPT_MARKER,
-          is_active: false,
-        }).select("pro_id")));
-        productId = product.pro_id;
+        const productKey = item.productName.toLocaleLowerCase();
+        productId = newProductIds.get(productKey);
+        let isFirstVariant = false;
+        if (!productId) {
+          const category = one(must(await db.from("categories")
+            .select("cat_id")
+            .eq("cat_id", item.categoryId)
+            .limit(1)));
+          if (!category) {
+            throw new HttpError(400, "Danh mục sản phẩm không tồn tại.");
+          }
+
+          const product = one(must(await db.from("products").insert({
+            name: item.productName,
+            cat_id: category.cat_id,
+            base_price: initialPrice,
+            description: DRAFT_RECEIPT_MARKER,
+            is_active: false,
+          }).select("pro_id")));
+          productId = product.pro_id;
+          isFirstVariant = true;
+        }
         try {
           variant = one(must(await db.from("product_variants").insert({
             pro_id: productId,
             price: initialPrice,
             stock_quantity: 0,
-            material: "Chưa phân loại",
+            material: item.productType || null,
             gemstone: null,
             is_active: true,
           }).select("variant_id,pro_id")));
+          if (isFirstVariant) newProductIds.set(productKey, productId);
         } catch (variantErr) {
-          await db.from("products").delete().eq("pro_id", productId);
+          if (isFirstVariant) {
+            await db.from("products").delete().eq("pro_id", productId);
+          }
           throw variantErr;
         }
       } else {
