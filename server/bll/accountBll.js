@@ -3,7 +3,7 @@
 const bcrypt = require("bcryptjs");
 const accountDal = require("../dal/accountDal");
 const userDal = require("../dal/userDal");
-const { HttpError, must, splitName } = require("../utils/helpers");
+const { HttpError, must, splitName, fullName } = require("../utils/helpers");
 const { broadcastRealtime } = require("../realtime");
 const roleMgmt = require("./role-management.bll");
 
@@ -13,7 +13,7 @@ class AccountBll {
     // Map users with role names (same mapping as the original handler)
     const result = (users || []).filter((u) => u && u.id && u.email && String(u.email).trim() !== "").map((u) => ({
       id: u.id,
-      name: u ? (u.first_name ? `${u.first_name} ${u.last_name}` : "") || u.email : "",
+      name: fullName(u) || u.email,
       email: u.email,
       phone: u.phone || "",
       role: roleMgmt.primaryRole(u.roles || []),
