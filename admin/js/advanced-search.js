@@ -35,8 +35,12 @@
 
     const keyword = normText(q.keyword);
     if (keyword) {
-      // Chỉ khớp tên: mô tả/chất liệu chứa ký tự đơn lẻ sẽ kéo theo sản phẩm không liên quan.
-      conditions.push((p) => normText(p.name).includes(keyword));
+      const productKeyword = keyword.replace(/^#/, "");
+      conditions.push(
+        (p) =>
+          normText(p.name).includes(keyword) ||
+          normText(`PRO-${p.id}`).includes(productKeyword)
+      );
     }
 
     if (q.categoryId !== "" && q.categoryId != null) {

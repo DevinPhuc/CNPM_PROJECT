@@ -1145,7 +1145,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
 
   router.post("/products", guardFor("products"), wrap(async (req, res) => {
     roleMgmt.assertNoProductCreateDelete({ scopes: permissions.getScopes(req.adminUser.roles || []) });
-    const { name, categoryId, price, stock, description, image, material, gemstone } = req.body || {};
+    const { name, categoryId, price, stock, description, image, material, gemstone, variantId: selectedVariantId } = req.body || {};
     if (!name) throw new HttpError(400, "Vui lòng nhập tên sản phẩm.");
 
     const cleanName = String(name).trim();
@@ -1169,6 +1169,17 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     );
 
     if (draftProduct) {
+      const draftVariants = draftProduct.product_variants || [];
+      const draftVariant = selectedVariantId
+        ? draftVariants.find(
+            (variant) =>
+              String(variant.variant_id) === String(selectedVariantId),
+          )
+        : draftVariants[0];
+      if (selectedVariantId && !draftVariant) {
+        throw new HttpError(400, "Loại sản phẩm không hợp lệ.");
+      }
+
       must(await db.from("products").update({
         name: cleanName,
         cat_id: categoryId ? Number(categoryId) : 1,
@@ -1178,7 +1189,6 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
         updated_at: new Date().toISOString(),
       }).eq("pro_id", draftProduct.pro_id));
 
-      const draftVariant = (draftProduct.product_variants || [])[0];
       let variantId = draftVariant?.variant_id || null;
       if (draftVariant) {
         const finalStock = Number(draftVariant.stock_quantity || 0) > 0
@@ -1187,8 +1197,6 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
         must(await db.from("product_variants").update({
           price: basePrice,
           stock_quantity: finalStock,
-          material: material || "Vàng 18K",
-          gemstone: gemstone || "Kim cương",
           is_active: true,
           updated_at: new Date().toISOString(),
         }).eq("variant_id", draftVariant.variant_id));
@@ -1252,7 +1260,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   router.put("/products/:id", guardFor("products"), wrap(async (req, res) => {
     const { id } = req.params;
     roleMgmt.assertStockOnly({ scopes: permissions.getScopes(req.adminUser.roles || []), body: req.body });
-    const { name, categoryId, price, stock, description, status, image } = req.body || {};
+    const { name, categoryId, price, stock, description, status, image, variantId } = req.body || {};
 
     const updates = {};
     if (name) updates.name = String(name).trim();
@@ -1262,21 +1270,66 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     if (status !== undefined) updates.is_active = status !== "Tạm ngừng kinh doanh";
     updates.updated_at = new Date().toISOString();
 
+    let variants = [];
+    let selectedVariant = null;
+    if (price !== undefined || stock !== undefined || variantId !== undefined) {
+      variants = must(
+        await db
+          .from("product_variants")
+          .select("variant_id")
+          .eq("pro_id", id),
+      );
+      selectedVariant = variantId === undefined
+        ? null
+        : variants.find(
+            (variant) => String(variant.variant_id) === String(variantId),
+          );
+      if (variantId !== undefined && !selectedVariant) {
+        throw new HttpError(400, "Loại sản phẩm không hợp lệ.");
+      }
+    }
+
     must(await db.from("products").update(updates).eq("pro_id", id));
 
-    // Cập nhật giá và tồn kho ở TẤT CÁ BIẾN THỂ (chưa chỉ cập nhật biến thể đầu tiên)
+    // Keep price updates product-wide, but apply stock only to the selected variant.
     if (price !== undefined || stock !== undefined) {
-      const vars = must(await db.from("product_variants").select("variant_id,stock_quantity").eq("pro_id", id));
-      if (vars.length > 0) {
-        const updatePromises = vars.map((v) => {
-          const vUpdate = {};
-          if (price !== undefined) vUpdate.price = Number(price);
-          if (stock !== undefined) vUpdate.stock_quantity = Number(stock);
-          vUpdate.updated_at = new Date().toISOString();
-          return db.from("product_variants").update(vUpdate).eq("variant_id", v.variant_id);
+      const variantUpdates = [];
+      if (price !== undefined) {
+        variants.forEach((variant) => {
+          variantUpdates.push({
+            id: variant.variant_id,
+            values: { price: Number(price), updated_at: new Date().toISOString() },
+          });
         });
-        await Promise.all(updatePromises);
       }
+      if (stock !== undefined) {
+        const stockVariants = selectedVariant ? [selectedVariant] : variants;
+        stockVariants.forEach((variant) => {
+          const existing = variantUpdates.find(
+            (update) => String(update.id) === String(variant.variant_id),
+          );
+          if (existing) {
+            existing.values.stock_quantity = Number(stock);
+          } else {
+            variantUpdates.push({
+              id: variant.variant_id,
+              values: {
+                stock_quantity: Number(stock),
+                updated_at: new Date().toISOString(),
+              },
+            });
+          }
+        });
+      }
+      await Promise.all(
+        variantUpdates.map(({ id: variantIdToUpdate, values }) =>
+          db
+            .from("product_variants")
+            .update(values)
+            .eq("variant_id", variantIdToUpdate)
+            .then(must),
+        ),
+      );
     }
 
     if (image) {

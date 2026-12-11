@@ -14,7 +14,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="css/admin.css?v=20261211_4" />
+  <link rel="stylesheet" href="css/admin.css?v=20261211_5" />
   <script>
     (function () {
       try {
@@ -626,7 +626,7 @@
             <div class="adv-grid">
               <label class="adv-field adv-field--keyword">Từ khóa
                 <input id="productSearch" class="admin-search" type="search"
-                  placeholder="Tên, mô tả, chất liệu, đá quý..." />
+                  placeholder="Tên, mã PRO-12, chất liệu, đá quý..." />
               </label>
               <label class="adv-field">Danh mục
                 <select id="productFilterCategory">
@@ -724,17 +724,25 @@
                         </select>
                       </label>
                     </div>
-                    <div class="profile-sf-field">
-                      <span>Hình ảnh sản phẩm</span>
-                      <input type="hidden" name="image" id="productImageHidden" />
-                      <input type="file" id="productImageFileInput" accept="image/*" hidden />
-                      <div class="product-sf-upload-row">
-                        <button type="button" class="admin-secondary-btn" id="productImageUploadBtn">
-                          Upload Image
-                        </button>
-                        <div id="productImagePreviewWrap" style="display:none;">
-                          <img id="productImagePreview" alt="Xem trước hình ảnh"
-                            style="width:52px; height:52px; border-radius:8px; object-fit:cover; border:1px solid #d5ded4; display:block;" />
+                    <div class="product-sf-variant-image-row">
+                      <label class="profile-sf-field" id="productVariantWrap" hidden>
+                        Loại sản phẩm
+                        <select name="variantId" id="productVariantSelect">
+                          <option value="">-- Chọn loại sản phẩm --</option>
+                        </select>
+                      </label>
+                      <div class="profile-sf-field">
+                        <span>Hình ảnh sản phẩm</span>
+                        <input type="hidden" name="image" id="productImageHidden" />
+                        <input type="file" id="productImageFileInput" accept="image/*" hidden />
+                        <div class="product-sf-upload-row">
+                          <button type="button" class="admin-secondary-btn" id="productImageUploadBtn">
+                            Upload Image
+                          </button>
+                          <div id="productImagePreviewWrap" style="display:none;">
+                            <img id="productImagePreview" alt="Xem trước hình ảnh"
+                              style="width:52px; height:52px; border-radius:8px; object-fit:cover; border:1px solid #d5ded4; display:block;" />
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -1757,8 +1765,8 @@
   <script src="../shared/js/vendor/xlsx.full.min.js"></script>
   <script src="../shared/js/pdf-export.js?v=20261209_1"></script>
   <script src="js/import-utils.js?v=20261207_1"></script>
-  <script defer src="js/advanced-search.js?v=20261206_2"></script>
-  <script defer src="js/admin.js?v=20261211_10"></script>
+  <script defer src="js/advanced-search.js?v=20261211_1"></script>
+  <script defer src="js/admin.js?v=20261211_11"></script>
 </body>
 
 </html>

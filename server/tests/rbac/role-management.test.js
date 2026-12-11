@@ -235,6 +235,12 @@ test("stock scope accepts stock/quantity only", () => {
   assert.doesNotThrow(() =>
     assertStockOnly({ scopes: { productStockOnly: true }, body: { quantity: 5 } })
   );
+  assert.doesNotThrow(() =>
+    assertStockOnly({
+      scopes: { productStockOnly: true },
+      body: { stock: 5, variantId: 12 },
+    })
+  );
   for (const field of ["price", "sale_price", "is_active", "name", "description"]) {
     assert.throws(
       () =>
