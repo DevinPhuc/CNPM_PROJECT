@@ -102,17 +102,15 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     analyticsRawInFlight = Promise.all([
       safeQuery(db.from("invoices").select("invoice_id,order_id,total_price,invoice_date,employee_id,customer_id")),
       safeQuery(db.from("orders").select("order_id,status,total_amount,order_date,customer_id")),
-      safeQuery(db.from("goods_receipt").select("gr_id,total_amount,receipt_date")),
-      safeQuery(db.from("goods_receipt_workflow").select("gr_id,status")),
+      safeQuery(db.from("goods_receipt").select("gr_id,total_amount,receipt_date,status")),
       safeQuery(db.from("order_items").select("order_item_id,order_id,product_name,quantity,subtotal")),
       safeQuery(db.from("invoice_detail").select("invoice_detail_id,invoice_id,product_name,quantity,subtotal")),
       safeQuery(db.from("users").select("id,first_name,last_name")),
-    ]).then(([invRes, ordRes, rcpRes, wfRes, ordItemRes, invDtlRes, usrRes]) => {
+    ]).then(([invRes, ordRes, rcpRes, ordItemRes, invDtlRes, usrRes]) => {
       const payload = {
         invoices: invRes.data || [],
         orders: ordRes.data || [],
         receipts: rcpRes.data || [],
-        receiptWorkflows: wfRes.data || [],
         orderItems: ordItemRes.data || [],
         invoiceDetails: invDtlRes.data || [],
         users: usrRes.data || [],
@@ -248,7 +246,6 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       invoices,
       orders,
       receipts,
-      receiptWorkflows,
       orderItems,
       invoiceDetails,
     } = await getSharedAnalyticsDataset(Boolean(refresh));
@@ -345,10 +342,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     const validInvoices = (invoices || []).filter(isValidInvoice);
     const filteredInvoices = validInvoices.filter((i) => isInRange(i.invoice_date));
     const filteredOrders = (orders || []).filter((o) => isInRange(o.order_date));
-    const receiptStatusById = new Map((receiptWorkflows || []).map((row) => [row.gr_id, row.status]));
-    const receivedReceipts = (receipts || []).filter((r) =>
-      (receiptStatusById.get(r.gr_id) || "received") === "received"
-    );
+    const receivedReceipts = (receipts || []).filter((r) => r.status === "received");
     const filteredReceipts = receivedReceipts.filter((r) => isInRange(r.receipt_date));
 
     // Thống kê tổng quan trong kỳ lọc
@@ -619,7 +613,6 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       invoices,
       orders,
       receipts,
-      receiptWorkflows,
       invoiceDetails,
       users,
     } = await getSharedAnalyticsDataset(Boolean(refresh));
@@ -675,10 +668,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
     };
 
     // Phiếu nhập kho hợp lệ: chỉ tính các phiếu có trạng thái status = "received" (Đã nhập kho), đồng bộ với /analytics
-    const receiptStatusById = new Map((receiptWorkflows || []).map((row) => [row.gr_id, row.status]));
-    const receivedReceipts = (receipts || []).filter((r) =>
-      (receiptStatusById.get(r.gr_id) || "received") === "received"
-    );
+    const receivedReceipts = (receipts || []).filter((r) => r.status === "received");
 
     // Tổng thu / tổng chi / lợi nhuận theo quý của năm được chọn
     const revenueQ = [0, 0, 0, 0];
@@ -2862,12 +2852,8 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
   // ---------- 8. QUẢN LÝ NHẬP HÀNG ----------
   router.get("/receipts", guardFor("stock"), wrap(async (_req, res) => {
     const receipts = must(await db.from("goods_receipt")
-      .select("gr_id,sup_id,receipt_date,total_amount,note,suppliers(name),gr_details(gr_detail_id,quantity,unit_cost,subtotal,variant_id,product_variants(pro_id,products(name)))")
+      .select("gr_id,sup_id,receipt_date,total_amount,note,status,suppliers(name),gr_details(gr_detail_id,quantity,unit_cost,subtotal,variant_id,product_variants(pro_id,products(name)))")
       .order("receipt_date", { ascending: false }));
-    const workflowRows = receipts.length
-      ? must(await db.from("goods_receipt_workflow").select("gr_id,status").in("gr_id", receipts.map((r) => r.gr_id)))
-      : [];
-    const statusByReceiptId = new Map(workflowRows.map((row) => [row.gr_id, row.status]));
 
     const receiptStatusLabels = {
       pending: "Chờ nhập kho",
@@ -2881,7 +2867,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
         .filter(Boolean))];
       const totalQty = details.reduce((sum, d) => sum + (Number(d.quantity) || 0), 0);
       const productName = productNames.length > 0 ? productNames.join(", ") : "Sản phẩm";
-      const storedStatus = statusByReceiptId.get(r.gr_id) || "received";
+      const storedStatus = r.status || "received";
       const status = storedStatus === "approved" ? "pending" : storedStatus;
 
       return {
@@ -3058,6 +3044,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       total_amount: totalAmt,
       note: note || `Nhập kho ngày ${date || new Date().toISOString().split("T")[0]}`,
       receipt_date: date ? new Date(date).toISOString() : new Date().toISOString(),
+      status: "pending",
     }).select("gr_id")));
 
     must(await db.from("gr_details").insert(itemsWithVariants.map((item) => ({
@@ -3067,7 +3054,6 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       unit_cost: item.unitCost,
       subtotal: Math.round(item.quantity * item.unitCost),
     }))));
-    must(await db.from("goods_receipt_workflow").insert({ gr_id: gr.gr_id, status: "pending" }));
 
     res.status(201).json({
       id: gr.gr_id,
@@ -3096,7 +3082,7 @@ function createAdminRouter({ db, HttpError, wrap, must, one, splitName, fullName
       throw new HttpError(403, "Bạn không có quyền xác nhận nhập kho.");
     }
 
-    const receipt = one(must(await db.from("goods_receipt_workflow")
+    const receipt = one(must(await db.from("goods_receipt")
       .select("gr_id,status")
       .eq("gr_id", receiptId)
       .limit(1)));
