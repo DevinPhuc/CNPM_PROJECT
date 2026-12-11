@@ -134,7 +134,8 @@ function resolveInvoiceTiers(dbInvoiceRows = [], metaEntry = {}) {
 }
 
 /**
- * Chọn bậc hóa đơn phù hợp nhất (tối ưu tiền giảm cho khách trong các bậc đạt điều kiện Từ <= X < Đến).
+ * Chọn bậc hóa đơn phù hợp nhất: trong tất cả các bậc đủ điều kiện (Từ <= X và (Đến trống hoặc X < Đến)),
+ * luôn chọn bậc có mức giảm tiền cao nhất (nếu bằng tiền thì ưu tiên % giảm cao hơn, rồi ngưỡng Từ cao hơn).
  */
 function selectMatchingInvoiceTier(tiers = [], afterProductSubtotal = 0) {
   const amount = Math.max(0, Number(afterProductSubtotal) || 0);
@@ -145,7 +146,14 @@ function selectMatchingInvoiceTier(tiers = [], afterProductSubtotal = 0) {
     const maxOk = t.maxTotalPrice == null || amount < t.maxTotalPrice;
     if (minOk && maxOk) {
       const d = calcRuleAmount(amount, t);
-      if (d > bestDisc) {
+      const isBetter =
+        d > bestDisc ||
+        (d === bestDisc && best && (
+          Number(t.discountValue || 0) > Number(best.tier.discountValue || 0) ||
+          (Number(t.discountValue || 0) === Number(best.tier.discountValue || 0) &&
+            Number(t.minTotalPrice || 0) > Number(best.tier.minTotalPrice || 0))
+        ));
+      if (isBetter) {
         bestDisc = d;
         best = { tier: t, amount: d };
       }

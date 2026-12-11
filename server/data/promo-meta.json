@@ -31,5 +31,32 @@
         "usedOrderId": 95
       }
     ]
+  },
+  "27": {
+    "description": "",
+    "beginDateTime": "2026-12-11T00:00",
+    "endDateTime": "2027-03-11T23:59",
+    "productConfig": null,
+    "invoiceTiersConfig": [
+      {
+        "minTotalPrice": 1000000,
+        "maxTotalPrice": null,
+        "discountType": "percent",
+        "discountValue": 5,
+        "maxDiscount": null,
+        "usageLimit": null,
+        "conditionType": "at_least"
+      },
+      {
+        "minTotalPrice": 2000000,
+        "maxTotalPrice": null,
+        "discountType": "percent",
+        "discountValue": 10,
+        "maxDiscount": null,
+        "usageLimit": null,
+        "conditionType": "at_least"
+      }
+    ],
+    "voucherConfig": null
   }
 }

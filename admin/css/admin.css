@@ -1145,8 +1145,54 @@ h6 {
   }
 }
 
+.receipt-item-row[data-product-mode="new"] .receipt-new-product-name {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.receipt-item-row[data-product-mode="new"] .receipt-new-variants {
+  grid-column: 1;
+  grid-row: 3;
+}
+
+.receipt-item-row[data-product-mode="new"] .receipt-add-variant {
+  grid-column: 1;
+  grid-row: 4;
+}
+
+.receipt-item-row[data-product-mode="new"] .receipt-new-category {
+  grid-column: 2;
+  grid-row: 3;
+  align-self: end;
+}
+
+.receipt-item-row[data-product-mode="new"] .receipt-new-product-remove {
+  grid-column: 3;
+  grid-row: 3;
+  align-self: end;
+}
+
 @media (max-width: 700px) {
   .receipt-item-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+    align-items: stretch !important;
+  }
+
+  .receipt-item-row[data-product-mode="new"] .receipt-new-product-name,
+  .receipt-item-row[data-product-mode="new"] .receipt-new-variants,
+  .receipt-item-row[data-product-mode="new"] .receipt-add-variant,
+  .receipt-item-row[data-product-mode="new"] .receipt-new-category,
+  .receipt-item-row[data-product-mode="new"] .receipt-new-product-remove {
+    grid-column: 1;
+    grid-row: auto;
+    align-self: stretch;
+  }
+
+  .receipt-item-row[data-product-mode="new"] .receipt-new-product-remove {
+    justify-self: start;
+  }
+
+  .receipt-new-variant-row {
     grid-template-columns: minmax(0, 1fr) !important;
     align-items: stretch !important;
   }
