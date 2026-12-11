@@ -8853,6 +8853,21 @@ html[data-theme="dark"] .promo-offer-main.is-voucher {
   flex-wrap: wrap;
 }
 
+.product-sf-variant-image-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px;
+}
+
+.product-sf-variant-image-row[hidden] {
+  display: none;
+}
+
+#productVariantWrap[hidden] {
+  display: none !important;
+}
+
 .product-sf-upload-row .admin-secondary-btn {
   padding: 7px 14px;
   font-size: 12.5px;
@@ -8885,6 +8900,12 @@ html[data-theme="dark"] .promo-offer-main.is-voucher {
   #staffSplitLayout:not(.no-detail),
   #customerSplitLayout:not(.no-detail),
   #productSplitLayout:not(.no-detail) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .product-sf-variant-image-row {
     grid-template-columns: minmax(0, 1fr);
   }
 }

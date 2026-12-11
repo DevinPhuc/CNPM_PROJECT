@@ -119,7 +119,7 @@ function assertCustomerTarget(target) {
 function assertStockOnly({ scopes, body }) {
   if (!scopes?.productStockOnly) return;
   const forbidden = Object.keys(body || {}).filter(
-    (key) => !["stock", "quantity"].includes(key)
+    (key) => !["stock", "quantity", "variantId"].includes(key)
   );
   if (forbidden.length > 0) {
     throw new HttpError(

@@ -140,10 +140,12 @@
     permissions = Array.isArray(session.permissions) ? session.permissions : [];
     scopes = session.scopes || {};
 
-    document.querySelectorAll(".admin-nav-group[data-nav-group]").forEach((grp) => {
-      const grpKey = grp.getAttribute("data-nav-group");
-      if (grpKey && !permissions.includes(grpKey)) grp.remove();
-    });
+    document
+      .querySelectorAll(".admin-nav-group[data-nav-group]")
+      .forEach((grp) => {
+        const grpKey = grp.getAttribute("data-nav-group");
+        if (grpKey && !permissions.includes(grpKey)) grp.remove();
+      });
     document.querySelectorAll(".admin-nav-item").forEach((item) => {
       const key = (item.getAttribute("href") || "").replace("#", "");
       if (!permissions.includes(key)) item.remove();
@@ -168,7 +170,13 @@
           "#productForm input, #productForm select, #productForm textarea",
         )
         .forEach((el) => {
-          if (el.name !== "stock" && el.name !== "id") el.disabled = true;
+          if (
+            el.name !== "stock" &&
+            el.name !== "id" &&
+            el.name !== "variantId"
+          ) {
+            el.disabled = true;
+          }
         });
     }
   }
@@ -1605,16 +1613,22 @@
       }
       try {
         await api(`/staff/${item.id}`, { method: "PUT", body });
-        const effectiveActive = !selfOnly && body.status !== undefined
-          ? body.status === "Làm việc"
-          : Boolean(item.isActive !== false);
-        broadcast(!selfOnly && body.status !== undefined ? "ACCOUNT_CHANGED" : "STAFF_CHANGED", {
-          userId: item.id,
-          email: body.email || item.email,
-          isActive: effectiveActive,
-          status: (!selfOnly && body.status) || item.status || "Làm việc",
-          action: "profile_update",
-        });
+        const effectiveActive =
+          !selfOnly && body.status !== undefined
+            ? body.status === "Làm việc"
+            : Boolean(item.isActive !== false);
+        broadcast(
+          !selfOnly && body.status !== undefined
+            ? "ACCOUNT_CHANGED"
+            : "STAFF_CHANGED",
+          {
+            userId: item.id,
+            email: body.email || item.email,
+            isActive: effectiveActive,
+            status: (!selfOnly && body.status) || item.status || "Làm việc",
+            action: "profile_update",
+          },
+        );
         toast("Đã cập nhật nhân viên!");
         window.closeStaffDetail();
         loadStaff(document.getElementById("staffSearch")?.value || "");
@@ -1750,9 +1764,13 @@
           </span>
           <div class="table-actions">
             <button type="button" class="mini-btn" onclick="editCustomer('${item.id}')">Sửa</button>
-            ${canManageCustomerStatus ? `<button type="button" class="mini-btn ${item.isActive ? "danger" : "success"}" style="${!item.isActive ? "background:#059669; color:#fff; border:none;" : ""}" onclick="toggleCustomer('${item.id}')">
+            ${
+              canManageCustomerStatus
+                ? `<button type="button" class="mini-btn ${item.isActive ? "danger" : "success"}" style="${!item.isActive ? "background:#059669; color:#fff; border:none;" : ""}" onclick="toggleCustomer('${item.id}')">
               ${item.isActive ? "Khóa" : "Mở"}
-            </button>` : ""}
+            </button>`
+                : ""
+            }
           </div>
         </div>
       `,
@@ -1944,7 +1962,9 @@
   function renderOverviewProducts() {
     const overviewBox = document.getElementById("overviewProducts");
     if (!overviewBox) return;
-    const products = (state.products || []).filter((p) => !isReceiptDraftProduct(p));
+    const products = (state.products || []).filter(
+      (p) => !isReceiptDraftProduct(p),
+    );
     if (products.length === 0) {
       removePaginationBar("overviewProducts");
       overviewBox.innerHTML =
@@ -2019,7 +2039,9 @@
   // ---------- TÌM KIẾM NÂNG CAO: MAP + LỌC AND/OR TRÊN FRONTEND ----------
   function setProducts(products) {
     state.products = products || [];
-    const listedProducts = state.products.filter((p) => !isReceiptDraftProduct(p));
+    const listedProducts = state.products.filter(
+      (p) => !isReceiptDraftProduct(p),
+    );
     state.productMap = window.JewelsAdvancedSearch.toRecordMap(listedProducts);
     fillProductFilterOptions();
   }
@@ -2033,7 +2055,10 @@
       for (const p of list) {
         if (p.categoryId == null || seen.has(String(p.categoryId))) continue;
         seen.add(String(p.categoryId));
-        result.push({ id: p.categoryId, name: p.category || String(p.categoryId) });
+        result.push({
+          id: p.categoryId,
+          name: p.category || String(p.categoryId),
+        });
       }
       result.sort((a, b) => Number(a.id) - Number(b.id));
       return result;
@@ -2325,7 +2350,9 @@
 
   function populateProductNameSelect(selectedName = "", isCreateMode = false) {
     const sel = document.getElementById("productNameSelect");
-    const submitBtn = document.querySelector('#productForm button[type="submit"]');
+    const submitBtn = document.querySelector(
+      '#productForm button[type="submit"]',
+    );
     if (!sel) return;
 
     if (isCreateMode) {
@@ -2335,9 +2362,7 @@
       );
       const names = Array.from(
         new Set(
-          newProducts
-            .map((p) => String(p.name || "").trim())
-            .filter(Boolean),
+          newProducts.map((p) => String(p.name || "").trim()).filter(Boolean),
         ),
       ).sort((a, b) => a.localeCompare(b, "vi"));
 
@@ -2354,8 +2379,11 @@
       if (submitBtn) submitBtn.disabled = false;
       sel.innerHTML =
         '<option value="">-- Chọn sản phẩm mới đã nhập kho --</option>' +
-        names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
-      sel.value = selectedName && names.includes(selectedName) ? selectedName : "";
+        names
+          .map((n) => `<option value="${esc(n)}">${esc(n)}</option>`)
+          .join("");
+      sel.value =
+        selectedName && names.includes(selectedName) ? selectedName : "";
       return;
     }
 
@@ -2365,9 +2393,7 @@
     );
     const names = Array.from(
       new Set(
-        listedProducts
-          .map((p) => String(p.name || "").trim())
-          .filter(Boolean),
+        listedProducts.map((p) => String(p.name || "").trim()).filter(Boolean),
       ),
     ).sort((a, b) => a.localeCompare(b, "vi"));
     if (selectedName && !names.includes(selectedName)) {
@@ -2381,23 +2407,89 @@
     sel.value = selectedName || "";
   }
 
+  function getProductVariantLabel(variant, index) {
+    const details = [
+      variant.material,
+      variant.gemstone,
+      variant.size != null && variant.size !== ""
+        ? `Size ${variant.size}`
+        : "",
+    ].filter(Boolean);
+    return details.length
+      ? `Loại ${index + 1} · ${details.join(" · ")}`
+      : `Loại ${index + 1}`;
+  }
+
+  function updateProductVariantSelect(product, preferredVariantId = "") {
+    const wrap = document.getElementById("productVariantWrap");
+    const select = document.getElementById("productVariantSelect");
+    const stockInput = document.getElementById("productStockInput");
+    if (!wrap || !select) return;
+
+    const variants = product?.variants || [];
+    select.innerHTML = "";
+    if (variants.length === 0) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "-- Chưa có loại sản phẩm --";
+      select.appendChild(option);
+      wrap.hidden = true;
+      if (stockInput) stockInput.value = String(product?.stock || 0);
+      return;
+    }
+
+    variants.forEach((variant, index) => {
+      const option = document.createElement("option");
+      option.value = String(variant.variant_id);
+      option.textContent = getProductVariantLabel(variant, index);
+      select.appendChild(option);
+    });
+
+    const preferred = String(preferredVariantId || "");
+    select.value = variants.some(
+      (variant) => String(variant.variant_id) === preferred,
+    )
+      ? preferred
+      : String(variants[0].variant_id);
+    wrap.hidden = variants.length < 2;
+
+    const selected = variants.find(
+      (variant) => String(variant.variant_id) === select.value,
+    );
+    if (stockInput) {
+      stockInput.value = String(selected?.stock_quantity ?? product?.stock ?? 0);
+    }
+  }
+
+  function getProductFormSource() {
+    const form = document.getElementById("productForm");
+    const productId = form?.querySelector('[name="id"]')?.value;
+    if (productId) {
+      return (state.products || []).find(
+        (product) => String(product.id) === String(productId),
+      );
+    }
+    const name = String(
+      document.getElementById("productNameSelect")?.value || "",
+    ).trim();
+    return (state.products || []).find(
+      (product) =>
+        isReceiptDraftProduct(product) &&
+        String(product.name || "").trim() === name,
+    );
+  }
+
   const productNameSelectEl = document.getElementById("productNameSelect");
   if (productNameSelectEl) {
     productNameSelectEl.addEventListener("change", () => {
       const chosen = String(productNameSelectEl.value || "").trim();
-      const stockInp = document.getElementById("productStockInput");
       const catSel = document.getElementById("productCategorySelect");
       if (!chosen) {
-        if (stockInp) stockInp.value = "0";
+        updateProductVariantSelect(null);
         return;
       }
-      const matched = (state.products || []).find(
-        (p) => String(p.name || "").trim() === chosen,
-      );
-      if (stockInp) {
-        stockInp.value =
-          matched && matched.stock != null ? String(matched.stock) : "0";
-      }
+      const matched = getProductFormSource();
+      updateProductVariantSelect(matched);
       if (catSel && matched && matched.categoryId != null) {
         const catVal = String(matched.categoryId);
         if (!Array.from(catSel.options).some((o) => o.value === catVal)) {
@@ -2408,6 +2500,13 @@
         }
         catSel.value = catVal;
       }
+    });
+  }
+
+  const productVariantSelect = document.getElementById("productVariantSelect");
+  if (productVariantSelect) {
+    productVariantSelect.addEventListener("change", () => {
+      updateProductVariantSelect(getProductFormSource(), productVariantSelect.value);
     });
   }
 
@@ -2483,9 +2582,9 @@
     const form = document.getElementById("productForm");
     form.querySelector('[name="id"]').value = item.id;
     populateProductNameSelect(item.name, false);
+    updateProductVariantSelect(item, item.variants?.[0]?.variant_id);
     form.querySelector('[name="categoryId"]').value = item.categoryId || 1;
     form.querySelector('[name="price"]').value = item.price;
-    form.querySelector('[name="stock"]').value = item.stock;
     form.querySelector('[name="description"]').value = item.description || "";
     setProductImagePreview(item.image || "");
     const statusWrap = document.getElementById("productStatusWrap");
@@ -3056,12 +3155,14 @@
         btn.getAttribute("data-promo-type") === sub,
       );
     });
-    document.querySelectorAll(".admin-nav-subitem[data-promo-sub]").forEach((el) => {
-      el.classList.toggle(
-        "is-sub-active",
-        el.getAttribute("data-promo-sub") === sub,
-      );
-    });
+    document
+      .querySelectorAll(".admin-nav-subitem[data-promo-sub]")
+      .forEach((el) => {
+        el.classList.toggle(
+          "is-sub-active",
+          el.getAttribute("data-promo-sub") === sub,
+        );
+      });
   }
 
   window.filterPromotionType = (type) => {
@@ -3170,8 +3271,14 @@
       ? p.variants.filter((v) => v && v.is_active !== false)
       : [];
     return vars.slice().sort((a, b) => {
-      const sA = a.size != null && a.size !== "" ? Number(a.size) : Number.MAX_SAFE_INTEGER;
-      const sB = b.size != null && b.size !== "" ? Number(b.size) : Number.MAX_SAFE_INTEGER;
+      const sA =
+        a.size != null && a.size !== ""
+          ? Number(a.size)
+          : Number.MAX_SAFE_INTEGER;
+      const sB =
+        b.size != null && b.size !== ""
+          ? Number(b.size)
+          : Number.MAX_SAFE_INTEGER;
       if (sA !== sB) return sA - sB;
       return Number(a.variant_id) - Number(b.variant_id);
     });
@@ -3189,7 +3296,9 @@
     const products = state.products || [];
     products.forEach((p) => {
       const vars = getProductActiveVariants(p);
-      if (vars.some((v) => state.promoPickedVariantIds.has(Number(v.variant_id)))) {
+      if (
+        vars.some((v) => state.promoPickedVariantIds.has(Number(v.variant_id)))
+      ) {
         prodSet.add(Number(p.id));
       }
     });
@@ -3265,14 +3374,18 @@
             ? pickedVars.length === vars.length
             : state.promoPickedProductIds.has(Number(p.id));
         const someChecked =
-          vars.length > 1 && pickedVars.length > 0 && pickedVars.length < vars.length;
+          vars.length > 1 &&
+          pickedVars.length > 0 &&
+          pickedVars.length < vars.length;
 
         if (vars.length > 1) {
           const prices = vars.map((v) => Number(v.price ?? p.price ?? 0));
           const minP = Math.min(...prices);
           const maxP = Math.max(...prices);
           const priceTxt =
-            minP !== maxP ? `${formatMoney(minP)} – ${formatMoney(maxP)}` : formatMoney(minP);
+            minP !== maxP
+              ? `${formatMoney(minP)} – ${formatMoney(maxP)}`
+              : formatMoney(minP);
           const statusChip = allChecked
             ? `<span class="promo-pick-size-badge is-all">Tất cả ${vars.length} size</span>`
             : someChecked
@@ -3649,9 +3762,11 @@
     const cbProd = document.getElementById("promoEnableProduct");
     const cbInv = document.getElementById("promoEnableInvoice");
     const cbVouch = document.getElementById("promoEnableVoucher");
-    if (cbProd) cbProd.checked = activeSub === "product" || activeSub === "combo";
+    if (cbProd)
+      cbProd.checked = activeSub === "product" || activeSub === "combo";
     if (cbInv) cbInv.checked = activeSub === "invoice" || activeSub === "combo";
-    if (cbVouch) cbVouch.checked = activeSub === "voucher" || activeSub === "all";
+    if (cbVouch)
+      cbVouch.checked = activeSub === "voucher" || activeSub === "all";
 
     const scopeSel = document.getElementById("promoScopeSelect");
     if (scopeSel) scopeSel.value = "products";
@@ -3775,13 +3890,13 @@
         ids.map((id) => api(`/promotions/${id}`, { method: "DELETE" })),
       );
       const hard = results.filter((r) => r && !r.softDeleted).length;
-      const paused = ids.length - hard
+      const paused = ids.length - hard;
       ids.forEach((id) => {
         if (state.promoPinnedId === id) state.promoPinnedId = null;
         if (state.promoPreviewId === id) state.promoPreviewId = null;
       });
       state.promoSelectedIds.clear();
-      updatePromoBulkBar()
+      updatePromoBulkBar();
       toast(
         paused > 0
           ? `Đã xóa ${hard}, ngưng ${paused} (đã có đơn dùng).`
@@ -3978,7 +4093,9 @@
     };
 
     const thirdColHead =
-      activeType === "all" || activeType === "combo" ? "Phân loại" : "Mức ưu đãi";
+      activeType === "all" || activeType === "combo"
+        ? "Phân loại"
+        : "Mức ưu đãi";
 
     const headHtml = `
       <div class="promo-grid-row promo-head-row">
@@ -3996,7 +4113,10 @@
     const buildOfferSummaryCell = (item) => {
       if (activeType === "product" && item.productRule) {
         const pr = item.productRule;
-        const val = formatPromoDiscountVal(pr.discountType, pr.discountValue ?? pr.discountPercentage);
+        const val = formatPromoDiscountVal(
+          pr.discountType,
+          pr.discountValue ?? pr.discountPercentage,
+        );
         const prods = Array.isArray(pr.products) ? pr.products : [];
         const count = prods.length;
         let scopeSub = item.productName || "Sản phẩm chỉ định";
@@ -4006,7 +4126,9 @@
             ? `1 SP · ${single.sizeSummary}`
             : "1 sản phẩm";
         } else if (count > 1) {
-          const varCount = Array.isArray(pr.variantIds) ? pr.variantIds.length : count;
+          const varCount = Array.isArray(pr.variantIds)
+            ? pr.variantIds.length
+            : count;
           scopeSub = `${count} sản phẩm · ${varCount} phiên bản`;
         }
         return `
@@ -4016,10 +4138,17 @@
           </div>
         `;
       }
-      if (activeType === "invoice" && Array.isArray(item.invoiceTiers) && item.invoiceTiers.length) {
+      if (
+        activeType === "invoice" &&
+        Array.isArray(item.invoiceTiers) &&
+        item.invoiceTiers.length
+      ) {
         const tiers = item.invoiceTiers;
         const best = tiers[tiers.length - 1];
-        const bestVal = formatPromoDiscountVal(best.discountType, best.discountValue ?? best.discountPercentage);
+        const bestVal = formatPromoDiscountVal(
+          best.discountType,
+          best.discountValue ?? best.discountPercentage,
+        );
         const firstMin = formatMoney(tiers[0].minTotalPrice || 0);
         return `
           <div class="promo-offer-cell">
@@ -4030,8 +4159,16 @@
       }
       if (activeType === "voucher" && item.voucherRule) {
         const vr = item.voucherRule;
-        const val = formatPromoDiscountVal(vr.discountType, vr.discountValue ?? vr.discountPercentage);
-        const sub = vr.issuedCount > 0 ? `Đã phát ${vr.issuedCount} · Dùng ${vr.usedCount || 0}` : (vr.minOrderAmount > 0 ? `Đơn từ ${formatMoney(vr.minOrderAmount)}` : "Mã công khai");
+        const val = formatPromoDiscountVal(
+          vr.discountType,
+          vr.discountValue ?? vr.discountPercentage,
+        );
+        const sub =
+          vr.issuedCount > 0
+            ? `Đã phát ${vr.issuedCount} · Dùng ${vr.usedCount || 0}`
+            : vr.minOrderAmount > 0
+              ? `Đơn từ ${formatMoney(vr.minOrderAmount)}`
+              : "Mã công khai";
         return `
           <div class="promo-offer-cell">
             <span class="promo-offer-main is-voucher">Giảm ${val}</span>
@@ -4072,7 +4209,8 @@
         const schStatus =
           item.scheduleStatus || (isEnabled ? "active" : "paused");
         const stInfo = statusBadgeMeta[schStatus] || {
-          label: item.scheduleLabel || (isEnabled ? "Đang diễn ra" : "Đã ngưng"),
+          label:
+            item.scheduleLabel || (isEnabled ? "Đang diễn ra" : "Đã ngưng"),
           cls: isEnabled ? "is-active" : "is-paused",
         };
         const isPinned = state.promoPinnedId === item.id;
@@ -4210,7 +4348,9 @@
                 const appliedVars = Array.isArray(prod.appliedVariants)
                   ? prod.appliedVariants
                   : [];
-                const totalVars = Number(prod.totalVariantsCount || appliedVars.length || 1);
+                const totalVars = Number(
+                  prod.totalVariantsCount || appliedVars.length || 1,
+                );
                 let sizeBadgeHtml = "";
                 if (totalVars > 1) {
                   const labels = appliedVars.map((v) => v.label).join(", ");
@@ -4482,9 +4622,15 @@
 
     // 1. Giảm giá sản phẩm (khôi phục chính xác từng size/variant đã áp dụng)
     const rawVarIds = Array.isArray(item.productRule?.variantIds)
-      ? item.productRule.variantIds.map(Number).filter((x) => Number.isFinite(x) && x > 0)
+      ? item.productRule.variantIds
+          .map(Number)
+          .filter((x) => Number.isFinite(x) && x > 0)
       : [];
-    const rawProdIds = (item.productRule?.productIds || item.productIds || []).map(Number);
+    const rawProdIds = (
+      item.productRule?.productIds ||
+      item.productIds ||
+      []
+    ).map(Number);
     state.promoPickedProductIds = new Set(rawProdIds);
     if (rawVarIds.length > 0) {
       state.promoPickedVariantIds = new Set(rawVarIds);
@@ -4492,7 +4638,9 @@
       const expanded = [];
       (state.products || []).forEach((p) => {
         if (state.promoPickedProductIds.has(Number(p.id))) {
-          getProductActiveVariants(p).forEach((v) => expanded.push(Number(v.variant_id)));
+          getProductActiveVariants(p).forEach((v) =>
+            expanded.push(Number(v.variant_id)),
+          );
         }
       });
       state.promoPickedVariantIds = new Set(expanded);
@@ -5391,7 +5539,9 @@
       variant.gemstone,
       variant.size != null && variant.size !== "" ? `Size ${variant.size}` : "",
     ].filter(Boolean);
-    const label = parts.length ? parts.join(" · ") : `Phiên bản #${variant.variant_id}`;
+    const label = parts.length
+      ? parts.join(" · ")
+      : `Phiên bản #${variant.variant_id}`;
     const stock = Number(variant.stock_quantity);
     return Number.isFinite(stock) ? `${label} (Tồn: ${stock})` : label;
   }
@@ -8543,13 +8693,12 @@
       customers: { eyebrow: "KHÁCH HÀNG", title: "Quản lý khách hàng" },
       products: { eyebrow: "SẢN PHẨM", title: "Quản lý sản phẩm" },
       invoices: { eyebrow: "HÓA ĐƠN", title: "Quản lý hóa đơn" },
-      promotions:
-        PROMO_SUB_META[promoSub || "all"]
-          ? {
-              eyebrow: PROMO_SUB_META[promoSub || "all"].eyebrow,
-              title: PROMO_SUB_META[promoSub || "all"].topbarTitle,
-            }
-          : { eyebrow: "KHUYẾN MÃI", title: "Chương trình khuyến mãi" },
+      promotions: PROMO_SUB_META[promoSub || "all"]
+        ? {
+            eyebrow: PROMO_SUB_META[promoSub || "all"].eyebrow,
+            title: PROMO_SUB_META[promoSub || "all"].topbarTitle,
+          }
+        : { eyebrow: "KHUYẾN MÃI", title: "Chương trình khuyến mãi" },
       orders: { eyebrow: "ĐƠN HÀNG", title: "Quản lý đơn đặt hàng" },
       stock: { eyebrow: "KHO HÀNG", title: "Quản lý nhập hàng" },
       suppliers: { eyebrow: "ĐỐI TÁC", title: "Quản lý nhà cung cấp" },
@@ -8630,7 +8779,8 @@
   document.querySelectorAll(".admin-nav-subitem").forEach((item) => {
     item.addEventListener("click", (e) => {
       e.preventDefault();
-      const target = item.getAttribute("href")?.replace("#", "") || "promotions";
+      const target =
+        item.getAttribute("href")?.replace("#", "") || "promotions";
       history.pushState(null, "", "#" + target);
       switchTab(target);
     });
@@ -8645,7 +8795,9 @@
       refreshBtn.disabled = true;
       refreshBtn.textContent = "Đang làm mới...";
       try {
-        const activeModEl = document.querySelector(".admin-module.active[data-module]");
+        const activeModEl = document.querySelector(
+          ".admin-module.active[data-module]",
+        );
         const rawHash = window.location.hash.replace("#", "");
         const activeMod =
           activeModEl?.getAttribute("data-module") ||
@@ -8662,11 +8814,14 @@
             break;
           case "accounts":
             tasks.push(
-              Promise.resolve(loadAccounts(getVal("accountSearch"))).then(() => {
-                if (selectedAccountId) window.editAccount(selectedAccountId);
-              }),
+              Promise.resolve(loadAccounts(getVal("accountSearch"))).then(
+                () => {
+                  if (selectedAccountId) window.editAccount(selectedAccountId);
+                },
+              ),
             );
-            if (typeof loadUnlockRequests === "function") tasks.push(loadUnlockRequests());
+            if (typeof loadUnlockRequests === "function")
+              tasks.push(loadUnlockRequests());
             break;
           case "staff":
             tasks.push(
@@ -8677,9 +8832,12 @@
             break;
           case "customers":
             tasks.push(
-              Promise.resolve(loadCustomers(getVal("customerSearch"))).then(() => {
-                if (selectedCustomerId) window.editCustomer(selectedCustomerId);
-              }),
+              Promise.resolve(loadCustomers(getVal("customerSearch"))).then(
+                () => {
+                  if (selectedCustomerId)
+                    window.editCustomer(selectedCustomerId);
+                },
+              ),
             );
             break;
           case "products":
@@ -8715,7 +8873,11 @@
         await Promise.all(tasks);
         toast("Đã đồng bộ dữ liệu mới nhất từ Supabase!");
       } catch (err) {
-        toast("Lỗi làm mới dữ liệu: " + (err?.message || "Không thể kết nối máy chủ"), "error");
+        toast(
+          "Lỗi làm mới dữ liệu: " +
+            (err?.message || "Không thể kết nối máy chủ"),
+          "error",
+        );
       } finally {
         refreshBtn.disabled = false;
         refreshBtn.textContent = origText;
@@ -9066,8 +9228,12 @@
       e.preventDefault();
       const fd = new FormData(productForm);
       const id = fd.get("id");
+      const variantId = fd.get("variantId");
       const body = scopes.productStockOnly
-        ? { stock: Number(fd.get("stock")) }
+        ? {
+            stock: Number(fd.get("stock")),
+            ...(variantId ? { variantId: Number(variantId) } : {}),
+          }
         : {
             name: fd.get("name"),
             categoryId: fd.get("categoryId"),
@@ -9076,6 +9242,7 @@
             image: fd.get("image"),
             description: fd.get("description"),
             status: fd.get("status"),
+            ...(variantId ? { variantId: Number(variantId) } : {}),
           };
       try {
         if (id) {
@@ -9138,7 +9305,8 @@
           permissions.includes("overview") && typeof loadOverview === "function"
             ? loadOverview()
             : Promise.resolve(),
-          permissions.includes("analytics") && typeof loadAnalytics === "function"
+          permissions.includes("analytics") &&
+          typeof loadAnalytics === "function"
             ? loadAnalytics()
             : Promise.resolve(),
         ]);
@@ -9193,9 +9361,7 @@
     newRow?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     newRow
       ?.querySelector(
-        mode === "new"
-          ? '[name="itemProductName"]'
-          : '[name="itemProductId"]',
+        mode === "new" ? '[name="itemProductName"]' : '[name="itemProductId"]',
       )
       ?.focus();
   }
@@ -9335,7 +9501,10 @@
             item.unitCostEmpty,
         )
       ) {
-        toast("Vui lòng nhập đầy đủ sản phẩm, số lượng và đơn giá hợp lệ.", "error");
+        toast(
+          "Vui lòng nhập đầy đủ sản phẩm, số lượng và đơn giá hợp lệ.",
+          "error",
+        );
         return;
       }
 
@@ -9573,8 +9742,7 @@
           .querySelectorAll("#productsTable .admin-row.selected-row")
           .forEach((r) => r.classList.remove("selected-row"));
         populateProductNameSelect("", true);
-        const stockInp = document.getElementById("productStockInput");
-        if (stockInp) stockInp.value = "0";
+        updateProductVariantSelect(null);
         const statusWrap = document.getElementById("productStatusWrap");
         const statusSel = document.getElementById("productStatusSelect");
         if (statusSel) statusSel.value = "Đang mở bán";
@@ -9748,10 +9916,18 @@
       case "ACCOUNT_CHANGED":
       case "CUSTOMER_CHANGED":
       case "STAFF_CHANGED": {
-        const myId = String(session?.userId || session?.user?.id || "").trim().toLowerCase();
-        const myEmail = String(session?.email || session?.user?.email || "").trim().toLowerCase();
-        const targetId = String(data?.userId || "").trim().toLowerCase();
-        const targetEmail = String(data?.email || "").trim().toLowerCase();
+        const myId = String(session?.userId || session?.user?.id || "")
+          .trim()
+          .toLowerCase();
+        const myEmail = String(session?.email || session?.user?.email || "")
+          .trim()
+          .toLowerCase();
+        const targetId = String(data?.userId || "")
+          .trim()
+          .toLowerCase();
+        const targetEmail = String(data?.email || "")
+          .trim()
+          .toLowerCase();
         const isSelf =
           (targetId && myId && targetId === myId) ||
           (targetEmail && myEmail && targetEmail === myEmail);
